@@ -2,19 +2,19 @@
 # Renders every generated mockup board to PNG with headless Firefox.
 set -euo pipefail
 
-ROOT="/home/blck/Documents/Hope, Inc/Wireframe_Mockup-and-Handoff"
-SRC="$ROOT/mockups"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 OUT="$ROOT/assets"
-PROFILE="/tmp/opencode/ffprofile"
-BASE="file:///home/blck/Documents/Hope,%20Inc/Wireframe_Mockup-and-Handoff/mockups"
+PROFILE="${TMPDIR:-/tmp}/hope-erp-s2-uix-03-firefox-profile"
+BASE="$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().as_uri())' "$SCRIPT_DIR")"
 
-mkdir -p "$OUT/customer" "$OUT/product" "$OUT/price-history"
+mkdir -p "$OUT/customer" "$OUT/product" "$OUT/price-history" "$PROFILE"
 
-shot () { # name, width, height, dest
+shot () { # name, width, height, destination
   local name="$1" w="$2" h="$3" dest="$4"
   timeout 90 firefox -profile "$PROFILE" -no-remote --headless \
     --screenshot "$dest" --window-size="${w},${h}" "$BASE/${name}.html" >/dev/null 2>&1
-  printf '  %s -> %s\n' "$name" "${dest#$ROOT/}"
+  printf '  %s -> %s\n' "$name" "${dest#"$ROOT"/}"
 }
 
 echo "Rendering cover and legend"

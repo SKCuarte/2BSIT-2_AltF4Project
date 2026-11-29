@@ -2,11 +2,11 @@
 # Builds the combined and per-module PDFs from the rendered PNG assets.
 set -euo pipefail
 
-ROOT="/home/blck/Documents/Hope, Inc/Wireframe_Mockup-and-Handoff"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 ASSETS="$ROOT/assets"
-PAGES="/tmp/opencode/hope-pdf-pages"
-rm -rf "$PAGES"
-mkdir -p "$PAGES"
+PAGES="$(mktemp -d "${TMPDIR:-/tmp}/hope-pdf-pages.XXXXXX")"
+trap 'rm -rf "$PAGES"' EXIT
 
 n=0
 add () { # source, label
