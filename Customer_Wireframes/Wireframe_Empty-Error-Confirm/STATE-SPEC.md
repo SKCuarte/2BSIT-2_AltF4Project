@@ -245,9 +245,16 @@ The S1-UIX-05 fix list requires dialog footers to stay visible while content scr
 9. **Empty vs no-results when filters are default** — if a default filter is always applied (for example `status = Active`), "no records at all" may be unreachable without changing the filter. Needs a product decision.
 10. **Dark theme** — the design system supports it; these states are drawn light-theme only.
 
+### Sign-off owners (assigned for follow-up; no acknowledgement recorded yet)
+
+- **Design sign-off:** Marl Gem Barozo (`marlgembarozo`), the UI/UX Designer assigned to Issue #113. Please confirm the soft-delete versus hard-delete wording/behavior represented here and whether a Price History blocked-delete state should remain not applicable.
+- **Schema confirmation:** John Elijah Pangilinan (DB Admin, per repository team roles). Please confirm the schema-based conclusion that `PRICEHIST` has no child tables and therefore cannot have a child-record-blocked delete state under the current model.
+
+These are named owners for decisions, not recorded approvals. The current issue/PR comments do not contain their acknowledgement.
+
 ---
 
-## 9. Asset map
+## 10. Asset map
 
 | State | Desktop asset | Phone asset |
 | --- | --- | --- |

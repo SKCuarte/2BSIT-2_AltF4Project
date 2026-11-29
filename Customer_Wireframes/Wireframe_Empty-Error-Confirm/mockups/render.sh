@@ -2,17 +2,25 @@
 # Renders every S2-UIX-04 state board to PNG with headless Firefox.
 set -euo pipefail
 
-ROOT="/home/blck/Documents/Hope, Inc/Wireframe_Empty-Error-Confirm"
-SRC="$ROOT/mockups"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 OUT="$ROOT/assets"
-PROFILE="/tmp/opencode/ffprofile"
-BASE="file:///home/blck/Documents/Hope,%20Inc/Wireframe_Empty-Error-Confirm/mockups"
+PROFILE="${TMPDIR:-/tmp}/hope-ui-states-firefox-profile"
+BASE="$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().as_uri())' "$SCRIPT_DIR")"
+FORCE=0
 
-mkdir -p "$OUT"
+if [[ "${1:-}" == "--force" ]]; then
+  FORCE=1
+elif [[ "$#" -gt 0 ]]; then
+  echo "Usage: $0 [--force]" >&2
+  exit 2
+fi
+
+mkdir -p "$OUT" "$PROFILE"
 
 shot () { # name, width, height
   local name="$1" w="$2" h="$3"
-  if [ -e "$OUT/$name.png" ]; then
+  if [[ -e "$OUT/$name.png" && "$FORCE" -eq 0 ]]; then
     echo "  SKIP (exists): $name.png"
     return
   fi
