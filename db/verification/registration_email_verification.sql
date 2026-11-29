@@ -47,7 +47,11 @@ BEGIN
     IF (SELECT email_verified_at FROM public.app_user WHERE id = test_user) IS NOT NULL THEN
         RAISE EXCEPTION 'Changing the email did not clear verification';
     END IF;
-    UPDATE public.app_user SET email_verified_at = CURRENT_TIMESTAMP WHERE id = test_user;
+    BEGIN
+        UPDATE public.app_user SET email_verified_at = CURRENT_TIMESTAMP WHERE id = test_user;
+        RAISE EXCEPTION 'Mismatched Auth email was marked verified';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
     BEGIN
         UPDATE public.app_user SET approval_status = 'Approved' WHERE id = test_user;
         RAISE EXCEPTION 'Mismatched Auth email was approved';
