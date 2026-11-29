@@ -34,7 +34,11 @@ BEGIN
     EXCEPTION WHEN check_violation THEN NULL;
     END;
 
-    UPDATE public.app_user SET email_verified_at = CURRENT_TIMESTAMP WHERE id = test_user;
+    BEGIN
+        UPDATE public.app_user SET email_verified_at = CURRENT_TIMESTAMP WHERE id = test_user;
+        RAISE EXCEPTION 'Unconfirmed Auth email was marked verified';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
     BEGIN
         UPDATE public.app_user SET approval_status = 'Approved' WHERE id = test_user;
         RAISE EXCEPTION 'Unconfirmed Auth email was approved';
