@@ -1,79 +1,35 @@
-# Hope, Inc. ERP — V2 Visual Review Package
+# S2-UIX-05 — Usability Review Artifacts
 
-**Location:** `/home/blck/Documents/Hope, Inc/Wireframe_Built-Screen/V_2/`
+**Issue:** [#114](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/114)
+**Repository location:** `Customer_Wireframes/Wireframe_Built-Screen/`
+**Related documents:** `docs/Usability-Review-v2.md` and `docs/Polish-Fix-List-v2.md`
 
-**Prepared:** 2026-11-25
+## Scope and implementation snapshot
 
-**Scope:** Customer, Product, and Price History approved screens and standardized UI states.
+This PR contains review artifacts, not Next.js implementation code. The source snapshot audited is [`main@1b561e0`](https://github.com/SKCuarte/2BSIT-2_AltF4Project/tree/1b561e06287209b039cb62d4489c8a6d605e4669). That snapshot contains authentication, dashboard, and User Management, but no Customer, Product, or Price History page/component/API. S2 developer Issues #90–#97 are open and assigned to `shandeleon09-dot`; no matching S2 implementation PR or branch was found.
 
-## Package contents
+Accordingly, this package is a **static source-snapshot implementation-gap audit**, not a runtime visual audit of implemented S2 screens. The app was not started; viewport, interaction, and focus checks are marked **not verified**. The requested visual audit must be rerun after implementation exists.
 
-| Folder / file | Contents |
+The reference mockups/state deck are in open PRs [#125](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/125) and [#126](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/126), not in the audited `main` snapshot. PR #125 is marked for design review; this package has no evidence that the references are formally approved.
+
+## Start here
+
+1. Read [`REVIEWER-GUIDE.md`](REVIEWER-GUIDE.md) for a concise review route through the evidence.
+2. Read [`../../docs/Usability-Review-v2.md`](../../docs/Usability-Review-v2.md) for scope, method, screen status, findings, and open decisions.
+3. Read [`../../docs/Polish-Fix-List-v2.md`](../../docs/Polish-Fix-List-v2.md) for per-screen finding → expected behavior → suggested fix mappings.
+4. Open `screenshots/00-contact-sheet.png` or `screenshots/00-index.png`, then review the module PDFs or individual screenshots.
+
+## Evidence package
+
+| Path | Contents |
 | --- | --- |
-| `screenshots/` | PNG captures of the cover, screen index, approved boards, and state boards |
-| `screenshots/customer/` | C01–C12; desktop captures are 1440×900 and C12 is 390×844 |
-| `screenshots/product/` | P01–P07; desktop captures are 1440×900 and P07 is 390×844 |
-| `screenshots/price-history/` | PH01–PH06; desktop captures are 1440×900 and PH06 is 390×844 |
-| `screenshots/states/` | Empty, no-results, validation, load/save error, soft-delete, and blocked-delete boards |
+| `screenshots/` | Cover/index/contact sheet, Customer/Product/Price History screens, and standardized state boards |
 | `pdf/` | Combined and module/state PDF decks |
-| `src/` | HTML/CSS and scripts used to render the package; approved mockup HTML was copied as local source |
-| `Usability-Review-v2.md` | Read-only usability audit and implementation blockers |
-| `Polish-Fix-List-v2.md` | Screen-by-screen issue and fix list |
+| `src/` | Static HTML/CSS design-render sources; not Next.js application code |
+| `REVIEWER-GUIDE.md` | Short review plan and report/fix-list map |
 
-## PDF decks
+## Source and decision status
 
-- `V2-Customer-Product-Price-History.pdf` — combined 46-page package
-- `V2-Customer.pdf` — Customer package
-- `V2-Product.pdf` — Product package
-- `V2-Price-History.pdf` — Price History package
-- `V2-States.pdf` — cross-module standardized states
+The report distinguishes **Built**, **Partial** (S1 static prototype only), **Missing**, and **Not verified**. It records no runtime pass for absent S2 pages. Customer field choices, `payTerms`, restore permissions, price-delete semantics, zero prices, duplicate dates, and server-side authorization remain **open/proposed**; no decision date or approval is recorded. Proposed follow-up owners are listed in the report, not represented as having signed off.
 
-## Visual coverage
-
-### Customer
-
-C01–C12: list, filtered list, no-match, inactive, create, create validation, edit, detail, deactivate, blocked deactivate, restore, and phone list.
-
-### Product
-
-P01–P07: list, no-match, create, edit validation, detail, current-price states, and phone list.
-
-### Price History
-
-PH01–PH06: modal, add, edit validation, delete confirmation, restore product confirmation, and phone view.
-
-### Standard states
-
-- S1 Empty
-- S2 No results
-- S3 Field validation
-- S4 Error summary
-- S5 Load/API error
-- S6 Save/API error
-- S7 Confirm soft delete
-- S8 Blocked delete
-
-## Viewports
-
-- Desktop: `1440 × 900`
-- Phone: `390 × 844`
-
-Phone captures are presented as 390×844 boards inside the PDF decks. The page itself remains a 1440×900 PDF canvas.
-
-## Source and status
-
-The PNG and PDF outputs were rendered with headless Firefox from the approved mockup HTML/CSS sources in:
-
-- `Wireframe_Mockup-and-Handoff/mockups/`
-- `Wireframe_Empty-Error-Confirm/mockups/`
-
-These are design renders, not runtime captures of the Next application. The audited app snapshot does not yet contain implemented Customer, Product, or Price History pages. The original read-only reference folders and the existing files outside `V_2/` were not modified.
-
-## Re-render
-
-Run:
-
-```bash
-/home/blck/Documents/Hope, Inc/Wireframe_Built-Screen/V_2/src/render-v2.sh
-/home/blck/Documents/Hope, Inc/Wireframe_Built-Screen/V_2/src/build-pdf-v2.sh
-```
+This PR contains no Next.js feature code, API implementation, or database/schema change. The `DB ADMIN` PR label was removed because it did not match the contents of this artifact-only diff.

@@ -1,20 +1,25 @@
 # [S2-UIX-05] UI Polish Fix List — Customer · Product · Price History
 
-**Re-audit (v2).** Companion to `Usability-Review-v2.md`; the earlier fix list is left unchanged.
+**V2 fix list.** Companion to `Usability-Review-v2.md`; findings and fixes are grounded in the audited source snapshot identified there.
 
 | Field | Value |
 | --- | --- |
 | Issue | [#114](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/114) |
 | Audit date | 2026-11-25 |
-| Audited ref | `refs/remotes/origin/feature/S2-UIX-05]repo_usability` |
+| Audited ref | [`main@1b561e0`](https://github.com/SKCuarte/2BSIT-2_AltF4Project/tree/1b561e06287209b039cb62d4489c8a6d605e4669) |
 | Commit | `1b561e06287209b039cb62d4489c8a6d605e4669` |
-| Screens | 25 approved: C01–C12, P01–P07, PH01–PH06 |
+| Reference screens | 25: C01–C12, P01–P07, PH01–PH06 |
 | Result | 0 built · 5 partial (S1 prototype only) · 20 missing |
+| Audit type | Static source-snapshot gap audit; not a runtime visual review |
 | Runtime | Not verified (app not run) |
 
 **Severity key:** **High** = core workflow/state missing or misleading, or review blocker · **Medium** = noticeable friction or missing secondary state · **Low** = polish/typography/spacing.
 
-> **Read first.** Rows C-01, P-01, PH-01 and S-01 are the acceptance blockers. Rows C-02 onward describe the only Customer/Product UI in the repository — the S1 static prototype (`Hope, Inc (ui-ux)/`), a browser-storage demo that predates the Sprint 2 mockups. Those rows are an implementation checklist, not failures of a Sprint 2 build (none exists).
+> **Read first.** Rows C-01, P-01, PH-01 and S-01 are the acceptance blockers. Rows C-02 onward describe the only Customer/Product UI in the repository — the S1 static prototype (`Hope, Inc (ui-ux)/`), a browser-storage demo that predates the Sprint 2 references. Those rows are an implementation checklist, not failures of a Sprint 2 build (none exists).
+
+**Traceability:** The 25 finding IDs map to a screen or module and include the observed issue, expected behavior, suggested fix, severity, and evidence file/component. Suggestions are not represented as implemented or approved fixes.
+
+**Reference note:** Any `handoff/...` path in the expected-behavior column refers to the S2-UIX-03 handoff in open PR #125 at head `26b01b5`; it was not present in the audited `main@1b561e0` snapshot.
 
 ---
 
@@ -33,7 +38,7 @@
 
 | ID | Screen | Issue | Expected (per mockup) | Suggested fix | Severity | File or component |
 | --- | --- | --- | --- | --- | --- | --- |
-| C-02 | C01 | S1 columns are Customer / Email / Phone / Status; email and phone are not in the database. | Customer ID / Name / Address / Payment terms / Status; name links to detail. | Replace the column set with `customer_id`, `customer_name`, `customer_address`, `terms`, `status`. | **High** | `Hope, Inc (ui-ux)/script.js:14` |
+| C-02 | C01 | S1 prototype columns are Customer / Email / Phone / Status; email and phone are not in the database. The S2 reference/database column sets conflict (open decisions A1/A2). | Design and DB owners must confirm a canonical column set. Do not retain email/phone without schema support; include payment terms only after its field name/validation are decided. | Record the UI/schema decision (owner + date), then align the list and query to it. | **High** | `Hope, Inc (ui-ux)/script.js:14`; `db/migrations/001_hope_base_structure.sql:63-67` |
 | C-03 | C01/C02/C03 | No search, status filter, payment-terms filter, Clear filters or result note. | Search, Active/All/Inactive, terms select, optional Clear filters, Add customer; "Showing 4 active customers." | Add the toolbar and a filtered-results note; show Clear filters only when a filter is active. | **Medium** | `script.js:463-501`; `index.html:176` |
 | C-04 | C05/C07 | One-row `auto-fit` form; no back link, header, supporting line, two-column grid, full-width Address, footer divider. Create form is always open instead of triggered by "Add customer". | 860 px panel: back link, header, two-column grid, Address spanning, Save/Cancel footer. | Rebuild the panel; open it from Add customer/Edit instead of rendering it permanently. | **Medium** | `script.js:465-486`; `style.css:485` |
 | C-05 | C05/C07 | Status is an editable select. | Status is system-managed: Active on create, changed only by Deactivate/Restore. | Render Status read-only/disabled. | **Medium** | `script.js:14, 468-470` |

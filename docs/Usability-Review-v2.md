@@ -1,35 +1,34 @@
 # [S2-UIX-05] Usability Review — Customer · Product · Price History
 
-**Re-audit (v2).** Supersedes the earlier report in this folder; the earlier report's files are left untouched.
+**V2 source-snapshot audit.** Documents the audited implementation snapshot, evidence, and limitations listed below.
 
 | Field | Value |
 | --- | --- |
 | Issue | [#114 — [S2-UIX-05] Usability review of built screens](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/114) |
 | Audit date | 2026-11-25 |
-| Repository | `/home/blck/SKCuarte Repo/2BSIT-2_AltF4Project` |
-| Audited ref | `refs/remotes/origin/feature/S2-UIX-05]repo_usability` |
+| Repository | `SKCuarte/2BSIT-2_AltF4Project` |
+| Audited ref | [`main@1b561e0`](https://github.com/SKCuarte/2BSIT-2_AltF4Project/tree/1b561e06287209b039cb62d4489c8a6d605e4669) |
 | Commit | `1b561e06287209b039cb62d4489c8a6d605e4669` (`1b561e0`) |
 | Commit date | 2026-11-19 22:50:16 +0800 |
 | Commit subject | `Merge pull request #72 from SKCuarte/feature/S1-UIX-04]-repo_setup` |
-| Local branch | **None.** Only the remote-tracking ref exists in this clone (single match, unambiguous). No local branch was created. |
-| Working tree | Untouched. Current checkout remains `feature/S2-UIX-02]-repo_setup`, clean. |
-| Runtime review | **Not performed** (by instruction). All 1440×900 and 390×844 checks are **not verified**. |
+| Audit type | Static source/file inventory and comparison with supplied design artifacts; this PR does not include app code. |
+| Runtime review | **Not performed.** The app was not started; all 1440×900 and 390×844 runtime checks remain **not verified**. |
 
 ---
 
 ## 1. Executive summary
 
-**Result: the audit cannot pass. 0 of the 25 approved screens exist in the Next application.**
+**Result: the S2 visual-audit acceptance criterion cannot pass on this snapshot. No Customer, Product, or Price History S2 screen is implemented in the Next application at `main@1b561e0`.**
 
-The audited snapshot contains authentication, dashboard and User Management only. There is no Customer, Product or Price History page, component, API route, or built screenshot anywhere in it. The three module deficits are review blockers, not visual defects.
+The audited source contains authentication, dashboard, and User Management only. There is no Customer, Product, or Price History page, component, API route, or runtime screenshot in that commit. These are implementation gaps, not observed visual defects. This PR therefore records a source-snapshot gap audit; it does **not** claim to have visually inspected a running S2 implementation.
 
-Five screens have a **partial** predecessor in the repository: the S1 static prototype (`Hope, Inc (ui-ux)/`) contains generic Customer and Product list/form views. That prototype is explicitly a browser-storage demo, predates the Sprint 2 mockups, and has no Price History surface. Its concrete gaps are recorded separately and do not count as Sprint 2 built screens.
+Five reference screens have a **partial** predecessor in the repository: the S1 static prototype (`Hope, Inc (ui-ux)/`) contains generic Customer and Product list/form views. That prototype is a browser-storage demo, predates Sprint 2, and has no Price History surface. Its gaps are recorded separately and do not count as built S2 screens.
 
-The audited branch also **predates the design handoff**: it contains no `Customer_Wireframes/` folder. The approved hi-fi assets and handoff/state specs were read from `/home/blck/Documents/Hope, Inc/` as instructed.
+The S2 reference packages are in open PRs [#125](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/125) (hi-fi mockups/handoff, head `26b01b5`) and [#126](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/126) (state deck, head `1c2365e`); they are not in the audited `main` commit. PR #125 labels its package for design review; this report found no formal approval record. The report compares the available source snapshot against those reference artifacts but does not assert that they are approved or merged.
 
 | Measure | Count |
 | --- | --- |
-| Approved screens in scope | 25 (C01–C12, P01–P07, PH01–PH06) |
+| Reference screens in scope | 25 (C01–C12, P01–P07, PH01–PH06) |
 | Built in the Next app | **0** |
 | Partial (S1 static prototype only) | **5** — C01, C05, C07, P01, P03 |
 | Missing entirely | **20** |
@@ -41,29 +40,28 @@ The audited branch also **predates the design handoff**: it contains no `Custome
 
 ## 2. Method and limits
 
-### 2.1 Read-only sequence
+### 2.1 Method and limits
 
-1. Confirmed the ref locally: `git branch -a --list '*S2-UIX-05*'` returned exactly one match, `remotes/origin/feature/S2-UIX-05]repo_usability`.
-2. Resolved and dated it with `git rev-parse` / `git log -1`.
-3. Exported it without checkout: `git archive <ref> | tar -x -C /tmp/opencode/audit114`.
-4. Audited `/tmp/opencode/audit114` only.
-5. Read mockups, handoff and state specs from `/home/blck/Documents/Hope, Inc/` (read-only).
-6. Read issue #114 (the only network access).
+1. Audited the source snapshot `main@1b561e0` (commit `1b561e06287209b039cb62d4489c8a6d605e4669`) by file inventory and source inspection.
+2. Checked current route/API inventory in `web/app` and compared it with the 25 reference screens.
+3. Inspected the S1 static prototype separately and labeled it **Partial**, not a Next.js S2 implementation.
+4. Compared source findings with the S2 reference artifacts and issue/ticket criteria.
+5. Did **not** start the Next app, capture a runtime screenshot, or test real interactions. Runtime layout, focus, and responsive behavior remain **not verified**.
 
-No `git fetch`, `git pull`, checkout, merge, reset, commit, push or PR action was run. No app dependency was installed and the app was not started. No repo file was written.
+This PR contains usability-review artifacts only, not application code. It must not be described as a runtime visual audit of Customer, Product, or Price History pages.
 
 ### 2.2 Reference provenance
 
-| Reference | Location used | Note |
+| Reference | Location / link | Status and use |
 | --- | --- | --- |
-| Hi-Fi shell / S1 design baseline | `audit114/hi-fi_mockup/Hi-Fi_mockup.md` | On the audited branch; describes S1 auth/dashboard/User Management, not the three modules |
-| Design tokens | `audit114/Design System and visual foundation for the Hope, Inc/{README.md,style.css}` | On the audited branch; source of truth |
-| S1 fix list | `audit114/built screens and fix list/S1-UIX-05-Fix-List.md` | On the audited branch; responsive/a11y constraints (UM-01, FONT-01/02, RD-01) |
-| Sprint 2 hi-fi screens C01–C12 / P01–P07 / PH01–PH06 | `/home/blck/Documents/Hope, Inc/Wireframe_Mockup-and-Handoff/` | **Not on the audited branch**; read-only copy |
-| Handoff field/state/permission notes | same, `handoff/**/*.md` | **Not on the audited branch** |
-| Empty / error / confirm-delete spec (S1–S8) | `/home/blck/Documents/Hope, Inc/Wireframe_Empty-Error-Confirm/STATE-SPEC.md` | **Not on the audited branch** |
+| Hi-Fi shell / S1 design baseline | `hi-fi_mockup/Hi-Fi_mockup.md` at `main@1b561e0` | In audited snapshot; covers S1 authentication/dashboard/User Management and supporting module previews |
+| Design tokens | `Design System and visual foundation for the Hope, Inc/{README.md,style.css}` at `main@1b561e0` | In audited snapshot; token source |
+| S1 usability fix list | `built screens and fix list/S1-UIX-05-Fix-List.md` at `main@1b561e0` | In audited snapshot; responsive/accessibility guidance (UM-01, FONT-01/02, RD-01) |
+| S2 hi-fi screens and per-screen handoff | [PR #125](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/125), head `26b01b5` | Separate, open PR; reference artifact, not merged into audited commit; labeled for design review |
+| Empty/error/confirm state spec | [PR #126](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/126), head `1c2365e` | Separate, open PR; reference artifact, not merged into audited commit |
+| Implementation tickets | Issues [#90–#97](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/90) | All are open; assigned to `shandeleon09-dot`; no matching S2 implementation PR/branch was found |
 
-The branch head is dated 2026-11-19; the handoff is dated 2026-11-24. The absence of the design folder is therefore expected, but it still means the implementation could not have consumed the Sprint 2 handoff at this commit.
+The audited `main` commit predates the S2 design packages. Their content was used as comparison material, but the report does not imply the package was in the application branch or formally approved.
 
 ### 2.3 Classification
 
@@ -247,7 +245,16 @@ No screen can be marked a pass. Absence is confirmed by file inventory, not infe
 
 ## 8. Open handoff decisions and blocked screens
 
-These are unresolved in `handoff/ambiguities.md`; they must be answered before implementation can be accepted.
+These are unresolved in the S2-UIX-03 handoff in open PR [#125](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/125) and must be answered before implementation can be accepted. **None are marked decided.** The listed semantics remain proposals/open questions; the issues, PR comments, and handoff do not record a decision date or approval. A UI/UX review does not resolve database, permission, or server-authorization policy.
+
+| Decision group | Current status | Proposed follow-up owner(s) | Decision date / evidence |
+| --- | --- | --- | --- |
+| Customer columns, `payTerms` vs `terms`, required values | **Open / proposed** | Marl Gem Barozo (`marlgembarozo`, UI/UX assignee) for presentation; John Elijah Pangilinan (DB Admin) for schema | No decision date or acknowledgement recorded |
+| Customer/Product View and Restore permissions | **Open / proposed** | Shan Michael De Leon (`shandeleon09-dot`, assignee for #90–#97) for enforcement; UI/UX and rights/schema owners for policy | No decision date or acknowledgement recorded |
+| Price deletion semantics, zero prices, duplicate/effective dates | **Open / proposed** | John Elijah Pangilinan (DB Admin) for constraints/data semantics; `shandeleon09-dot` for API behavior; UI/UX for confirmation copy | No decision date or acknowledgement recorded |
+| Server-side authorization for each action | **Required by #97; implementation not present in audited snapshot** | `shandeleon09-dot` (S2 developer assignee); verify with a future implementation PR | No implementation PR or verification evidence found |
+
+These are proposed follow-up owners based on current issue assignments and repository team roles—not recorded decisions or acknowledgements.
 
 | ID | Decision | Blocks |
 | --- | --- | --- |
@@ -288,7 +295,7 @@ These are unresolved in `handoff/ambiguities.md`; they must be answered before i
 
 ## 9. Recommended order
 
-1. Merge or rebase the design baseline so the audited branch actually contains `Customer_Wireframes/`; today the branch predates the handoff.
+1. Confirm/approve the S2 design baseline in PRs #125 and #126 before using it as an approved implementation target; both reference PRs are still open and are not in the audited `main` snapshot.
 2. Resolve §8 decisions, starting with A1/A2, A4/A16 and A27/A33.
 3. Build Customer and Product list + form + detail, and add the missing sidebar entries (S-01).
 4. Build Price History with the derived current price and its three states.
@@ -301,27 +308,28 @@ These are unresolved in `handoff/ambiguities.md`; they must be answered before i
 ## Appendix A — Issue #114
 
 - Title: `[S2-UIX-05] Usability review of built screens`
-- State: OPEN · Assignee: `marlgembarozo` · Labels: Sprint 2, UI/UX DESIGNER · Comments: 0
-- Objective: visual and usability audit of implemented Customer, Product and Price History pages against the approved hi-fi mockups.
+- State: OPEN · Assignee: `marlgembarozo` · Labels: Sprint 2, UI/UX DESIGNER · One comment points to the repository artifact; it does not acknowledge the open decisions.
+- Objective: visual and usability audit of implemented Customer, Product and Price History pages against hi-fi mockup references. The reference package’s formal approval is not evidenced in this report.
 - Acceptance criteria: layout alignment, spacing, form feedback, empty/error/confirm-delete states; report and fix list committed to `docs/`.
-- Development panel: "No branches or pull requests".
+- Tracker checkboxes are marked complete, but this audit found no S2 module pages at `main@1b561e0`; confirm the tracker status against implementation evidence before closing.
+- Related artifact PR: #127 (open, changes requested). No implementation PR/branch for S2 issues #90–#97 was found; those issues remain open.
 
 ## Appendix B — Evidence commands
 
 ```bash
-git branch -a --list '*S2-UIX-05*'                 # one remote-tracking match
-git rev-parse 'refs/remotes/origin/feature/S2-UIX-05]repo_usability'   # 1b561e0...
-git log -1 --format='%H %ci %s' <ref>
-git archive <ref> | tar -x -C /tmp/opencode/audit114
-find /tmp/opencode/audit114/web/app -name 'page.tsx'
-find /tmp/opencode/audit114/web/app/api -type d
+git show --no-patch --format='%H %ci %s' 1b561e0
+tmpdir=$(mktemp -d)
+git archive 1b561e0 | tar -x -C "$tmpdir"
+find "$tmpdir/web/app" -name 'page.tsx'
+find "$tmpdir/web/app/api" -type d
+gh pr list --state all --search 'S2-DEV-01 OR S2-DEV-02 OR S2-DEV-03 OR S2-DEV-04 OR S2-DEV-05 OR S2-DEV-06 OR S2-DEV-07 OR S2-DEV-08'
 ```
 
 ## Appendix C — Files written by this review
 
 | File | Purpose |
 | --- | --- |
-| `Usability-Review-v2.md` | This report |
-| `Polish-Fix-List-v2.md` | Screen-by-screen fix list |
+| `docs/Usability-Review-v2.md` | This report |
+| `docs/Polish-Fix-List-v2.md` | Screen-by-screen finding-to-fix list |
 
-Both earlier files (`Usability-Review.md`, `Polish-Fix-List.md`) were left unchanged.
+This PR adds the V2 reports and leaves any earlier review documents unchanged.
