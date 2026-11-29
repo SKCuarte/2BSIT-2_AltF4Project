@@ -60,10 +60,10 @@ export async function proxy(request: NextRequest) {
   const { data, error } = await supabase.auth.getUser();
   if (!data.user || error) {
     if (
-  pathname === "/" ||
-  isLoginPage ||
-  isPublicRegistrationPage ||
-  pathname === "/set-password" ||
+      pathname === "/" ||
+      isLoginPage ||
+      isPublicRegistrationPage ||
+      pathname === "/set-password" ||
       pathname === "/reset-password" ||
       pathname === "/auth/callback" ||
       pathname === "/auth/recovery-callback"

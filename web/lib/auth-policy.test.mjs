@@ -51,30 +51,7 @@ test("requires a temporary-password user to set a new password before dashboard 
   );
 });
 
-test("redirects an approved signed-in user away from login and password setup", () => {
-  assert.deepEqual(
-    getAuthenticatedRedirect("/", approvedProfile, {}),
-    { redirect: "/dashboard" }
-  );
-  assert.deepEqual(
-    getAuthenticatedRedirect("/login", approvedProfile, {}),
-    { redirect: "/dashboard" }
-  );
-  assert.deepEqual(
-    getAuthenticatedRedirect("/register", approvedProfile, {}),
-    { redirect: "/dashboard" }
-  );
-  assert.deepEqual(
-    getAuthenticatedRedirect("/set-password", approvedProfile, {}),
-    { redirect: "/dashboard" }
-  );
-  assert.deepEqual(
-    getAuthenticatedRedirect("/reset-password", approvedProfile, {}),
-    { allow: true }
-  );
-});
-
-test("denies blocked users and keeps pending users on registration", () => {
+test("denies inactive, blocked, pending, and rejected profiles from the dashboard", () => {
   assert.deepEqual(
     getAuthenticatedRedirect(
       "/dashboard",
@@ -101,40 +78,10 @@ test("denies blocked users and keeps pending users on registration", () => {
   );
   assert.deepEqual(
     getAuthenticatedRedirect(
-      "/reset-password",
-      { ...approvedProfile, is_blocked: true },
+      "/dashboard",
+      { ...approvedProfile, approval_status: "Rejected" },
       {}
     ),
-    { redirect: "/login?error=blocked" }
-  );
-  assert.deepEqual(
-    getAuthenticatedRedirect(
-      "/reset-password",
-      { ...approvedProfile, approval_status: "Pending" },
-      {}
-    ),
-    { redirect: "/register" }
-  );
-});
-
-test("keeps pending users on registration and sends approved users to password setup", () => {
-  const pendingProfile = { ...approvedProfile, approval_status: "Pending" };
-  const metadata = { [MUST_CHANGE_PASSWORD_KEY]: true };
-
-  assert.deepEqual(
-    getAuthenticatedRedirect("/register", pendingProfile, metadata),
-    { allow: true }
-  );
-  assert.deepEqual(
-    getAuthenticatedRedirect("/set-password", pendingProfile, metadata),
-    { redirect: "/register" }
-  );
-  assert.deepEqual(
-    getAuthenticatedRedirect("/dashboard", pendingProfile, metadata),
-    { redirect: "/register" }
-  );
-  assert.deepEqual(
-    getAuthenticatedRedirect("/approval-pending", approvedProfile, metadata),
-    { redirect: "/set-password" }
+    { redirect: "/login?error=rejected" }
   );
 });

@@ -2,7 +2,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
-import { UserManagement } from "@/components/user-management";
 import { hasRight, MODULES } from "@/lib/dashboard-policy.mjs";
 import { loadDashboardStats } from "@/lib/dashboard-stats.mjs";
 import { getDashboardAccess } from "@/lib/require-right";
@@ -47,7 +46,6 @@ export default async function DashboardPage() {
               })}
             </div>
           </section>
-          {(access.role === "Admin" || access.role === "Superadmin") && <UserManagement actorRole={access.role} />}
         </div>
       </div>
     </main>

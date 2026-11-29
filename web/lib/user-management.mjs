@@ -385,14 +385,12 @@ export async function decideUserApproval(admin, targetId, decision) {
       ? { [schema.statusColumn]: "Active" }
       : {}),
   };
-  let query = admin
+  const { data, error } = await admin
     .from("app_user")
     .update(values)
     .eq("id", targetId)
     .eq(schema.roleColumn, userRole)
-    .eq("approval_status", "Pending");
-  if (decision === "approve") query = query.not("email_verified_at", "is", null);
-  const { data, error } = await query
+    .eq("approval_status", "Pending")
     .select("id, is_blocked")
     .maybeSingle();
 

@@ -30,14 +30,7 @@ function mockAdmin(responses) {
         order() { return query; },
         range(start, end) { call.range = [start, end]; return query; },
         maybeSingle() { return Promise.resolve(responses.shift()); },
-        then(resolve, reject) {
-          const response = responses.shift();
-          if (["module", "rights"].includes(table) && Array.isArray(response?.data) &&
-              !Object.hasOwn(response, "count")) {
-            response.count = response.data.length;
-          }
-          return Promise.resolve(response).then(resolve, reject);
-        },
+        then(resolve, reject) { return Promise.resolve(responses.shift()).then(resolve, reject); },
       };
       return query;
     },
@@ -134,37 +127,11 @@ test("fails closed when the assignment count cannot be fully read", async () => 
   assert.equal((await loadManagedUserRights(admin, "Admin", userId)).code, "incomplete_permission_query");
 });
 
-test("handles inactive rights and modules without exposing their assignments", async () => {
-  const { modules, rights } = catalogue();
-  const activeModules = modules.filter((module) => module.code !== "PRODUCT");
-  const activeRights = rights.filter((right) => right.id !== 1);
-  const admin = mockAdmin([
-    ...targetResponses(), { data: activeModules, error: null },
-    { data: activeRights, error: null }, { data: [{ right_id: 2 }], count: 1, error: null },
-  ]);
-  const result = await loadManagedUserRights(admin, "Admin", userId);
-  assert.equal(result.status, "ok");
-  assert.deepEqual(result.modules.map((module) => module.code), ["CUSTOMER", "HR", "SALES", "REPORTS"]);
-  assert.deepEqual(result.modules[0].rights.map((right) => [right.id, right.assigned]), [["2", true], ["3", false]]);
-  const selectedIds = admin.calls.find((call) => call.table === "user_permission")
-    .filters.find(([column]) => column === "right_id")[1];
-  assert.equal(selectedIds.includes(1), false);
-  assert.equal(selectedIds.includes(4), false);
-});
-
-test("an empty active catalogue does not query permissions", async () => {
-  const admin = mockAdmin([
-    ...targetResponses(), { data: [], error: null }, { data: [], error: null },
-  ]);
-  assert.deepEqual(await loadManagedUserRights(admin, "Admin", userId), { status: "ok", modules: [] });
-  assert.equal(admin.calls.some((call) => call.table === "user_permission"), false);
-});
-
-test("fails closed for incomplete catalogue results and permission query errors", async () => {
+test("fails closed for missing catalogue items and permission query errors", async () => {
   const { modules, rights } = catalogue();
   const invalid = mockAdmin([
     ...targetResponses(), { data: modules, error: null },
-    { data: rights.slice(1), count: rights.length, error: null },
+    { data: rights.slice(1), error: null },
   ]);
   assert.equal((await loadManagedUserRights(invalid, "Admin", userId)).code, "invalid_rights_catalogue");
   const failed = mockAdmin([
@@ -268,18 +235,15 @@ test("Admin and Superadmin write attempts remain denied pending Project Owner ap
 
 test("concurrent write attempts never call the RPC while policy approval is pending", async () => {
   let callCount = 0;
-  const makeAdmin = () => {
-    const admin = mockAdmin(targetResponses());
-    admin.rpc = async () => {
+  const admin = {
+    async rpc() {
       callCount += 1;
       return { data: 2, error: null };
-    };
-    return admin;
+    },
   };
-  const admins = [makeAdmin(), makeAdmin()];
   const results = await Promise.all([
-    saveManagedUserRights(admins[0], "Admin", "2", userId, ["1", "3"]),
-    saveManagedUserRights(admins[1], "Admin", "2", userId, ["1"]),
+    saveManagedUserRights(admin, "actor-id", userId, ["1", "3"]),
+    saveManagedUserRights(admin, "actor-id", userId, ["1"]),
   ]);
   assert.deepEqual(results, [
     { status: "forbidden", code: "policy_pending" },

@@ -1,5 +1,5 @@
 const path = require('node:path');
-const { authApi, readTeamFile, required, root } = require('./lib/accounts');
+const { readTeamFile, required, root } = require('./lib/accounts');
 
 const args = process.argv.slice(2);
 const emailIndex = args.indexOf('--email');
@@ -13,9 +13,11 @@ function setupBaseUrl() {
 }
 
 function getApi() {
-  required('SUPABASE_URL');
-  required('SUPABASE_SECRET_KEY');
-  return authApi();
+  const base = required('SUPABASE_URL').replace(/\/+$/, '');
+  const key = required('SUPABASE_SECRET_KEY');
+  const headers = { apikey: key, 'Content-Type': 'application/json' };
+  if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`;
+  return { base, headers };
 }
 
 async function findAuthUser(api, email) {

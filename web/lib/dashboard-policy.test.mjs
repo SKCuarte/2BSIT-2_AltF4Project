@@ -7,16 +7,19 @@ import { hasRight, MODULES, routeRequirement } from "./dashboard-policy.mjs";
 import { loadDashboardStats } from "./dashboard-stats.mjs";
 
 function mockAdmin({
-  role = "User", account = {}, permissions = [{ right_id: 1 }], failure,
+  role = "User", account = {}, permissions = [{ user_id: 7, right_id: 1, status: "Active" }], failure,
   counts = {},
-  modules = MODULES.map((entry, index) => ({ id: index + 1, code: entry.code })),
-  rights = MODULES.map((entry, index) => ({ id: index + 1, module_id: index + 1, action: "ADD" }))
-    .concat({ id: 6, module_id: 1, action: "EDIT" }),
+  modules = MODULES.map((entry, index) => ({ id: index + 1, code: entry.code, status: "Active" })),
+  rights = MODULES.map((entry, index) => ({ id: index + 1, module_id: index + 1, action: "ADD", status: "Active" }))
+    .concat(
+      { id: 6, module_id: 1, action: "EDIT", status: "Active" },
+      { id: 7, module_id: 1, action: "DELETE", status: "Inactive" }
+    ),
 } = {}) {
   const calls = [];
   const responses = {
-    app_user: { data: { id: 7, role_id: 3, status: "Active", is_blocked: false, approval_status: "Approved", ...account }, error: null },
-    role: { data: { name: role }, error: null },
+    app_user: { data: { id: 7, auth_user_id: "auth-id", role_id: 3, status: "Active", is_blocked: false, approval_status: "Approved", ...account }, error: null },
+    role: { data: { id: 3, name: role, status: "Active" }, error: null },
     module: { data: modules, error: null },
     rights: { data: rights, error: null },
     user_permission: { data: permissions, error: null },
@@ -45,24 +48,27 @@ function mockAdmin({
           if (failure === "status" && columns.includes("status")) {
             return Promise.resolve({ error: { code: "42703" } });
           }
-          return Promise.resolve(
-            failure === table
-              ? { error: { code: "failure" } }
-              : responses[table]
-          );
+          if (failure === table) return Promise.resolve({ error: { code: "failure" } });
+          const response = responses[table];
+          const rows = Array.isArray(response.data) ? response.data : [response.data];
+          const data = rows.find((row) =>
+            filters.every(([column, value]) => row[column] === value)
+          ) ?? null;
+          return Promise.resolve({ ...response, data });
         },
         then(resolve, reject) {
           const response = responses[table];
-          return Promise.resolve(
-            failure === table
-              ? { error: { code: "failure" } }
-              : {
-                  ...response,
-                  count: Object.hasOwn(counts, table)
-                    ? counts[table]
-                    : response.data.length,
-                }
-          ).then(resolve, reject);
+          if (failure === table) {
+            return Promise.resolve({ error: { code: "failure" } }).then(resolve, reject);
+          }
+          const data = response.data.filter((row) =>
+            filters.every(([column, value]) => row[column] === value)
+          );
+          return Promise.resolve({
+            ...response,
+            data,
+            count: Object.hasOwn(counts, table) ? counts[table] : data.length,
+          }).then(resolve, reject);
         },
       };
 
@@ -93,7 +99,7 @@ test("regular users receive only their active assigned module and action rights"
 });
 
 test("revoked rights are absent on the next dashboard access load", async () => {
-  const permissions = [{ right_id: 1 }];
+  const permissions = [{ user_id: 7, right_id: 1, status: "Active" }];
   const admin = mockAdmin({ permissions });
   const firstAccess = await loadDashboardAccess(admin, "auth-id");
   assert.equal(hasRight(firstAccess, "CUSTOMER", "ADD"), true);
@@ -137,6 +143,7 @@ test("administrators have implicit module rights but cannot use unknown actions"
 
     assert.equal(hasRight(access, "PRODUCT", "ADD"), true);
     assert.equal(hasRight(access, "PRODUCT", "BOGUS"), false);
+    assert.equal(hasRight(access, "CUSTOMER", "DELETE"), false);
     assert.equal(hasRight(access, "PRODUCT", ""), false);
     assert.equal(hasRight(access, "PRODUCT", null), false);
     assert.equal(hasRight(access, "BOGUS"), false);
@@ -160,13 +167,15 @@ test("an explicitly invalid action never becomes a module-level check", async ()
 
 test("all roles reject inactive modules and modules without active rights", async () => {
   const modules = [
-    { id: 1, code: "CUSTOMER" },
-    { id: 2, code: "PRODUCT" },
+    { id: 1, code: "CUSTOMER", status: "Active" },
+    { id: 2, code: "PRODUCT", status: "Active" },
+    { id: 3, code: "HR", status: "Inactive" },
   ];
 
   const rights = [
-    { id: 1, module_id: 1, action: "ADD" },
-    { id: 3, module_id: 3, action: "ADD" },
+    { id: 1, module_id: 1, action: "ADD", status: "Active" },
+    { id: 3, module_id: 3, action: "ADD", status: "Active" },
+    { id: 4, module_id: 4, action: "ADD", status: "Active" },
   ];
 
   for (const role of ["User", "Admin", "Superadmin"]) {

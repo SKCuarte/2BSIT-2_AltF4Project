@@ -6,7 +6,6 @@ import {
   provisionRegularUser,
   validateProvisioningInput,
 } from "@/lib/admin-provisioning.mjs";
-import { registrationEmailRedirect } from "@/lib/email-verification.mjs";
 import { listManagedUsers } from "@/lib/user-management.mjs";
 import { createSupabaseAdminClient, getSupabaseServerConfig } from "@/lib/supabase-admin";
 
@@ -40,7 +39,7 @@ export async function GET(request: Request) {
   }
 
   const admin = createSupabaseAdminClient();
-  const access = await getAdminProvisioningAccess(admin, authData.user);
+  const access = await getAdminProvisioningAccess(admin, authData.user.id);
   if (access.status === "unavailable") {
     return NextResponse.json(
       { error: "Unable to verify administrator access. Please try again." },
@@ -131,7 +130,7 @@ export async function POST(request: Request) {
   }
 
   const admin = createSupabaseAdminClient();
-  const access = await getAdminProvisioningAccess(admin, authData.user);
+  const access = await getAdminProvisioningAccess(admin, authData.user.id);
   if (access.status === "unavailable") {
     return NextResponse.json(
       { error: "Unable to verify Admin access. Please try again." },
@@ -145,12 +144,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const redirectTo = registrationEmailRedirect(process.env.APP_BASE_URL);
-  if (!redirectTo) {
-    console.error("Admin provisioning verification URL is not configured.");
-    return NextResponse.json({ error: "Account creation is temporarily unavailable." }, { status: 503 });
-  }
-  const result = await provisionRegularUser(admin, input, redirectTo);
+  const result = await provisionRegularUser(admin, input);
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }

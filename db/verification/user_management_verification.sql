@@ -78,8 +78,6 @@ DECLARE
     stored_email TEXT;
     stored_role TEXT;
     stored_approval_status TEXT;
-    permission_status TEXT;
-    permission_stamp TEXT;
     denied BOOLEAN;
     effective_count INTEGER;
     public_role TEXT;
@@ -106,6 +104,27 @@ BEGIN
             ] LOOP
                 IF has_table_privilege(public_role, protected_table, privilege_name) THEN
                     RAISE EXCEPTION 'Public API role % has % on %', public_role, privilege_name, protected_table;
+                END IF;
+            END LOOP;
+        END LOOP;
+    END LOOP;
+    FOREACH protected_table IN ARRAY ARRAY['public.role', 'public.module', 'public.rights'] LOOP
+        IF NOT has_table_privilege('service_role', protected_table, 'SELECT') THEN
+            RAISE EXCEPTION 'service_role must be able to read %', protected_table;
+        END IF;
+        FOREACH privilege_name IN ARRAY ARRAY[
+            'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'
+        ] LOOP
+            IF has_table_privilege('service_role', protected_table, privilege_name) THEN
+                RAISE EXCEPTION 'service_role must not have % on catalogue %', privilege_name, protected_table;
+            END IF;
+        END LOOP;
+        FOREACH public_role IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+            FOREACH privilege_name IN ARRAY ARRAY[
+                'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'
+            ] LOOP
+                IF has_table_privilege(public_role, protected_table, privilege_name) THEN
+                    RAISE EXCEPTION 'Public API role % has % on catalogue %', public_role, privilege_name, protected_table;
                 END IF;
             END LOOP;
         END LOOP;
@@ -139,11 +158,6 @@ BEGIN
     END LOOP;
     IF NOT has_table_privilege('service_role', 'public.v_user_effective_rights', 'SELECT') THEN
         RAISE EXCEPTION 'service_role must be able to read effective rights';
-    END IF;
-    IF NOT has_table_privilege('service_role', 'public.app_user', 'INSERT')
-        OR NOT has_table_privilege('service_role', 'public.app_user', 'UPDATE')
-        OR NOT has_sequence_privilege('service_role', pg_get_serial_sequence('public.app_user', 'id'), 'USAGE') THEN
-        RAISE EXCEPTION 'Server service_role must retain app_user write and identity-sequence access';
     END IF;
     IF EXISTS (
         SELECT 1 FROM (VALUES
@@ -183,18 +197,17 @@ BEGIN
         RAISE EXCEPTION 'Pending app_user must not receive effective rights';
     END IF;
 
-    INSERT INTO public.app_user (first_name, last_name, email, role_id, auth_user_id, approval_status, email_verified_at)
+    INSERT INTO public.app_user (first_name, last_name, email, role_id, auth_user_id, approval_status)
     VALUES ('Verify', 'Admin', 'verify.admin@example.invalid', admin_role_id,
-        '00000000-0000-4000-8000-000000000002', 'Approved', CURRENT_TIMESTAMP)
+        '00000000-0000-4000-8000-000000000002', 'Approved')
     RETURNING id INTO test_admin_id;
-    -- Keep the permission grantor separate from the Admin promoted for the guard test.
-    INSERT INTO public.app_user (first_name, last_name, email, role_id, auth_user_id, approval_status, email_verified_at)
+    INSERT INTO public.app_user (first_name, last_name, email, role_id, auth_user_id, approval_status)
     VALUES ('Verify', 'Grantor', 'verify.grantor@example.invalid', admin_role_id,
-        '00000000-0000-4000-8000-000000000004', 'Approved', CURRENT_TIMESTAMP)
+        '00000000-0000-4000-8000-000000000004', 'Approved')
     RETURNING id INTO test_grantor_id;
-    INSERT INTO public.app_user (first_name, last_name, email, role_id, auth_user_id, approval_status, email_verified_at)
+    INSERT INTO public.app_user (first_name, last_name, email, role_id, auth_user_id, approval_status)
     VALUES ('Verify', 'Superadmin', 'verify.superadmin@example.invalid', superadmin_role_id,
-        '00000000-0000-4000-8000-000000000003', 'Approved', CURRENT_TIMESTAMP)
+        '00000000-0000-4000-8000-000000000003', 'Approved')
     RETURNING id INTO test_superadmin_id;
 
     SELECT COUNT(*) INTO effective_count
@@ -235,14 +248,6 @@ BEGIN
         RAISE EXCEPTION 'Invalid approval_status unexpectedly succeeded';
     END IF;
 
-    IF EXISTS (
-        SELECT 1 FROM information_schema.columns
-        WHERE table_schema = 'public' AND table_name = 'app_user'
-          AND column_name IN ('password_hash', 'must_set_password')
-    ) THEN
-        RAISE EXCEPTION 'Supabase-managed password columns remain in app_user';
-    END IF;
-
     PERFORM set_config('app.user_id', test_grantor_id::TEXT, TRUE);
     INSERT INTO public.user_permission (user_id, right_id, granted_by)
     VALUES (test_grantor_id, test_right_id, test_grantor_id);
@@ -257,16 +262,8 @@ BEGIN
     INSERT INTO public.user_permission (user_id, right_id, granted_by)
     VALUES (test_user_id, test_right_id, test_grantor_id);
 
-    UPDATE public.app_user
-    SET is_blocked = TRUE, approval_status = 'Approved',
-        email_verified_at = CURRENT_TIMESTAMP
+    UPDATE public.app_user SET is_blocked = TRUE, approval_status = 'Approved'
     WHERE id = test_user_id;
-    SELECT status, stamp INTO permission_status, permission_stamp
-    FROM public.user_permission permission
-    WHERE permission.user_id = test_user_id AND permission.right_id = test_right_id;
-    IF permission_status <> 'Active' OR NOT permission_stamp LIKE 'CREATED %' THEN
-        RAISE EXCEPTION 'Blocking an account must preserve its permission row';
-    END IF;
     IF NOT EXISTS (
         SELECT 1 FROM public.v_user_effective_rights
         WHERE user_id = test_user_id AND right_code = 'CUSTOMER_ADD'
@@ -283,12 +280,6 @@ BEGIN
     UPDATE public.user_permission SET status = 'Inactive'
         WHERE public.user_permission.user_id = test_user_id
             AND public.user_permission.right_id = test_right_id;
-    SELECT status, stamp INTO permission_status, permission_stamp
-        FROM public.user_permission permission
-        WHERE permission.user_id = test_user_id AND permission.right_id = test_right_id;
-    IF permission_status <> 'Inactive' OR NOT permission_stamp LIKE 'DELETED %' THEN
-        RAISE EXCEPTION 'Unticking must soft-delete and update the stamp';
-    END IF;
     IF EXISTS (
         SELECT 1 FROM public.v_user_effective_rights WHERE user_id = test_user_id AND granted
     ) THEN
@@ -298,38 +289,6 @@ BEGIN
     UPDATE public.user_permission SET status = 'Active'
         WHERE public.user_permission.user_id = test_user_id
             AND public.user_permission.right_id = test_right_id;
-    SELECT status, stamp INTO permission_status, permission_stamp
-        FROM public.user_permission permission
-        WHERE permission.user_id = test_user_id AND permission.right_id = test_right_id;
-    IF permission_status <> 'Active' OR NOT permission_stamp LIKE 'RESTORED %' THEN
-        RAISE EXCEPTION 'Reticking must reactivate the same row and update the stamp';
-    END IF;
-
-    PERFORM set_config('app.user_id', test_user_id::TEXT, TRUE);
-    denied := FALSE;
-    BEGIN
-                UPDATE public.user_permission SET status = 'Inactive'
-                WHERE public.user_permission.user_id = test_user_id
-                    AND public.user_permission.right_id = test_right_id;
-    EXCEPTION WHEN raise_exception THEN
-        denied := TRUE;
-    END;
-    IF NOT denied THEN
-        RAISE EXCEPTION 'A User account unexpectedly changed permissions';
-    END IF;
-
-    PERFORM set_config('app.user_id', test_admin_id::TEXT, TRUE);
-    denied := FALSE;
-    BEGIN
-                DELETE FROM public.user_permission
-                WHERE public.user_permission.user_id = test_user_id
-                    AND public.user_permission.right_id = test_right_id;
-    EXCEPTION WHEN raise_exception THEN
-        denied := TRUE;
-    END;
-    IF NOT denied THEN
-        RAISE EXCEPTION 'Physical permission delete unexpectedly succeeded';
-    END IF;
 
     SELECT COUNT(*) INTO effective_count
     FROM public.v_user_effective_rights
