@@ -92,6 +92,21 @@ test("regular users receive only their active assigned module and action rights"
   );
 });
 
+test("revoked rights are absent on the next dashboard access load", async () => {
+  const permissions = [{ right_id: 1 }];
+  const admin = mockAdmin({ permissions });
+  const firstAccess = await loadDashboardAccess(admin, "auth-id");
+  assert.equal(hasRight(firstAccess, "CUSTOMER", "ADD"), true);
+
+  permissions.length = 0;
+  const nextAccess = await loadDashboardAccess(admin, "auth-id");
+  assert.equal(hasRight(nextAccess, "CUSTOMER", "ADD"), false);
+  assert.equal(
+    admin.calls.filter((call) => call.table === "user_permission").length,
+    2
+  );
+});
+
 test("incomplete or unavailable catalogue and assignment counts fail closed", async () => {
   for (const role of ["User", "Admin", "Superadmin"]) {
     for (const counts of [{ rights: 7 }, { module: null }]) {
@@ -190,12 +205,13 @@ test("all roles reject inactive modules and modules without active rights", asyn
   }
 });
 
-test("inactive, blocked or unapproved accounts and failed lookups fail closed", async () => {
+test("inactive, blocked, pending, and rejected accounts and failed lookups fail closed", async () => {
   for (const role of ["User", "Admin", "Superadmin"]) {
     for (const account of [
       { status: "Inactive" },
       { is_blocked: true },
       { approval_status: "Pending" },
+      { approval_status: "Rejected" },
     ]) {
       assert.equal(
         (await loadDashboardAccess(mockAdmin({ role, account }), "auth-id")).status,

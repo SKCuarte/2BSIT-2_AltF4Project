@@ -125,7 +125,7 @@ function fixture(options = {}) {
     },
   };
   imports["@/lib/superadmin-route"] = loadRoute("lib/superadmin-route.ts", imports);
-  return { imports, calls };
+  return { imports, calls, data };
 }
 
 function request(path, method = "GET", body) {
@@ -161,6 +161,19 @@ test("module API proxy checks authenticated roles, grants, account state, and ma
       if (expected === 200) assert.equal(response.headers.get("x-middleware-next"), "1");
     });
   }
+});
+
+test("the next protected API request is denied after a grant is revoked", async () => {
+  const { imports, data } = fixture();
+  const { proxy } = loadRoute("proxy.ts", imports);
+
+  const firstResponse = await proxy(request("/api/customers"));
+  assert.equal(firstResponse.status, 200);
+
+  data.user_permission[0].status = "Inactive";
+
+  const nextResponse = await proxy(request("/api/customers"));
+  assert.equal(nextResponse.status, 403);
 });
 
 test("login and password setup deny inactive and blocked accounts", async () => {
