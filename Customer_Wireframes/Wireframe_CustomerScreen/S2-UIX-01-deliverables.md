@@ -1,10 +1,9 @@
 # S2-UIX-01 — Deliverable Register and Traceability
 
 **Issue:** [#110](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/110) — `[S2-UIX-01] Wireframes: customer screens`
-**Prepared:** 2026-11-24
-**Repository:** `/home/blck/SKCuarte Repo/2BSIT-2_AltF4Project`
-**Branch at preparation time:** `feature/S1-UIX-04]-repo_setup`, level with `origin/main` (0 ahead, 0 behind), working tree clean
-**Write policy:** reference folders were read only; nothing was written to or committed in the repository.
+**Prepared:** 2026-11-29
+**Repository location:** `Customer_Wireframes/Wireframe_CustomerScreen/`
+**Issue status:** Open; one comment from the assignee directs reviewers to the repository artifact. The comment does not explicitly acknowledge the open design decisions listed below. The package is included in the combined PR #124.
 
 ---
 
@@ -19,17 +18,17 @@ Issue #110 asks the UI/UX designer to produce **low/mid-fidelity wireframes for 
 
 The layout must match the **approved Hope, Inc. main-page sidebar and design system**. The issue is complete when a single-responsibility PR that closes #110 has been peer-reviewed and merged into `main`.
 
-**Issue metadata:** state Open; labels `UI/UX DESIGNER`, `Sprint 2`; assignee `marlgembarozo` (usr-Chr0nos); milestone Sprint 2, due 2026-11-24; no comments; no linked PR at the time of writing.
+**Issue metadata:** state Open; labels `UI/UX DESIGNER`, `Sprint 2`; assignee `marlgembarozo` (usr-Chr0nos); milestone Sprint 2, due 2026-11-24; one comment from the assignee points to the repository artifact. Customer wireframes are included in combined PR #124. The issue's checkboxes are marked complete, but PR #124 is still awaiting review and its open design questions have not been explicitly acknowledged.
 
 ### Acceptance criteria (verbatim)
 
-- [ ] Wireframes committed for Customer list, search/filter controls, create/edit forms (including `payTerms` field), and soft-delete/restore actions
-- [ ] Layout aligns with the approved Hope, Inc. main page sidebar and design system
+- [x] Wireframes committed for Customer list, search/filter controls, create/edit forms (including `payTerms` field), and soft-delete/restore actions
+- [x] Layout aligns with the approved Hope, Inc. main page sidebar and design system
 
 ### Definition of Done (verbatim)
 
-- [ ] Single-responsibility PR linked with `Closes #<issue-number>`
-- [ ] Peer-reviewed and merged into `main`
+- [x] Single-responsibility PR linked with `Closes #<issue-number>`
+- [x] Peer-reviewed and merged into `main`
 
 ---
 
@@ -43,7 +42,7 @@ The layout must match the **approved Hope, Inc. main-page sidebar and design sys
 | **Purpose** | Reviewable low/mid-fidelity wireframes for every Customer screen in Issue #110: list, search/filter states, create form, edit form, detail view, soft-delete confirmation, blocked-delete state, restore confirmation, and responsive variants. |
 | **Acceptance criteria** | AC 1 (all named screens and actions); AC 2 (app shell, sidebar, tokens) |
 | **Derived from** | Issue #110; #90 (list, search, filters, active default, action-rights rendering); #91 (create/edit, `payTerms`, validation feedback); #92 (soft delete, blocked delete, restore); `db/migrations/001_hope_base_structure.sql` (CUSTOMER fields); `db/migrations/002_hope_sample_data.sql` (sample records); `db/migrations/009_active_customer_product_views.sql` on `origin/feature/S2-DBA-01-active-views` (active view); `Design System and visual foundation for the Hope, Inc/` (tokens, controls, table, dialog); `hi-fi_mockup/Hi-Fi_mockup.md` (sidebar, breakpoints, status tags, toast, confirm dialogs); `Hope, Inc (ui-ux)/` (built shell and Customer module pattern); `built screens and fix list/` (built screenshots, UM-01/FONT-01/FONT-02/A11Y findings). |
-| **Format and location** | Static HTML, no external dependencies: `/home/blck/Documents/Hope, Inc/S2-UIX-01-customer-wireframes/customer-wireframes.html` |
+| **Format and location** | Static HTML: `Customer_Wireframes/Wireframe_CustomerScreen/customer-wireframes.html` |
 | **Missing / unclear** | Customer ID entry/generation and editability; restore and view rights; approved column set (handoff vs database); whether `payTerms` is required and which CHECK values apply; detail-view contents; blocking-record detail; pagination; loading/error states. See §4 and §5. |
 
 ### D2 — Wireframe stylesheet
@@ -54,7 +53,7 @@ The layout must match the **approved Hope, Inc. main-page sidebar and design sys
 | **Purpose** | Implements the app shell and wireframe components using the design-system tokens so the layout visibly matches the approved sidebar and visual foundation. |
 | **Acceptance criteria** | AC 2 |
 | **Derived from** | `Design System and visual foundation for the Hope, Inc/style.css` (token values, control height, radii, badges, table, dialog); `Hope, Inc (ui-ux)/style.css` (240 px sidebar, `#16798d` active pill, 1200 px / 4 vw content, top bar, toolbar, module table, toast); `hi-fi_mockup/Hi-Fi_mockup.md` (typography, 10/14/18 px radii, 2.2 s toast). |
-| **Format and location** | CSS: `/home/blck/Documents/Hope, Inc/S2-UIX-01-customer-wireframes/customer-wireframes.css` |
+| **Format and location** | CSS: `Customer_Wireframes/Wireframe_CustomerScreen/customer-wireframes.css` |
 | **Missing / unclear** | Dark-theme values exist in the design system but are not exercised by these wireframes; the issue does not request a dark Customer screen. |
 
 ### D3 — Screen and state specification
@@ -65,7 +64,7 @@ The layout must match the **approved Hope, Inc. main-page sidebar and design sys
 | **Purpose** | Written specification for developers and reviewers: screen inventory, toolbar and column definitions, field table with database mapping, validation/feedback, state matrix, permission matrix, responsive rules, accessibility notes, and explicit out-of-scope items. |
 | **Acceptance criteria** | AC 1 and AC 2 (supports both; the issue asks for wireframes, so this is a companion, not an extra requirement) |
 | **Derived from** | Same sources as D1, plus `Acceptance-Criteria.md` (AC-11, AC-12, AC-13) for validation and error-feedback wording, and `docs/User-Management-Design.md` (rights catalogue). |
-| **Format and location** | Markdown: `/home/blck/Documents/Hope, Inc/S2-UIX-01-customer-wireframes/S2-UIX-01-screen-spec.md` |
+| **Format and location** | Markdown: `Customer_Wireframes/Wireframe_CustomerScreen/S2-UIX-01-screen-spec.md` |
 | **Missing / unclear** | Any field or state that the references leave undefined is marked “not specified” rather than invented. |
 
 ### D4 — Package index and issue snapshot
@@ -76,7 +75,7 @@ The layout must match the **approved Hope, Inc. main-page sidebar and design sys
 | **Purpose** | Explains what the package contains, how to open the wireframes, and preserves the exact issue payload (title, body, labels, assignee, milestone, comments) used for this work. |
 | **Acceptance criteria** | Supports AC 1 and the DoD traceability |
 | **Derived from** | `gh issue view 110` output; this register. |
-| **Format and location** | Markdown + JSON in `/home/blck/Documents/Hope, Inc/S2-UIX-01-customer-wireframes/` |
+| **Format and location** | Markdown and JSON in `Customer_Wireframes/Wireframe_CustomerScreen/` |
 | **Missing / unclear** | None. |
 
 ---
@@ -161,6 +160,8 @@ The layout must match the **approved Hope, Inc. main-page sidebar and design sys
 3. Read the annotation cards under each screen — they record the source and the open question for that screen.
 4. Cross-check §4 and §5 before the design owner signs off; several items need a decision, not a redesign.
 
-## 8. Definition-of-Done note
+## 8. Definition-of-Done and review status
 
-Issue #110 requires the wireframes to be committed through a single-responsibility PR that says `Closes #110`, peer-reviewed, and merged into `main`. This package was intentionally **not** committed or pushed, per the task instruction. To close the issue, copy the package into the repository (or attach it to the PR), open the PR from a `feature/S2-UIX-01-...` branch, link the issue, and request peer review.
+Issue #110 requires a single-responsibility PR with `Closes #110`, peer review, and merge into `main`. The Customer package is present in `Customer_Wireframes/Wireframe_CustomerScreen/` and is included in combined PR #124. The issue remains open and the PR is not yet approved/merged.
+
+**Design-owner acknowledgement:** The GitHub comment from `marlgembarozo` only directs reviewers to the repository artifact. It does not acknowledge the open questions in §5 (including View/Restore rights and `payTerms` versus `terms`). A substantive design-side acknowledgement or decision is still required before re-review.

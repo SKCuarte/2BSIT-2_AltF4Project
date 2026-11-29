@@ -1,7 +1,5 @@
 # S2-UIX-02 — Screen Specification
 
-## RUN `product-price-wireframes.html`  WITH LIVE SERVER ON VS STUDIO FOR PREVIEW
-
 ## Scope
 
 Issue #111 requires wireframes for Product list/search, create/edit forms with `unit`, current-price display, and Price History management add/edit/delete controls. This document maps the wireframes to the issue and database; it does not add implementation requirements beyond grounded sources.

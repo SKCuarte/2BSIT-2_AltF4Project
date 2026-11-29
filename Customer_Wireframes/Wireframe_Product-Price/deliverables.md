@@ -1,62 +1,69 @@
 # S2-UIX-02 — Deliverable Register
 
-Issue: [#111](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/111), `[S2-UIX-02] Wireframes: product and price history screens`
+**Issue:** [#111](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/111), `[S2-UIX-02] Wireframes: product and price history screens`
+**Prepared:** 2026-11-29
+**Repository location:** `Customer_Wireframes/Wireframe_Product-Price/`
 
-Prepared: 2026-11-24
-
-Reference policy: all repository reference folders were read only. No repository file was changed, committed, or pushed.
+The repository reference folders were reviewed read-only. The deliverables are stored in the repository under the paths below.
 
 ## Issue summary
 
-Issue #111 asks for low/mid-fidelity wireframes for:
+Issue #111 asks for low/mid-fidelity Product and Price History wireframes covering:
 
-- Product list with search and filters
+- Product list with search and filtering
 - Product create/edit forms with `unit`
-- A current-price indicator
-- Price History management table/modal with add/edit/delete controls
-- Clear indication that View, Add, Edit, Delete/Restore, and Price History actions are permission-gated
+- Current-price indicator
+- Price History management with add/edit/delete controls
+- Permission-gated View, Add, Edit, Delete/Restore, and Price History actions
 
-The issue is open. Labels are `UI/UX DESIGNER` and `Sprint 2`; assignee is `marlgembarozo`; milestone due date is 2026-11-24; comments are empty.
-
-## Acceptance criteria
-
-- Wireframes committed for Product list, create/edit forms, current-price indicator, and Price History management table/modal
-- Clearly indicates permission-gated action buttons: View, Add, Edit, Delete/Restore, Price History
+The issue is open, labelled `UI/UX DESIGNER` and `Sprint 2`, assigned to `marlgembarozo`, with a Sprint 2 milestone due 2026-11-24. One issue comment from the assignee points reviewers to the repository artifact. The issue's permission and field decisions below still need explicit design-owner acknowledgement.
 
 ## Deliverables
 
 ### D1 — Product & Price wireframe set
 
 - **Name:** `product-price-wireframes.html`
-- **Purpose:** Visual review of Product and Price History screens, states, and permission-gated controls.
-- **Acceptance:** Both Issue #111 acceptance criteria.
-- **Format/location:** Static HTML at `/home/blck/Documents/Hope, Inc/Wireframe_Product-Price/product-price-wireframes.html`.
-- **Sources:** Issue #111 and linked Issues #93–#97/#104; migration 001/002/003; active/current-price verification SQL; Hi-Fi handoff; design-system files; built UI and fix list; existing Product module pattern.
-- **Gaps/open items:** View and Restore rights, price-row delete semantics, effective-date editability, current-date versus selected-date behavior, and category/filter naming.
+- **Purpose:** Visual review of Product list/search, create/edit, current-price display, Price History table/modal and CRUD dialogs, permission markers, and phone layout.
+- **Acceptance criteria:** Both Issue #111 acceptance criteria.
+- **Format/location:** Static HTML at `Customer_Wireframes/Wireframe_Product-Price/product-price-wireframes.html`.
+- **Sources:** Issue #111 and related Issues #93–#97/#104; migrations 001/002/003; current-price verification SQL; Hi-Fi handoff; design-system files; built UI and usability fix list.
+- **Render check:** The 39 KB file is compactly formatted, not content-limited to its 61 physical lines. HTML structure and in-page anchors were validated; the page was rendered in headless Firefox and checked for the list, forms, current-price state, Price History modal/table, dialogs, permission matrix, and phone view.
+- **Open decisions:** View and Restore rights; Price History view access; price-row deletion semantics; effective-date editing; current date vs selected date; category/filter naming.
 
 ### D2 — Screen specification
 
-- **Name:** `S2-UIX-02-screen-spec.md`
-- **Purpose:** Developer/reviewer specification for screen inventory, fields, states, validation, rights, and responsive behavior.
-- **Acceptance:** Supports both acceptance criteria.
-- **Format/location:** Markdown at `/home/blck/Documents/Hope, Inc/Wireframe_Product-Price/S2-UIX-02-screen-spec.md`.
-- **Sources:** Same as D1.
-- **Gaps/open items:** Clearly marked where the issue/catalogue does not define a separate right or behavior.
+- **Name:** `screen-spec.md`
+- **Purpose:** Screen inventory, Product and Price History field mapping, states, validation, permissions, responsive behavior, and traceability.
+- **Acceptance criteria:** Supports both acceptance criteria.
+- **Format/location:** Markdown at `Customer_Wireframes/Wireframe_Product-Price/screen-spec.md`.
+- **Sources:** Same sources as D1, plus the canonical rights catalogue in migration 003.
+- **Open decisions:** Explicitly marked in the specification; no unresolved rule is presented as approved.
 
 ### D3 — Issue snapshot
 
 - **Name:** `issue-111.json`
-- **Purpose:** Preserve the exact GitHub issue payload used to derive the wireframes.
-- **Acceptance:** Traceability/audit support.
-- **Format/location:** JSON at `/home/blck/Documents/Hope, Inc/Wireframe_Product-Price/issue-111.json`.
-- **Sources:** `gh issue view 111`.
+- **Purpose:** Snapshot of Issue #111 title, body, labels, assignee, milestone, comments, and URL.
+- **Acceptance criteria:** Traceability support.
+- **Format/location:** JSON at `Customer_Wireframes/Wireframe_Product-Price/issue-111.json`.
+- **Source:** GitHub Issue #111.
 
 ### D4 — Package README
 
 - **Name:** `README.md`
-- **Purpose:** Explain package contents and opening instructions.
-- **Acceptance:** Traceability/support.
-- **Format/location:** Markdown at `/home/blck/Documents/Hope, Inc/Wireframe_Product-Price/README.md`.
+- **Purpose:** Opening instructions, contents, acceptance coverage, and rendering verification.
+- **Format/location:** Markdown at `Customer_Wireframes/Wireframe_Product-Price/README.md`.
+
+## Acceptance-criteria traceability
+
+| Requirement | Evidence in `product-price-wireframes.html` |
+|---|---|
+| Product list and search | Section 01, including list and no-results state |
+| Create/edit forms with `unit` | Section 02, including validation state |
+| Current-price indicator | Section 03, current/future/missing-price states |
+| Price History table/modal | Section 04 |
+| Add/edit/delete price controls | Sections 04–06 |
+| View/Add/Edit/Delete/Restore/Price History permission-gated actions | Sections 01, 03–08 and permission matrix |
+| Phone layout | Section 08 |
 
 ## Source traceability
 
@@ -65,7 +72,7 @@ The issue is open. Labels are `UI/UX DESIGNER` and `Sprint 2`; assignee is `marl
 | Product fields and unit CHECK values | `db/migrations/001_hope_base_structure.sql` |
 | Sample Product and Price History values | `db/migrations/002_hope_sample_data.sql` |
 | Product and Price rights names | `db/migrations/003_user_management.sql`, `db/seeds/030_rights_catalogue.sql` |
-| Current-price effective-date resolution | `db/verification/hope_verification.sql` and verification comments |
+| Current-price effective-date resolution | `db/verification/hope_verification.sql` and related verification SQL |
 | Product list columns and action/price controls | `hi-fi_mockup/Hi-Fi_mockup.md`; `Hope, Inc (ui-ux)/script.js` |
 | Sidebar, typography, controls, cards, dialogs | Design-system and Hi-Fi files |
 | Responsive and footer cautions | `built screens and fix list/S1-UIX-05-Fix-List.md` |
@@ -76,32 +83,21 @@ The issue is open. Labels are `UI/UX DESIGNER` and `Sprint 2`; assignee is `marl
 | Current-price and per-action rights | Issue #97 |
 | Test coverage | Issue #104 |
 
-## Inconsistencies and missing details
+## Inconsistencies and open questions
 
-1. The Hi-Fi handoff/product prototype uses a generic `Price` column, while the database stores effective-dated `unit_price` rows in `PRICEHIST`.
+1. The Hi-Fi handoff/prototype uses a generic `Price` column; the database stores effective-dated `unit_price` rows in `PRICEHIST`.
 2. The rights catalogue has Add/Edit/Delete Product and Add/Edit/Delete Price, but no separate View Product or View Price right.
-3. Restore is required for Products in Issue #95, but no separate Restore right is catalogued.
+3. Issue #95 requires Product restore, but no separate Restore right is catalogued.
 4. Issue #93 mentions category/unit filtering, but migration 001 has `unit` and no category column.
-5. `product_name` is shown as a likely required field, but migration 001 only sets a length and does not mark it NOT NULL.
-6. The database allows `unit_price >= 0`; Issue #96 does not say whether zero means a valid free item or an invalid price.
-7. `effective_date` is part of the PRICEHIST composite primary key. It is unclear whether Edit may change it or must add a new row.
-8. “Delete price” is not explicitly resolved as physical deletion or Status=Inactive soft deletion.
-9. #97 allows current/selected-date display, but no selected-date control is specified as required.
-10. P-004 has no active price in the seed and is an important missing-price edge state.
+5. `product_name` is shown as required in the form concept, but migration 001 does not declare it `NOT NULL`.
+6. The database allows `unit_price >= 0`; Issue #96 does not decide whether zero is valid.
+7. `effective_date` is part of the `PRICEHIST` composite primary key. It is unclear whether Edit may change it or should create a new row.
+8. “Delete price” is not resolved as physical deletion or status-to-Inactive.
+9. Issue #97 allows current/selected-date display, but does not require a selected-date control.
+10. P-004 has no active price in the sample data; the wireframe includes this missing-price state.
 
-## Open questions
-
-- Is there a separate View Product/View Price right, or does module access imply view?
-- Which right or manage policy authorizes Product Restore?
-- Does opening Price History require any price right or a separate view rule?
-- Can effective dates be edited, or must old rows be replaced?
-- Is price deletion physical or soft?
-- How does deleting the current price affect sales or the next applicable price?
-- Does Add Product create an initial price row or only Price History?
-- Is current price always as of today or optionally selected by date?
-- Is unit constrained to the catalogued CHECK values, or should a unit lookup exist?
-- What search fields and filters are final?
+**Design-owner acknowledgement:** The questions above are documented, but the GitHub record currently contains no explicit acknowledgement or resolution from the design owner. This review requirement is **not yet met**. Please obtain and record a design-side response before requesting re-review.
 
 ## Definition of Done
 
-Issue #111 requires a single-responsibility PR that uses `Closes #111`, receives peer review, and is merged into `main`. This package was not committed or pushed.
+Issue #111 requires a single-responsibility PR linked with `Closes #111`, peer review, and merge into `main`. The Customer package for Issue #110 is also included in this combined PR; its location is `Customer_Wireframes/Wireframe_CustomerScreen/`.
