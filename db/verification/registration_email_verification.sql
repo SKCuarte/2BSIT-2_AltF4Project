@@ -8,7 +8,21 @@ VALUES ('00000000-0000-4000-8000-000000000201', 'verify.registration@example.inv
 DO $$
 DECLARE
     test_user BIGINT;
+    function_owner TEXT;
 BEGIN
+    SELECT pg_get_userbyid(proowner)
+    INTO function_owner
+    FROM pg_proc
+    WHERE oid = 'public.enforce_registration_email_verification()'::regprocedure;
+
+    IF function_owner IS NULL
+       OR NOT has_column_privilege(function_owner::name, 'auth.users', 'id', 'SELECT')
+       OR NOT has_column_privilege(function_owner::name, 'auth.users', 'email', 'SELECT')
+       OR NOT has_column_privilege(function_owner::name, 'auth.users', 'email_confirmed_at', 'SELECT')
+    THEN
+        RAISE EXCEPTION 'Registration trigger owner must have SELECT on required auth.users columns';
+    END IF;
+
     INSERT INTO public.app_user (first_name, last_name, email, auth_user_id, approval_status)
     VALUES ('Verify', 'Registration', 'verify.registration@example.invalid',
             '00000000-0000-4000-8000-000000000201', 'Pending')

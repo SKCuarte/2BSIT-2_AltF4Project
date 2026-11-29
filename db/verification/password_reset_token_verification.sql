@@ -2,14 +2,14 @@
 -- All fixture users and tokens are rolled back; never run against hosted Auth.
 BEGIN;
 
-INSERT INTO auth.users (id) VALUES
-    ('00000000-0000-4000-8000-000000000101'),
-    ('00000000-0000-4000-8000-000000000102'),
-    ('00000000-0000-4000-8000-000000000103'),
-    ('00000000-0000-4000-8000-000000000104'),
-    ('00000000-0000-4000-8000-000000000105'),
-    ('00000000-0000-4000-8000-000000000106'),
-    ('00000000-0000-4000-8000-000000000107');
+INSERT INTO auth.users (id, email, email_confirmed_at) VALUES
+    ('00000000-0000-4000-8000-000000000101', 'verify.token.valid@example.invalid', CURRENT_TIMESTAMP),
+    ('00000000-0000-4000-8000-000000000102', 'verify.token.expired@example.invalid', CURRENT_TIMESTAMP),
+    ('00000000-0000-4000-8000-000000000103', 'verify.token.used@example.invalid', CURRENT_TIMESTAMP),
+    ('00000000-0000-4000-8000-000000000104', 'verify.token.blocked@example.invalid', CURRENT_TIMESTAMP),
+    ('00000000-0000-4000-8000-000000000105', 'verify.token.inactive@example.invalid', CURRENT_TIMESTAMP),
+    ('00000000-0000-4000-8000-000000000106', 'verify.token.pending@example.invalid', CURRENT_TIMESTAMP),
+    ('00000000-0000-4000-8000-000000000107', 'verify.token.rejected@example.invalid', CURRENT_TIMESTAMP);
 
 CREATE TEMP TABLE password_reset_test_users (
     case_name TEXT PRIMARY KEY,
@@ -18,16 +18,17 @@ CREATE TEMP TABLE password_reset_test_users (
 
 WITH inserted_users AS (
     INSERT INTO public.app_user (
-        first_name, last_name, email, auth_user_id, status, approval_status, is_blocked
+        first_name, last_name, email, auth_user_id, status, approval_status, is_blocked,
+        email_verified_at
     )
     VALUES
-        ('Verify', 'TokenValid', 'verify.token.valid@example.invalid', '00000000-0000-4000-8000-000000000101', 'Active', 'Approved', FALSE),
-        ('Verify', 'TokenExpired', 'verify.token.expired@example.invalid', '00000000-0000-4000-8000-000000000102', 'Active', 'Approved', FALSE),
-        ('Verify', 'TokenUsed', 'verify.token.used@example.invalid', '00000000-0000-4000-8000-000000000103', 'Active', 'Approved', FALSE),
-        ('Verify', 'TokenBlocked', 'verify.token.blocked@example.invalid', '00000000-0000-4000-8000-000000000104', 'Active', 'Approved', TRUE),
-        ('Verify', 'TokenInactive', 'verify.token.inactive@example.invalid', '00000000-0000-4000-8000-000000000105', 'Inactive', 'Approved', FALSE),
-        ('Verify', 'TokenPending', 'verify.token.pending@example.invalid', '00000000-0000-4000-8000-000000000106', 'Active', 'Pending', FALSE),
-        ('Verify', 'TokenRejected', 'verify.token.rejected@example.invalid', '00000000-0000-4000-8000-000000000107', 'Active', 'Rejected', FALSE)
+        ('Verify', 'TokenValid', 'verify.token.valid@example.invalid', '00000000-0000-4000-8000-000000000101', 'Active', 'Approved', FALSE, CURRENT_TIMESTAMP),
+        ('Verify', 'TokenExpired', 'verify.token.expired@example.invalid', '00000000-0000-4000-8000-000000000102', 'Active', 'Approved', FALSE, CURRENT_TIMESTAMP),
+        ('Verify', 'TokenUsed', 'verify.token.used@example.invalid', '00000000-0000-4000-8000-000000000103', 'Active', 'Approved', FALSE, CURRENT_TIMESTAMP),
+        ('Verify', 'TokenBlocked', 'verify.token.blocked@example.invalid', '00000000-0000-4000-8000-000000000104', 'Active', 'Approved', TRUE, CURRENT_TIMESTAMP),
+        ('Verify', 'TokenInactive', 'verify.token.inactive@example.invalid', '00000000-0000-4000-8000-000000000105', 'Inactive', 'Approved', FALSE, CURRENT_TIMESTAMP),
+        ('Verify', 'TokenPending', 'verify.token.pending@example.invalid', '00000000-0000-4000-8000-000000000106', 'Active', 'Pending', FALSE, CURRENT_TIMESTAMP),
+        ('Verify', 'TokenRejected', 'verify.token.rejected@example.invalid', '00000000-0000-4000-8000-000000000107', 'Active', 'Rejected', FALSE, CURRENT_TIMESTAMP)
     RETURNING id, email
 )
 INSERT INTO password_reset_test_users (case_name, user_id)

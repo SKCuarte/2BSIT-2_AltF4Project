@@ -2,6 +2,10 @@
 -- Require verified ownership of the registration email before approval.
 -- Existing pending registrations are deliberately not backfilled.
 
+GRANT SELECT (id, email, email_confirmed_at)
+ON TABLE auth.users
+TO CURRENT_USER;
+
 ALTER TABLE public.app_user
     ADD COLUMN email_verified_at TIMESTAMPTZ;
 

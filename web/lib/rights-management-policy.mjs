@@ -27,5 +27,5 @@ export function getRightsWritePolicyDecision(context) {
     return { allowed: false, code: "forbidden" };
   }
 
-  return { allowed: true, code: "allowed" };
+  return { allowed: false, code: "policy_pending" };
 }

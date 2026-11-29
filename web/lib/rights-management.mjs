@@ -1,14 +1,15 @@
 ﻿import { getManageableUser } from "./user-management.mjs";
 
-const EXPECTED_RIGHTS = new Map([
-  ["CUSTOMER", 3],
-  ["PRODUCT", 6],
-  ["HR", 13],
-  ["SALES", 7],
-  ["REPORTS", 7],
+const ACTIVE_MODULE_CODES = new Set([
+  "CUSTOMER",
+  "PRODUCT",
+  "HR",
+  "SALES",
+  "REPORTS",
 ]);
 
 const MAX_RIGHTS = 36;
+const MAX_MODULES = ACTIVE_MODULE_CODES.size;
 const PAGE_SIZE = 1000;
 
 function validId(value) {
@@ -54,7 +55,7 @@ export async function loadManagedUserRights(admin, actorRole, targetId) {
     !Array.isArray(rights) ||
     moduleCount !== modules.length ||
     rightsCount !== rights.length ||
-    modules.length > EXPECTED_RIGHTS.size ||
+    modules.length > MAX_MODULES ||
     rights.length > MAX_RIGHTS ||
     modules.some(
       (item) =>
@@ -90,7 +91,7 @@ export async function loadManagedUserRights(admin, actorRole, targetId) {
     moduleCodes.size !== modules.length ||
     rightIds.size !== rights.length ||
     rightCodes.size !== rights.length ||
-    [...moduleCodes].some((code) => !EXPECTED_RIGHTS.has(code))
+    [...moduleCodes].some((code) => !ACTIVE_MODULE_CODES.has(code))
   ) {
     return {
       status: "unavailable",
@@ -101,21 +102,6 @@ export async function loadManagedUserRights(admin, actorRole, targetId) {
   const activeRights = rights.filter((right) =>
     moduleIds.has(String(right.module_id))
   );
-
-  for (const rightsModule of modules) {
-    const expectedCount = EXPECTED_RIGHTS.get(rightsModule.code);
-
-    const actualCount = activeRights.filter(
-      (right) => String(right.module_id) === String(rightsModule.id)
-    ).length;
-
-    if (actualCount !== expectedCount) {
-      return {
-        status: "unavailable",
-        code: "invalid_rights_catalogue",
-      };
-    }
-  }
 
   const activeRightIds = new Set(
     activeRights.map((right) => String(right.id))

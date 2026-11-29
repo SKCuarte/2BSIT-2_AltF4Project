@@ -13,13 +13,13 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_DB: hope_test
+          POSTGRES_DB: hope_test_development
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d hope_test"
+          --health-cmd "pg_isready -U postgres -d hope_test_development"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -27,7 +27,7 @@ jobs:
       DB_ENV: development
       DB_HOST: localhost
       DB_PORT: 5432
-      DB_NAME: hope_test
+      DB_NAME: hope_test_development
       DB_USER: postgres
       DB_PASSWORD: postgres
       DB_SSL: false
@@ -41,10 +41,10 @@ jobs:
       - run: npm ci
       - name: Prepare local Supabase Auth reference for CI
         run: |
-          psql -h localhost -U postgres -d hope_test -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon NOLOGIN' -c 'CREATE ROLE authenticated NOLOGIN' -c 'CREATE ROLE service_role NOLOGIN BYPASSRLS' -c 'GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role' -c 'CREATE SCHEMA auth' -c 'CREATE TABLE auth.users (id uuid PRIMARY KEY)' -c "INSERT INTO auth.users (id) VALUES ('00000000-0000-4000-8000-000000000001'), ('00000000-0000-4000-8000-000000000002'), ('00000000-0000-4000-8000-000000000003'), ('00000000-0000-4000-8000-000000000004')"
+          psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon NOLOGIN' -c 'CREATE ROLE authenticated NOLOGIN' -c 'CREATE ROLE service_role NOLOGIN BYPASSRLS' -c 'GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role' -c 'CREATE SCHEMA auth' -c 'CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, email_confirmed_at timestamptz)' -c "INSERT INTO auth.users (id, email, email_confirmed_at) VALUES ('00000000-0000-4000-8000-000000000001', 'verify.user@example.invalid', CURRENT_TIMESTAMP), ('00000000-0000-4000-8000-000000000002', 'verify.admin@example.invalid', CURRENT_TIMESTAMP), ('00000000-0000-4000-8000-000000000003', 'verify.superadmin@example.invalid', CURRENT_TIMESTAMP), ('00000000-0000-4000-8000-000000000004', 'verify.grantor@example.invalid', CURRENT_TIMESTAMP)"
       - name: Verify Auth migration refuses existing profiles
         run: |
-          guard_output="$(psql -h localhost -U postgres -d hope_test -v ON_ERROR_STOP=1 -f db/verification/test_supabase_auth_migration_guard.psql 2>&1)"
+          guard_output="$(psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/test_supabase_auth_migration_guard.psql 2>&1)"
           printf '%s\n' "$guard_output"
           echo "$guard_output" | grep -F 'public.app_user must be empty'
           echo "$guard_output" | grep -F 'public.profiles must be empty'
@@ -60,6 +60,11 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 006_lock_down_user_management_api_access.sql'
           echo "$status" | grep -Fx 'PENDING 007_password_reset_token.sql'
           echo "$status" | grep -Fx 'PENDING 008_protect_last_superadmin.sql'
+          echo "$status" | grep -Fx 'PENDING 009_protect_dashboard_module_data.sql'
+          echo "$status" | grep -Fx 'PENDING 010_admin_implicit_effective_rights.sql'
+          echo "$status" | grep -Fx 'PENDING 011_require_verified_registration_email.sql'
+          echo "$status" | grep -Fx 'PENDING 012_reserve_password_setup_eligibility.sql'
+          echo "$status" | grep -Fx 'PENDING 013_grant_service_role_catalogue_read.sql'
       - name: Apply migrations
         run: npm run db:migrate
       - name: Confirm applied migration status
@@ -74,23 +79,30 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 006_lock_down_user_management_api_access.sql'
           echo "$status" | grep -Fx 'APPLIED 007_password_reset_token.sql'
           echo "$status" | grep -Fx 'APPLIED 008_protect_last_superadmin.sql'
+          echo "$status" | grep -Fx 'APPLIED 009_protect_dashboard_module_data.sql'
+          echo "$status" | grep -Fx 'APPLIED 010_admin_implicit_effective_rights.sql'
+          echo "$status" | grep -Fx 'APPLIED 011_require_verified_registration_email.sql'
+          echo "$status" | grep -Fx 'APPLIED 012_reserve_password_setup_eligibility.sql'
+          echo "$status" | grep -Fx 'APPLIED 013_grant_service_role_catalogue_read.sql'
       - name: Verify HOPE fixtures and constraints
-        run: psql -h localhost -U postgres -d hope_test -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
       - name: Verify user-management schema and permissions
-        run: psql -h localhost -U postgres -d hope_test -v ON_ERROR_STOP=1 -f db/verification/user_management_verification.sql
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/user_management_verification.sql
+      - name: Verify registration email verification and Auth read grant
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/registration_email_verification.sql
       - name: Seed catalogue twice to prove idempotency
         run: |
           npm run db:seed
           npm run db:seed
       - name: Verify seed counts
-        run: psql -h localhost -U postgres -d hope_test -v ON_ERROR_STOP=1 -f db/verification/seed_verification.sql
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/seed_verification.sql
       - name: Check committed SQL for secrets
         run: node db/scripts/check-sql-secrets.js --all
       - name: Verify password reset token lifecycle and access
-        run: psql -h localhost -U postgres -d hope_test -v ON_ERROR_STOP=1 -f db/verification/password_reset_token_verification.sql
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/password_reset_token_verification.sql
       - name: Verify password reset token supports UUID user IDs
         run: |
-          psql -h localhost -U postgres -d hope_test -v ON_ERROR_STOP=1 -c 'CREATE DATABASE hope_uuid_test'
+          psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -c 'CREATE DATABASE hope_uuid_test'
           psql -h localhost -U postgres -d hope_uuid_test -v ON_ERROR_STOP=1 -c 'CREATE TABLE public.app_user (id UUID PRIMARY KEY, is_blocked BOOLEAN NOT NULL DEFAULT FALSE)'
           psql -h localhost -U postgres -d hope_uuid_test -v ON_ERROR_STOP=1 -f db/migrations/007_password_reset_token.sql
           uuid_user_id_type="$(psql -h localhost -U postgres -d hope_uuid_test -At -c "SELECT udt_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'password_reset_token' AND column_name = 'user_id'")"

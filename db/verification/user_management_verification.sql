@@ -183,18 +183,18 @@ BEGIN
         RAISE EXCEPTION 'Pending app_user must not receive effective rights';
     END IF;
 
-    INSERT INTO public.app_user (first_name, last_name, email, role_id, auth_user_id, approval_status)
+    INSERT INTO public.app_user (first_name, last_name, email, role_id, auth_user_id, approval_status, email_verified_at)
     VALUES ('Verify', 'Admin', 'verify.admin@example.invalid', admin_role_id,
-        '00000000-0000-4000-8000-000000000002', 'Approved')
+        '00000000-0000-4000-8000-000000000002', 'Approved', CURRENT_TIMESTAMP)
     RETURNING id INTO test_admin_id;
     -- Keep the permission grantor separate from the Admin promoted for the guard test.
-    INSERT INTO public.app_user (first_name, last_name, email, role_id, auth_user_id, approval_status)
+    INSERT INTO public.app_user (first_name, last_name, email, role_id, auth_user_id, approval_status, email_verified_at)
     VALUES ('Verify', 'Grantor', 'verify.grantor@example.invalid', admin_role_id,
-        '00000000-0000-4000-8000-000000000004', 'Approved')
+        '00000000-0000-4000-8000-000000000004', 'Approved', CURRENT_TIMESTAMP)
     RETURNING id INTO test_grantor_id;
-    INSERT INTO public.app_user (first_name, last_name, email, role_id, auth_user_id, approval_status)
+    INSERT INTO public.app_user (first_name, last_name, email, role_id, auth_user_id, approval_status, email_verified_at)
     VALUES ('Verify', 'Superadmin', 'verify.superadmin@example.invalid', superadmin_role_id,
-        '00000000-0000-4000-8000-000000000003', 'Approved')
+        '00000000-0000-4000-8000-000000000003', 'Approved', CURRENT_TIMESTAMP)
     RETURNING id INTO test_superadmin_id;
 
     SELECT COUNT(*) INTO effective_count
@@ -258,7 +258,8 @@ BEGIN
     VALUES (test_user_id, test_right_id, test_grantor_id);
 
     UPDATE public.app_user
-    SET is_blocked = TRUE, approval_status = 'Approved'
+    SET is_blocked = TRUE, approval_status = 'Approved',
+        email_verified_at = CURRENT_TIMESTAMP
     WHERE id = test_user_id;
     SELECT status, stamp INTO permission_status, permission_stamp
     FROM public.user_permission permission

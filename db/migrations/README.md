@@ -70,11 +70,11 @@ Run `db/verification/password_reset_token_verification.sql` only against the dis
 `011_require_verified_registration_email.sql` adds an email verification
 timestamp and blocks transitions to Approved unless the linked Supabase Auth
 email is confirmed and matches. Existing Pending accounts are not backfilled.
-The trigger owner needs read access to `auth.users`; its functions, privileges,
-Auth column availability and behavior must be verified in a disposable DEV
-database before deployment. The minimal local Auth stub must also provide
-`email` and `email_confirmed_at`; existing verification fixtures require
-adaptation for the new approval rule. See `web/README.md` for the required
+The migration grants its trigger owner SELECT only on `auth.users.id`, `email`,
+and `email_confirmed_at`, the columns the trigger reads. Verify this grant,
+Auth column availability and behavior in a disposable DEV database before
+deployment. CI's Auth stub and approved-account fixtures include the matching
+columns and verification timestamps. See `web/README.md` for the required
 invitation template and Auth configuration.
 
 `012_reserve_password_setup_eligibility.sql` prepares a fail-closed reservation
@@ -108,6 +108,17 @@ still requires separate approval. `005` and `010` select the same view columns i
 the same order from the same source expressions, but this does not establish
 compatibility with an existing deployment's view: inspect its column names,
 types and order before applying `010`.
+
+Task 8 remains blocked on recorded Project Owner decisions for both migration
+`010` and the grant/revoke model. No `manage_user_permissions` proposal is
+selected or confirmed against the live database: this repository's migration
+`003` uses BIGINT account IDs, `app_user.role_id`, and the `app.user_id` trigger
+context, while the available drafts target differing schemas. Confirm the
+actual DEV schema with the DB Admin before selecting or superseding a proposal.
+Do not install an RPC or apply these migrations to a shared DEV/Team database
+until the approvals and schema verification are recorded. The GitHub Actions
+PostgreSQL service is disposable CI only; its results do not prove the live
+Supabase schema or privileges.
 
 Run
 `db/verification/user_management_verification.sql` only in a disposable local
