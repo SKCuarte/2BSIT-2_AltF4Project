@@ -1,24 +1,86 @@
 # S1-TST-03: User Management Test Report
 
-**Tester:** Joshua Morning Lazaro
-**Date:** November 21, 2026
-**Environment:** Local Development (`http://localhost:3001`)
-**Branch:** `feature/S1-DEV-05-user-management`
+## Result summary
 
-## Objective
-To verify Admin and Superadmin user management functions, visibility limits, and role safety guardrails.
+**Overall: Not merge-ready as evidence that every requested scenario passed.**
 
-## Test Cases Executed
+The web unit-test suite passed, including mocked checks for user provisioning, name/block-change validation, and role-based visibility. No browser session, live API, or PostgreSQL verification was executed. Several requested operations (approval decisions, role changes, account deletion, and last-Superadmin protection) are not implemented by the checked-out User Management UI/API and are not covered by the SQL verification script. Those scenarios are recorded as **Blocked** or **Not run**, not as passes.
 
-| Test ID | Description | Expected Result | Actual Result | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| **TC-01** | Add User | System successfully creates a new user | New user appears in the User Management table | PASS |
-| **TC-02** | Edit User | Admin can update user details (name, role) | Changes save successfully to the database | PASS |
-| **TC-03** | Block/Unblock User | Toggling block prevents user from logging in | `is_blocked` status updates correctly | PASS |
-| **TC-04** | Superadmin Approval | Change user status from Pending to Approved | User status updates to Approved in DB | PASS |
-| **TC-05** | Designate Admin | Promote a standard User to Admin role | User role updates and they get Admin access | PASS |
-| **TC-06** | Guardrail 1 | Admin accounts cannot view/edit Superadmin accounts | Superadmin accounts are hidden/protected from Admins | PASS |
-| **TC-07** | Guardrail 2 | System blocks deleting/demoting/blocking last Superadmin | System successfully blocked the action with an error | PASS |
+## Tested build and environment
 
-## Bugs Found
-- None found during testing. All systems functional.
+| Item | Recorded value |
+| --- | --- |
+| Repository | `SKCuarte/2BSIT-2_AltF4Project` |
+| Branch | `test/s1-tst-03-user-management` |
+| Commit | `40533ea6adcdebce0c807122e45c36618b48d3dc` |
+| Execution date | 2026-12-01 |
+| OS / runtime | Windows; Node.js `v24.22.1` |
+| Automated command | From `web/`: `npm test` |
+| Automated result | **54 passed, 0 failed** (`node --test lib/*.test.mjs`) |
+| Browser / URL | No browser test run. `web/package.json` runs `next dev` without a port override, whose default is `http://localhost:3000`; neither port 3000 nor 3001 was tested. |
+| Database | No PostgreSQL execution; `psql` was unavailable. No database or application logs were collected. |
+| Test identities | Unit tests use mocked Admin, Superadmin, and User data; no real accounts or credentials were used. |
+| Screenshots | None captured. Do not interpret the unit-test output as screenshot, browser, or live-database evidence. |
+
+## Reproduction and evidence
+
+From the repository root, run:
+
+```powershell
+Set-Location web
+npm test
+```
+
+Recorded output: `tests 54`, `pass 54`, `fail 0`, `cancelled 0`, `skipped 0`. This is automated unit evidence using mocks, not end-to-end execution.
+
+Relevant sources:
+
+- [User Management unit tests](../web/lib/user-management.test.mjs)
+- [Admin provisioning unit tests](../web/lib/admin-provisioning.test.mjs)
+- [User Management implementation](../web/components/user-management.tsx)
+- [User list and create API](../web/app/api/admin/users/route.ts)
+- [User update API](../web/app/api/admin/users/%5Bid%5D/route.ts)
+- [User Management helper](../web/lib/user-management.mjs)
+- [Database verification SQL](../db/verification/user_management_verification.sql)
+
+The SQL file is referenced as a verification procedure, not as an executed result. In this branch it checks catalogue counts, Pending defaults, rights gating, blocked-state separation, permission soft-delete/restore, RLS/table privileges, and permission-write protections. It does **not** execute role promotion/demotion, approval transitions, or any of the last-Superadmin guardrail attempts listed below. Run it only against a disposable test database after configuring the documented Auth fixtures.
+
+## Test cases
+
+In the case details, `ADM-01`, `SA-01`, and `USR-01` mean synthetic test identities with the stated roles; the automated tests use mocks rather than signing in with these accounts. “Not run” means no UI/API/database action was executed. Source inspection and unit tests are identified separately and are not represented as live-system results.
+
+| ID / scenario | Preconditions and account roles | Reproducible steps | Expected result | Actual result, evidence, and status |
+| --- | --- | --- | --- | --- |
+| UM-ADD-01 — Admin adds a User | `ADM-01`: approved, active, unblocked Admin. Use a unique test email. | 1. Sign in as `ADM-01`. 2. Open Dashboard → User Management → Add User. 3. Enter valid first name, last name, and email; submit. 4. Check the response and resulting profile in the test database. | Creation succeeds once; role is User, approval is Pending, account is not blocked, and the first-login password flow is required. | **Pass (unit only):** `creates a Pending regular user with a first-login password marker` passed in the mocked provisioning suite. No UI, live API, or database record was created or checked. [Admin provisioning tests](../web/lib/admin-provisioning.test.mjs). |
+| UM-EDIT-01 — Edit first and last name only | `ADM-01`; target `USR-01` is an eligible User. | 1. Open Edit for `USR-01`. 2. Change first and last name and save. 3. Refresh and verify both stored values. 4. Confirm email and role are not editable in this dialog. | First and last name persist; email and role remain unchanged and cannot be edited in the dialog. | **Partial (unit/source only):** the validator accepts a bounded first/last-name pair and rejects payloads containing role or email. UI/API persistence was not run. The dialog explicitly says email and role cannot be changed here. [User Management tests](../web/lib/user-management.test.mjs), [component](../web/components/user-management.tsx). |
+| UM-BLOCK-01 — Block a User | `ADM-01`; target `USR-01` is an eligible User, initially unblocked. | 1. Open User Management. 2. Select Block for `USR-01` and confirm. 3. Verify status and sign-in denial through the application. 4. Confirm permission rows remain unchanged. | The account becomes Blocked; sign-in is denied; permission rows are preserved. | **Partial (unit only):** a mocked test verifies an authorized `is_blocked: true` update. It does not test sign-in or stored permission rows. SQL describes block-state separation but was not run. [User Management tests](../web/lib/user-management.test.mjs), [verification SQL](../db/verification/user_management_verification.sql). |
+| UM-UNBLOCK-01 — Unblock a User | `ADM-01`; target `USR-01` is an eligible blocked User. | 1. Open the Blocked list. 2. Select Unblock and confirm. 3. Refresh and verify the account is unblocked and its prior permissions remain. | The account becomes unblocked; existing permissions are retained. | **Not run:** no direct unblock test, UI execution, or database execution is recorded. The component sends `isBlocked: false` for an unblock action, but source inspection alone is not a passing execution result. [component](../web/components/user-management.tsx). |
+| UM-APPROVE-01 — Pending to Approved | `SA-01` or the designated authorized approver; target is Pending. | 1. Open the approval workflow. 2. Approve the target. 3. Verify persisted approval status and access after refresh/sign-in. | Status changes from Pending to Approved and access follows the approved-account policy. | **Blocked:** no approval action is present in the User Management UI/API. The SQL verifies Pending defaults and pending-rights gating, not a transition. No transition was attempted. [User list/create API](../web/app/api/admin/users/route.ts), [verification SQL](../db/verification/user_management_verification.sql). |
+| UM-REJECT-01 — Pending to Rejected | `SA-01` or the designated authorized approver; target is Pending. | 1. Open the approval workflow. 2. Reject the target. 3. Verify persisted status and denied application access. | Status changes from Pending to Rejected and application access remains denied. | **Blocked:** no rejection action is present in the User Management UI/API. Approval-state classification is covered by authentication unit tests, but a Pending-to-Rejected write was not tested. [auth policy tests](../web/lib/auth-policy.test.mjs), [User list/create API](../web/app/api/admin/users/route.ts). |
+| UM-ROLE-PROMOTE-01 — Superadmin promotes a User | `SA-01`; target is an active, unblocked User. | 1. Sign in as `SA-01`. 2. Attempt to change the target role from User to Admin. 3. Verify the persisted role and audit evidence. | Only Superadmin can promote; the target becomes Admin exactly once. | **Blocked:** there is no role-change control or API operation. The update validator rejects role changes; this is not evidence that promotion works. [User Management helper](../web/lib/user-management.mjs), [update API](../web/app/api/admin/users/%5Bid%5D/route.ts). |
+| UM-ROLE-DEMOTE-01 — Superadmin demotes an Admin | `SA-01`; target is an active, unblocked Admin. | 1. Sign in as `SA-01`. 2. Attempt to change the target role from Admin to User. 3. Verify the persisted role and audit evidence. | Only Superadmin can demote; the target becomes User exactly once. | **Blocked:** there is no role-change control or API operation. Role-change payloads are rejected; no demotion was executed. [User Management helper](../web/lib/user-management.mjs), [update API](../web/app/api/admin/users/%5Bid%5D/route.ts). |
+| UM-ROLE-INACTIVE-01 — Promote/demote an inactive account | `SA-01`; target is inactive. | 1. Attempt promotion of an inactive User. 2. Attempt demotion of an inactive Admin. 3. Verify roles and action messages. | The specified policy for inactive accounts is enforced consistently; no unauthorized role change occurs. | **Blocked:** role changes are not implemented. Neither direction nor an inactive-account rule was exercised. Define whether these actions should be allowed before treating this case as pass/fail. |
+| UM-ROLE-BLOCKED-01 — Promote/demote a blocked account | `SA-01`; target is blocked. | 1. Attempt promotion of a blocked User. 2. Attempt demotion of a blocked Admin. 3. Verify roles, block state, and action messages. | The specified policy for blocked accounts is enforced consistently; no unauthorized role change occurs. | **Blocked:** role changes are not implemented. Neither direction nor a blocked-account role-change policy was exercised. Define whether these actions should be allowed before treating this case as pass/fail. |
+| UM-VIS-ADMIN-01 — Admin visibility restrictions | `ADM-01`; seed/mock User, Admin, and Superadmin targets. | 1. Request the user list as Admin. 2. Search/filter the list. 3. Try requesting Admin and Superadmin roles directly. 4. Verify no restricted record is returned or manageable. | Admin can list/manage User accounts only; Admin and Superadmin targets are not visible/manageable. | **Pass (unit only):** `Admin can only see and manage regular Users`, `Admin list query is scoped to the User role`, and unauthorized update tests passed with mocks. No live endpoint was called. [User Management tests](../web/lib/user-management.test.mjs). |
+| UM-VIS-SA-01 — Superadmin visibility restrictions | `SA-01`; seed/mock User, Admin, and Superadmin targets. | 1. Request the user list as Superadmin. 2. Filter by User and Admin. 3. Try requesting Superadmin targets. 4. Verify returned records and update authorization. | Superadmin can list/manage User and Admin accounts; Superadmin accounts are excluded. | **Pass (unit only):** `Superadmin can manage User and Admin accounts, but not Superadmins` and `Superadmin list query includes Admin and User, but filters out Superadmin` passed with mocks. No live endpoint was called. [User Management tests](../web/lib/user-management.test.mjs). |
+
+## Guardrail 2 — last-Superadmin protection
+
+For each case, the expected result is a rejected operation, an unchanged last active Superadmin, and a clear, actionable error. These are separate required attempts; none may be inferred from another.
+
+| ID / attempted action | Preconditions and account roles | Reproducible steps | Expected result | Actual result, evidence, and status |
+| --- | --- | --- | --- | --- |
+| UM-G2-01 — Demote the last Superadmin | Disposable DB; exactly one active Superadmin (`SA-01`). | Attempt to change `SA-01` to Admin through the authorized management path. | Rejected; `SA-01` remains Superadmin; clear error identifies last-Superadmin protection. | **Not run / guard not evidenced:** no role-change operation or last-Superadmin assertion exists in this branch’s UI/API or verification SQL. No error was observed. |
+| UM-G2-02 — Block the last Superadmin | Disposable DB; exactly one active Superadmin (`SA-01`). | Attempt to block `SA-01` through the authorized management path. | Rejected; `SA-01` remains unblocked; clear error identifies last-Superadmin protection. | **Not run / guard not evidenced:** the UI/API role scope excludes Superadmin targets; the verification SQL has no last-Superadmin block assertion. No error was observed. |
+| UM-G2-03 — Inactivate the last Superadmin | Disposable DB; exactly one active Superadmin (`SA-01`). | Attempt to set the account’s status to Inactive through the authorized management path. | Rejected; account and role remain active; clear error identifies last-Superadmin protection. | **Not run / guard not evidenced:** no account-status action or last-Superadmin assertion is present in the checked UI/API or SQL verification. No error was observed. |
+| UM-G2-04 — Reject the last Superadmin | Disposable DB; exactly one active Superadmin (`SA-01`). | Attempt to set `SA-01` approval status to Rejected through the authorized management path. | Rejected; status remains unchanged; clear error identifies last-Superadmin protection. | **Not run / guard not evidenced:** approval decisions are not implemented by this User Management UI/API; SQL does not test rejection of the last Superadmin. No error was observed. |
+| UM-G2-05 — Delete the last Superadmin | Disposable DB; exactly one active Superadmin (`SA-01`). | Attempt account deletion through the authorized management path. | Rejected; account remains; clear error identifies last-Superadmin protection. | **Not run / guard not evidenced:** there is no user-delete control/route in this feature, and the verification SQL does not test this guard. No error was observed. |
+| UM-G2-06 — Set the Superadmin role catalogue entry to Inactive | Disposable DB; the `Superadmin` row in `public.role` is Active and exactly one active Superadmin account depends on it. | Attempt to set `public.role.status = 'Inactive'` for the `Superadmin` role through the authorized role-management path. | Rejected; the role row remains Active and the last active Superadmin retains access; clear error identifies last-Superadmin protection. | **Not run / guard not evidenced:** role-catalogue status changes are not exposed by the User Management UI/API; no corresponding SQL assertion exists. No error was observed. |
+| UM-G2-07 — Confirm clear guardrail error | Execute each applicable UM-G2-01 through UM-G2-06 attempt and capture response. | Record the HTTP status/body or UI alert for every rejected attempt; verify the database state is unchanged after each. | Every attempt is blocked with a clear, specific error; no generic success or silent failure. | **Not run:** there are no observed responses or database snapshots. Do not claim that a clear error was confirmed until all six operations are implemented and executed. |
+
+## Conclusion and follow-up
+
+The 54 passing unit tests provide traceable evidence only for their mocked cases. The report does not claim that the full UI, live API, or database passed. The checked branch lacks the requested approval and role-change operations and does not provide evidence for last-Superadmin guards; these gaps must be resolved (or the approved test scope clarified) before all scenarios can be reported as passed.
+
+Before final approval, execute the UI/API cases against the agreed test deployment, run `db/verification/user_management_verification.sql` against a disposable configured database, capture sanitized screenshots or request/database output for every executed case, and update each result with the actual run date, environment, role, and tested commit. Never use production accounts or credentials for this verification.
+
