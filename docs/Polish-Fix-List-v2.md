@@ -19,7 +19,7 @@
 
 **Traceability:** The 25 finding IDs map to a screen or module and include the observed issue, expected behavior, suggested fix, severity, and evidence file/component. Suggestions are not represented as implemented or approved fixes.
 
-**Reference note:** Any `handoff/...` path in the expected-behavior column refers to the S2-UIX-03 handoff in open PR #125 at head `26b01b5`; it was not present in the audited `main@1b561e0` snapshot.
+**Reference note:** Any `handoff/...` path in the expected-behavior column refers to the S2-UIX-03 handoff in PR #125 at head `26b01b5`; it was not present in the audited `main@1b561e0` snapshot.
 
 ---
 
