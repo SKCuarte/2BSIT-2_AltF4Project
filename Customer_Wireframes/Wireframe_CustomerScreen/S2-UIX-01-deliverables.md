@@ -2,8 +2,9 @@
 
 **Issue:** [#110](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/110) — `[S2-UIX-01] Wireframes: customer screens`
 **Prepared:** 2026-11-29
-**Repository location:** `Customer_Wireframes/Wireframe_CustomerScreen/`
-**Issue status:** Open; one comment from the assignee directs reviewers to the repository artifact. The comment does not explicitly acknowledge the open design decisions listed below. The package is included in the combined PR #124.
+**Repository:** `SKCuarte/2BSIT-2_AltF4Project`
+**Package path:** `Customer_Wireframes/Wireframe_CustomerScreen/`
+**Scope:** Customer wireframes for Issue #110 only. Product and Price History wireframes belong to Issue #111 and are not part of this package.
 
 ---
 
@@ -18,17 +19,17 @@ Issue #110 asks the UI/UX designer to produce **low/mid-fidelity wireframes for 
 
 The layout must match the **approved Hope, Inc. main-page sidebar and design system**. The issue is complete when a single-responsibility PR that closes #110 has been peer-reviewed and merged into `main`.
 
-**Issue metadata:** state Open; labels `UI/UX DESIGNER`, `Sprint 2`; assignee `marlgembarozo` (usr-Chr0nos); milestone Sprint 2, due 2026-11-24; one comment from the assignee points to the repository artifact. Customer wireframes are included in combined PR #124. The issue's checkboxes are marked complete, but PR #124 is still awaiting review and its open design questions have not been explicitly acknowledged.
+**Issue metadata:** See `issue-110.json` for the issue payload captured when the wireframes were prepared. The existing review target is PR #120.
 
 ### Acceptance criteria (verbatim)
 
-- [x] Wireframes committed for Customer list, search/filter controls, create/edit forms (including `payTerms` field), and soft-delete/restore actions
-- [x] Layout aligns with the approved Hope, Inc. main page sidebar and design system
+- [ ] Wireframes committed for Customer list, search/filter controls, create/edit forms (including `payTerms` field), and soft-delete/restore actions
+- [ ] Layout aligns with the approved Hope, Inc. main page sidebar and design system
 
 ### Definition of Done (verbatim)
 
-- [x] Single-responsibility PR linked with `Closes #<issue-number>`
-- [x] Peer-reviewed and merged into `main`
+- [ ] Single-responsibility PR linked with `Closes #<issue-number>`
+- [ ] Peer-reviewed and merged into `main`
 
 ---
 
@@ -42,7 +43,7 @@ The layout must match the **approved Hope, Inc. main-page sidebar and design sys
 | **Purpose** | Reviewable low/mid-fidelity wireframes for every Customer screen in Issue #110: list, search/filter states, create form, edit form, detail view, soft-delete confirmation, blocked-delete state, restore confirmation, and responsive variants. |
 | **Acceptance criteria** | AC 1 (all named screens and actions); AC 2 (app shell, sidebar, tokens) |
 | **Derived from** | Issue #110; #90 (list, search, filters, active default, action-rights rendering); #91 (create/edit, `payTerms`, validation feedback); #92 (soft delete, blocked delete, restore); `db/migrations/001_hope_base_structure.sql` (CUSTOMER fields); `db/migrations/002_hope_sample_data.sql` (sample records); `db/migrations/009_active_customer_product_views.sql` on `origin/feature/S2-DBA-01-active-views` (active view); `Design System and visual foundation for the Hope, Inc/` (tokens, controls, table, dialog); `hi-fi_mockup/Hi-Fi_mockup.md` (sidebar, breakpoints, status tags, toast, confirm dialogs); `Hope, Inc (ui-ux)/` (built shell and Customer module pattern); `built screens and fix list/` (built screenshots, UM-01/FONT-01/FONT-02/A11Y findings). |
-| **Format and location** | Static HTML: `Customer_Wireframes/Wireframe_CustomerScreen/customer-wireframes.html` |
+| **Format and location** | Static HTML, no external dependencies: `Customer_Wireframes/Wireframe_CustomerScreen/customer-wireframes.html` |
 | **Missing / unclear** | Customer ID entry/generation and editability; restore and view rights; approved column set (handoff vs database); whether `payTerms` is required and which CHECK values apply; detail-view contents; blocking-record detail; pagination; loading/error states. See §4 and §5. |
 
 ### D2 — Wireframe stylesheet
@@ -75,7 +76,7 @@ The layout must match the **approved Hope, Inc. main-page sidebar and design sys
 | **Purpose** | Explains what the package contains, how to open the wireframes, and preserves the exact issue payload (title, body, labels, assignee, milestone, comments) used for this work. |
 | **Acceptance criteria** | Supports AC 1 and the DoD traceability |
 | **Derived from** | `gh issue view 110` output; this register. |
-| **Format and location** | Markdown and JSON in `Customer_Wireframes/Wireframe_CustomerScreen/` |
+| **Format and location** | Markdown + JSON in `Customer_Wireframes/Wireframe_CustomerScreen/` |
 | **Missing / unclear** | None. |
 
 ---
@@ -99,7 +100,7 @@ The layout must match the **approved Hope, Inc. main-page sidebar and design sys
 
 ## 4. Gaps and inconsistencies between the issue and the references
 
-1. **Column set conflict.** The Sprint 1 handoff lists Customer columns as Name, Email, Phone, Status. The database has `customer_id`, `customer_name`, `customer_address`, `terms`, `status`, `stamp`; there is no email or phone. The issue’s required `payTerms` only exists in the database form. The wireframes follow the database and flag the difference.
+1. **Column set conflict.** The Sprint 1 handoff lists Customer columns as Name, Email, Phone, Status. The database has `customer_id`, `customer_name`, `customer_address`, `terms`, `status`, `stamp`; there is no email or phone. Issue #110 requires a payment-terms field (`payTerms`), while the existing database column is `terms`. The wireframes follow the database fields and flag the difference.
 2. **`payTerms` vs `terms`.** The issue and #91 use `payTerms`; migration 001 names the column `terms`. #86 proposes NOT NULL/CHECK constraints for `payTerms`, but no such migration is merged into `main`.
 3. **Soft delete vs hard delete.** The built Sprint 1 Customer module deletes rows with “This cannot be undone.” #92 requires marking the customer Inactive and keeping it. The wireframes use soft-delete copy and do not reuse the hard-delete string.
 4. **Restore has no right.** The 36-right catalogue defines only Add, Edit and Delete Customer. #92 refers to “delete/manage rights” without naming one.
@@ -111,12 +112,17 @@ The layout must match the **approved Hope, Inc. main-page sidebar and design sys
 
 ---
 
-## 5. Open questions
+## 5. Open questions and decision owners
 
-1. **Customer view right.** Does list/detail access require a new Customer “View” right, or is it implied by holding any Customer right? (#90 assumes a view permission; the catalogue has none.)
-2. **Restore right.** Should Restore use Delete Customer, a new “Restore Customer” right, or a general manage right? (#92 says “delete/manage”.)
+The following policy and schema questions are **intentionally deferred** from the
+wireframe deliverable. The wireframes show the unresolved states without inventing
+rights or implying a database migration. They must be settled by the owners of the
+linked implementation/schema tickets before those behaviors are implemented.
+
+1. **Customer view right — deferred to the #90 implementation owner, `@shandeleon09-dot`.** Does list/detail access require a new Customer “View” right, or is it implied by holding any Customer right? (#90 assumes a view permission; the catalogue has none.) If a new right is needed, the rights-catalogue owner must review the change.
+2. **Restore right — deferred to the #92 implementation owner, `@shandeleon09-dot`.** Should Restore use Delete Customer, a new “Restore Customer” right, or a general manage right? (#92 says “delete/manage”.) If a new right is needed, the rights-catalogue owner must review the change.
 3. **Customer ID rules.** Is the ID typed by staff or generated? Is it editable after creation? The wireframe shows manual entry on create and a read-only ID on edit as a proposal.
-4. **Payment terms validation.** Is `payTerms` required, and what exact values are allowed? #86 asks for CHECK/NOT NULL, but the current column is nullable `VARCHAR(20)` with example values Net 15/30/45, COD, Prepaid. Also confirm whether the column will be renamed to `payTerms`.
+4. **`payTerms` vs `terms` — deferred to the DB Admins assigned to #86, `@elijahpangilinan2005-prog` and `@johnelijah0322-dev`; #91's implementation owner, `@shandeleon09-dot`, confirms the API mapping.** Is `payTerms` required, and what exact values are allowed? #86 asks for CHECK/NOT NULL, but the current column is nullable `VARCHAR(20)` with example values Net 15/30/45, COD, Prepaid. Confirm whether `payTerms` is only the form/API name mapped to `terms`, or whether a schema rename is intended. This wireframe does not assume a rename.
 5. **Detail view contents.** What belongs on the detail screen, and should it list related sales? No reference defines it.
 6. **Blocked deactivation.** Should the dialog list the blocking sales records or link to them, or is a generic message acceptable?
 7. **Approved column set.** Should the list show the handoff’s Name/Email/Phone/Status, the database’s ID/Name/Address/Terms/Status, or a combination (which would require schema work)?
@@ -157,11 +163,9 @@ The layout must match the **approved Hope, Inc. main-page sidebar and design sys
 
 1. Open `customer-wireframes.html` in a browser (no server or build step needed).
 2. Use the sticky section nav to walk screens 01–09.
-3. Read the annotation cards under each screen — they record the source and the open question for that screen.
-4. Cross-check §4 and §5 before the design owner signs off; several items need a decision, not a redesign.
+3. Read the annotation cards under each screen — they record the source and any deferred decision.
+4. Cross-check §4 and §5 for the documented decision owners; these items need implementation/policy decisions, not a redesign.
 
-## 8. Definition-of-Done and review status
+## 8. Definition-of-Done note
 
-Issue #110 requires a single-responsibility PR with `Closes #110`, peer review, and merge into `main`. The Customer package is present in `Customer_Wireframes/Wireframe_CustomerScreen/` and is included in combined PR #124. The issue remains open and the PR is not yet approved/merged.
-
-**Design-owner acknowledgement:** The GitHub comment from `marlgembarozo` only directs reviewers to the repository artifact. It does not acknowledge the open questions in §5 (including View/Restore rights and `payTerms` versus `terms`). A substantive design-side acknowledgement or decision is still required before re-review.
+Issue #110 requires a single-responsibility PR that says `Closes #110`, peer review, and merge into `main`. This package is located in the repository at `Customer_Wireframes/Wireframe_CustomerScreen/`; the existing PR #120 is the review target. Its branch should contain only this Customer package before re-review against Issue #110.

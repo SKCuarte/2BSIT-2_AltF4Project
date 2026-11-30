@@ -75,7 +75,7 @@ No route paths are specified in the issue; the wireframes are screen-level only.
 | Status | `status` | Active / Inactive pill |
 | Actions | — | Edit, Deactivate, Restore (per right and status) |
 
-The Sprint 1 handoff instead lists **Name, Email, Phone, Status**. The database has no email or phone column, and the issue requires `payTerms`, so the wireframe follows the database. This is flagged as an open question, not resolved.
+The Sprint 1 handoff instead lists **Name, Email, Phone, Status**. The database has no email or phone column, and the issue requires a payment-terms field (`payTerms`), so the wireframe follows the database columns. This is flagged for design/implementation review, not resolved here.
 
 ### Row actions
 
@@ -102,7 +102,7 @@ Sorting and pagination are **not** specified for Customer. The wireframe shows n
 | Email | — | — | — | Not included | Handoff column with no database field |
 | Phone | — | — | — | Not included | Handoff column with no database field |
 
-**Naming:** Issue #110 and #91 use `payTerms`; migration 001 names the column `terms`. #86 proposes CHECK/NOT NULL constraints for `payTerms`, but no such migration exists in `main` yet. The wireframe labels the control “Payment terms” and notes both names.
+**Naming and validation are intentionally unresolved:** Issue #110 and #91 use `payTerms`; migration 001 names the column `terms`. #86 proposes CHECK/NOT NULL constraints for `payTerms`, but no such migration exists in `main` yet. The wireframe labels the control “Payment terms” and does not imply a database rename. The DB Admins assigned to #86 (`@elijahpangilinan2005-prog` and `@johnelijah0322-dev`) own the schema/naming decision; the #91 form implementation owner (`@shandeleon09-dot`) confirms the API mapping.
 
 ---
 
@@ -154,8 +154,8 @@ The rights catalogue in `db/migrations/003_user_management.sql` defines Customer
 | Add customer | Add Customer | Hidden |
 | Edit | Edit Customer | Hidden |
 | Deactivate | Delete Customer | Hidden |
-| Restore | Undefined (“delete/manage” in #92) | Undecided |
-| View list / detail | Undefined (“Customer view permission” in #90) | Undecided |
+| Restore | Undefined (“delete/manage” in #92) | Intentionally deferred to #92 implementation owner, `@shandeleon09-dot`; rights-catalogue review if a new right is needed |
+| View list / detail | Undefined (“Customer view permission” in #90) | Intentionally deferred to #90 implementation owner, `@shandeleon09-dot`; rights-catalogue review if a new right is needed |
 
 Super Admin implicitly holds all rights in the prototype; the server-side check is still required by #90–#92.
 
@@ -186,3 +186,7 @@ These are not in Issue #110 or its linked tickets, so the wireframes do not defi
 - Audit history beyond the existing `stamp` text
 - Dark-theme Customer screens (the design system supports dark mode, but the issue does not ask for a dark wireframe)
 - Actual HTML production implementation, API contracts, or SQL changes
+
+The View/Restore right model and `payTerms`/`terms` schema/API mapping are acknowledged
+implementation decisions, not omissions in the wireframe scope. See the decision
+owners in sections 4 and 7 and the deliverable register.

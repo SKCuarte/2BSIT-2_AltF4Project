@@ -34,7 +34,7 @@
     </p>
     <dl class="meta-grid">
       <div><dt>Issue</dt><dd>#110 [S2-UIX-01] Wireframes: customer screens</dd></div>
-      <div><dt>State</dt><dd>Open &middot; one comment</dd></div>
+      <div><dt>State</dt><dd>Open &middot; no comments</dd></div>
       <div><dt>Labels</dt><dd>UI/UX DESIGNER &middot; Sprint 2</dd></div>
       <div><dt>Assignee</dt><dd>marlgembarozo (usr-Chr0nos)</dd></div>
       <div><dt>Milestone</dt><dd>Sprint 2 &middot; due 2026-11-24</dd></div>
@@ -106,10 +106,12 @@
         from <code>db/migrations/001_hope_base_structure.sql</code> and the unmerged active-view migration.
       </div>
       <div class="note warn">
-        <b>Read the notes on each screen</b>
+        <b>Implementation questions are intentionally deferred</b>
         Several points are inconsistent between the issue, the database, and the Sprint 1 handoff (field set,
-        <code>payTerms</code> naming, restore rights, hard-delete copy). They are flagged on the relevant screen and
-        collected in the deliverable document.
+        <code>payTerms</code> naming, restore rights, hard-delete copy). The View/Restore rights are deferred to
+        the #90/#92 implementation owner, <code>@shandeleon09-dot</code>; the DB Admins assigned to #86 own the
+        <code>payTerms</code>/<code>terms</code> schema decision, with the #91 implementation owner confirming the API mapping.
+        They are flagged on the relevant screen and collected in the deliverable document.
       </div>
     </div>
   </section>
@@ -271,7 +273,8 @@
           The Sprint 1 handoff lists Customer columns as Name, Email, Phone, Status. The database has
           <code>customer_id</code>, <code>customer_name</code>, <code>customer_address</code>, <code>terms</code>,
           <code>status</code>, <code>stamp</code> &mdash; no email or phone. This wireframe follows the database because
-          the issue requires <code>payTerms</code>, which only exists there.
+          it provides the payment-terms field for the issue's <code>payTerms</code> requirement; the API/schema mapping
+          remains deferred.
         </div>
         <div class="note gap">
           <b>View permission is not in the rights catalogue</b>
@@ -555,7 +558,7 @@
         </div>
       </div>
       <div class="annotations">
-        <div class="note"><b>Grounded in #91</b>Create and edit must show clear validation and success/error feedback. #86 rejects empty/invalid <code>payTerms</code> at the database layer.</div>
+        <div class="note"><b>Grounded in #91</b>Create and edit must show clear validation and success/error feedback. #86 proposes rejecting empty/invalid <code>payTerms</code> at the database layer; those constraints remain pending.</div>
         <div class="note"><b>Duplicate-ID wording</b>Mirrors the User Management pattern &ldquo;That email is already registered.&rdquo; It is a pattern inference, not an approved string.</div>
       </div>
     </div>
@@ -940,8 +943,8 @@
               <tr><td>Add customer</td><td><code>Add Customer</code></td><td>Hidden</td></tr>
               <tr><td>Edit</td><td><code>Edit Customer</code></td><td>Hidden</td></tr>
               <tr><td>Deactivate</td><td><code>Delete Customer</code></td><td>Hidden</td></tr>
-              <tr><td>Restore</td><td>Not defined &mdash; &ldquo;delete/manage&rdquo; per #92</td><td>Undecided</td></tr>
-              <tr><td>View list / detail</td><td>Not defined &mdash; &ldquo;Customer view permission&rdquo; per #90</td><td>Undecided</td></tr>
+              <tr><td>Restore</td><td>Not defined &mdash; &ldquo;delete/manage&rdquo; per #92</td><td>Decision deferred to #92 implementation owner</td></tr>
+              <tr><td>View list / detail</td><td>Not defined &mdash; &ldquo;Customer view permission&rdquo; per #90</td><td>Decision deferred to #90 implementation owner</td></tr>
             </tbody>
           </table>
         </div>
@@ -987,10 +990,10 @@
       </div>
       <div class="app-body">
         <ol class="small" style="padding-left:18px; display:grid; gap:8px; color:var(--text)">
-          <li>Does a Customer view right exist, or is list access implied by any Customer right?</li>
-          <li>Which right authorises Restore &mdash; Delete Customer or a new one?</li>
+          <li>View right: intentionally deferred to the #90 implementation owner, <code>@shandeleon09-dot</code>; no right is assumed.</li>
+          <li>Restore right: intentionally deferred to the #92 implementation owner, <code>@shandeleon09-dot</code>; no right is assumed.</li>
           <li>Is Customer ID typed by staff, generated, and editable after creation?</li>
-          <li>Is <code>payTerms</code> required, and what CHECK values apply? Is the column renamed from <code>terms</code>?</li>
+          <li><code>payTerms</code>/<code>terms</code> mapping and validation: intentionally deferred to the DB Admins on #86, with the #91 implementation owner <code>@shandeleon09-dot</code> confirming the API mapping.</li>
           <li>What belongs on the detail view, and should it list related sales?</li>
           <li>Should the blocked-deactivate dialog name or link the related records?</li>
           <li>Which column set is approved: Name/Email/Phone/Status (handoff) or ID/Name/Address/Terms/Status (database)?</li>
@@ -1002,8 +1005,8 @@
 
   <footer class="doc-footer">
     Hope, Inc. ERP &middot; S2-UIX-01 customer wireframes &middot; Issue #110 &middot; derived from the Sprint 1 design
-    system, hi-fi handoff, built preview, fix list, and database migrations. References were read only; nothing was
-    written to the repository.
+    system, hi-fi handoff, built preview, fix list, and database migrations. Package path:
+    <code>Customer_Wireframes/Wireframe_CustomerScreen/</code>.
   </footer>
 
 </main>
