@@ -24,7 +24,7 @@ The audited source contains authentication, dashboard, and User Management only.
 
 Five reference screens have a **partial** predecessor in the repository: the S1 static prototype (`Hope, Inc (ui-ux)/`) contains generic Customer and Product list/form views. That prototype is a browser-storage demo, predates Sprint 2, and has no Price History surface. Its gaps are recorded separately and do not count as built S2 screens.
 
-The S2 reference packages are in open PRs [#125](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/125) (hi-fi mockups/handoff, head `26b01b5`) and [#126](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/126) (state deck, head `1c2365e`); they are not in the audited `main` commit. PR #125 labels its package for design review; this report found no formal approval record. The report compares the available source snapshot against those reference artifacts but does not assert that they are approved or merged.
+The S2 reference packages are in PRs [#125](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/125) (hi-fi mockups/handoff, head `26b01b5`) and [#126](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/126) (state deck, head `1c2365e`); they are not in the audited `main` commit. PR #125 labels its package for design review; this report found no formal approval record. The report compares the available source snapshot against those reference artifacts but does not assert that they are approved or merged.
 
 | Measure | Count |
 | --- | --- |
@@ -57,7 +57,7 @@ This PR contains usability-review artifacts only, not application code. It must 
 | Hi-Fi shell / S1 design baseline | `hi-fi_mockup/Hi-Fi_mockup.md` at `main@1b561e0` | In audited snapshot; covers S1 authentication/dashboard/User Management and supporting module previews |
 | Design tokens | `Design System and visual foundation for the Hope, Inc/{README.md,style.css}` at `main@1b561e0` | In audited snapshot; token source |
 | S1 usability fix list | `built screens and fix list/S1-UIX-05-Fix-List.md` at `main@1b561e0` | In audited snapshot; responsive/accessibility guidance (UM-01, FONT-01/02, RD-01) |
-| S2 hi-fi screens and per-screen handoff | [PR #125](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/125), head `26b01b5` | Separate, open PR; reference artifact, not merged into audited commit; labeled for design review |
+| S2 hi-fi screens and per-screen handoff | [PR #125](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/125), head `26b01b5` | Separate PR; reference artifact, merged into audited commit; labeled for design review |
 | Empty/error/confirm state spec | [PR #126](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/126), head `1c2365e` | Separate, open PR; reference artifact, not merged into audited commit |
 | Implementation tickets | Issues [#90–#97](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/90) | All are open; assigned to `shandeleon09-dot`; no matching S2 implementation PR/branch was found |
 
@@ -245,7 +245,7 @@ No screen can be marked a pass. Absence is confirmed by file inventory, not infe
 
 ## 8. Open handoff decisions and blocked screens
 
-These are unresolved in the S2-UIX-03 handoff in open PR [#125](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/125) and must be answered before implementation can be accepted. **None are marked decided.** The listed semantics remain proposals/open questions; the issues, PR comments, and handoff do not record a decision date or approval. A UI/UX review does not resolve database, permission, or server-authorization policy.
+These are unresolved in the S2-UIX-03 handoff in PR [#125](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/125) and must be answered before implementation can be accepted. **None are marked decided.** The listed semantics remain proposals/open questions; the issues, PR comments, and handoff do not record a decision date or approval. A UI/UX review does not resolve database, permission, or server-authorization policy.
 
 | Decision group | Current status | Proposed follow-up owner(s) | Decision date / evidence |
 | --- | --- | --- | --- |
