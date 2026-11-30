@@ -155,6 +155,8 @@ Task 3 migration 006 enables RLS and revokes direct privileges on `app_user` and
 
 Task 4 migration 007 adds the protected `password_reset_token` table for password setup and reset. Token expiry values belong in application configuration: 24 hours for `set_password` and 30 minutes for `reset_password`. See `db/migrations/README.md` for the issuance transaction, validation query, cleanup statement, and raw-token handling requirements. Run `db/verification/password_reset_token_verification.sql` only against the disposable local/test database; it rolls its fixtures back and must not run against hosted Auth or Production.
 
+The GitHub Actions PostgreSQL 16 workflow runs `node --test db/verification/effective-rights-consistency.test.mjs` after applying migrations. It checks Migration 010's applied order and view metadata, replays the Migration 005 view before Migration 010 to verify column signature, object metadata, ACLs, and a dependent view, compares SQL effective rights to the dashboard `loadDashboardAccess()`/`hasRight()` behavior, and separately probes the permission-trigger policy. The compatibility case represents the repository's Migration 005 baseline; it does not prove compatibility with an unknown deployed schema. Run it only against the workflow's disposable database; never configure it with shared DEV or Production credentials. The separate web test suite runs with `npm --prefix web test`.
+
 ## Disposable Runner Smoke Test
 
 This test uses a separate database and an empty migration; do not use a database containing project data. First create the disposable database as a PostgreSQL administrator, then grant the app role access:
