@@ -50,7 +50,7 @@ shot error-api_price-history 1440 900
 echo "Confirmations"
 shot confirm-soft-delete_customer 1440 900
 shot confirm-soft-delete_product 1440 900
-shot confirm-soft-delete_price-history 1440 900
+shot confirm-delete_price-history 1440 900
 
 echo "Blocked deletes"
 shot blocked-delete_customer 1440 900

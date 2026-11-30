@@ -40,7 +40,7 @@ The only new classes are the four state patterns below (`banner`, `child-table`,
 | A submit failed because **fields are invalid** | S3 field errors / S4 summary + field errors | `error-field-validation_product-form`, `error-summary_product-form` |
 | A **read** failed (network/server) | S5 load error banner | `error-api_product-list`, `error-api_price-history` |
 | A **write** failed (network/server) | S6 save error banner | `error-api_customer-form` |
-| A reversible state change needs confirmation | S7 soft-delete confirmation | `confirm-soft-delete_*` |
+| A Customer/Product deactivation or Price History deletion request needs confirmation | S7 deactivation/delete confirmation | `confirm-soft-delete_customer`, `confirm-soft-delete_product`, `confirm-delete_price-history` |
 | The action is **blocked by child records** | S8 delete-blocked warning | `blocked-delete_customer`, `blocked-delete_product` |
 
 **Rule 1 — Empty is not the same as no results.** They differ in cause, message and action:
@@ -138,19 +138,19 @@ Showing the wrong one sends the user to the wrong action: "Add product" when pro
 | **Rule** | If the failure is a field problem (duplicate ID, invalid value), use S3/S4 instead of S6. S6 is only for failures the user cannot fix by editing a field. |
 | **Reusable** | **Yes.** Any form submit. Swap the noun: "We couldn’t save this product." |
 
-### S7 — Soft-delete confirmation
+### S7 — Deactivation / delete confirmation
 
 | | |
 | --- | --- |
-| **Trigger** | The user chooses a state-changing action that hides a record but keeps it recoverable: Deactivate customer, Deactivate product, Delete price row. |
-| **Boards** | `confirm-soft-delete_customer.png`, `confirm-soft-delete_product.png`, `confirm-soft-delete_price-history.png`, `confirm-soft-delete_customer_mobile.png` |
+| **Trigger** | The user chooses Deactivate for a Customer/Product or requests deletion of a Price History entry. Customer/Product deactivation is a recoverable status change; Price History retention semantics are undecided. |
+| **Boards** | `confirm-soft-delete_customer.png`, `confirm-soft-delete_product.png`, `confirm-delete_price-history.png`, `confirm-soft-delete_customer_mobile.png` |
 | **Anatomy** | Backdrop `rgba(8,20,28,.58)` → 460–520 px dialog, radius 18 px → danger icon → question title → consequence copy → optional inset note → `Cancel` + danger confirm. |
-| **Title** | "Deactivate Acme Corporation?" · "Deactivate Industrial Widget A?" · "Delete this price?" **(proposed)** |
-| **Consequence copy** | Customer: "The customer will be marked Inactive and hidden from the active list. The record and its sales history are kept, and it can be restored later." Product: "The product will be marked Inactive and hidden from the active list. Its price history is kept, and it can be restored later." Price: "The entry will be removed from this product’s price history. The next applicable price becomes current if one exists." **(proposed)** |
-| **Inset note** | "Existing sales records are not changed." / "Existing sales lines and prices are not changed." |
+| **Title** | "Deactivate Acme Corporation?" · "Deactivate Industrial Widget A?" · "Delete this price entry?" **(proposed; neutral on retention behavior)** |
+| **Consequence copy** | Customer: "The customer will be marked Inactive and hidden from the active list. The record and its sales history are kept, and it can be restored later." Product: "The product will be marked Inactive and hidden from the active list. Its price history is kept, and it can be restored later." Price: "Confirm the deletion request for the $13.75 price entry effective 2026-10-01." The price wording is a neutral proposal and does not state whether the row will be removed or marked Inactive. |
+| **Inset note** | Customer/Product: "Existing sales records are not changed." / "Existing sales lines and prices are not changed." Price History: show the selected date and amount; do not claim retention or sales impact until the deletion rule is decided. |
 | **Confirm button** | Verb + object: `Deactivate customer`, `Deactivate product`, `Delete price`. Never a bare "OK". |
-| **Rule** | Copy must describe the **reversible** outcome. The approved hard-delete string "The account is removed permanently." must **not** be reused here. |
-| **Reusable** | **Yes.** Every soft delete or deactivation. Keep the verb/object pattern. |
+| **Rule** | Customer/Product confirmation describes the reversible deactivation. Price History confirmation stays neutral until its storage semantics and effect on historical sales are approved. Do not borrow the hard-delete account copy. |
+| **Reusable** | **Yes.** Use the deactivation pattern for Customer/Product; use a separate neutral delete-request pattern for Price History until a decision is recorded. |
 
 ### S8 — Delete blocked by child records
 
@@ -183,7 +183,7 @@ Showing the wrong one sends the user to the wrong action: "Add product" when pro
 | M8 | "The form was not saved. Jump to the first field that needs attention." | proposed |
 | M9 | "We couldn’t load {module}." / "The server didn’t respond. Nothing was changed — try again in a moment." | proposed |
 | M10 | "We couldn’t save this {record}." / "Your entries are still here. Check your connection, then save again." | proposed |
-| M11 | "Deactivate {name}?" / "Delete this price?" | proposed |
+| M11 | "Deactivate {name}?" / "Delete this price entry?" | proposed; price wording is neutral on retention behavior |
 | M12 | "{Name} can’t be deactivated" / "{n} records depend on this product…" | proposed |
 | M13 | "The customer stays Active. No data was changed." | proposed |
 | M14 | "Existing sales records are not changed." | proposed |
@@ -198,7 +198,7 @@ Showing the wrong one sends the user to the wrong action: "Add product" when pro
 4. **Focus management.** Dialogs trap focus, start on the first control (or the title for read-only dialogs), and return focus to the triggering button on close.
 5. **Success feedback.** These states never replace the toast. A successful action closes the dialog and shows the approved bottom-centre toast for ~2.2 s.
 6. **No colour-only meaning.** Every state carries text and an icon, not just a red border.
-7. **Reversibility.** Soft-delete copy must state that the record is kept and can be restored; hard-delete copy must not be reused.
+7. **Delete semantics.** Customer/Product deactivation copy states that the record is retained and can be restored. Price History deletion copy must not claim either permanent removal or recoverability until that rule is decided.
 
 ---
 
@@ -212,7 +212,7 @@ Showing the wrong one sends the user to the wrong action: "Add product" when pro
 | S4 Summary + fields | yes | yes | yes | yes | yes | yes |
 | S5 Load error | yes | yes | yes | yes | yes | yes |
 | S6 Save error | yes | yes | yes | yes | yes | yes |
-| S7 Soft-delete confirm | yes | yes | yes | block/unblock differs | yes | yes |
+| S7 Deactivation/delete confirmation | yes | yes | yes (neutral until semantics decided) | block/unblock differs | yes | yes |
 | S8 Blocked delete | yes | yes | n/a — no children | n/a | yes (sale → details) | yes (job/department) |
 
 `n/a` entries are grounded in the schema: `PRICEHIST` has no child tables, so a price row cannot be blocked by children. User Management uses block/unblock rather than soft delete.
@@ -270,6 +270,6 @@ These are named owners for decisions, not recorded approvals. The current issue/
 | S6 save error | `error-api_customer-form.png` | — |
 | S7 confirm — Customer | `confirm-soft-delete_customer.png` | `confirm-soft-delete_customer_mobile.png` |
 | S7 confirm — Product | `confirm-soft-delete_product.png` | — |
-| S7 confirm — Price | `confirm-soft-delete_price-history.png` | — |
+| S7 delete request — Price History (neutral wording) | `confirm-delete_price-history.png` | — |
 | S8 blocked — Customer | `blocked-delete_customer.png` | — |
 | S8 blocked — Product | `blocked-delete_product.png` | `blocked-delete_product_mobile.png` |

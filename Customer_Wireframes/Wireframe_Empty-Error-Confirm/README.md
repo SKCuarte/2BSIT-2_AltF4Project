@@ -1,7 +1,7 @@
 # Hope, Inc. ERP — S2-UIX-04 standardized UI states
 
 **Issue:** [#113](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/113) — `[S2-UIX-04] Empty, error and confirm-delete states`
-**Scope:** Empty states, validation/API errors, soft-delete confirmation, and child-record delete blocking
+**Scope:** Empty states, validation/API errors, Customer/Product deactivation confirmation, neutral price-delete confirmation, and child-record delete blocking
 **Modules:** Customer, Product, Price History
 **Status:** For design review
 
@@ -9,7 +9,7 @@ This package provides reusable state mockups and a screen-by-screen specificatio
 
 ## Branch scope
 
-PR #126 is based on `main` and contains only `Customer_Wireframes/Wireframe_Empty-Error-Confirm/`. It is not stacked on PR #125. PR #124 and PR #125 remain separate pull requests. The earlier observation that the S2-UIX-03 and S2-UIX-04 branches shared a commit described inherited history; it did **not** mean the PRs were merged or that the extra files were in scope. This branch was rebased onto `main` to keep the state-deck scope independent.
+PR #124 (S2-UIX-02) and PR #125 (S2-UIX-03) have merged into `main`. PR #126 is updated with a merge from the current `origin/main`; its diff contains only `Customer_Wireframes/Wireframe_Empty-Error-Confirm/`. The earlier shared-commit observation described branch ancestry, not whether the PRs had merged.
 
 ## Package contents
 
@@ -19,7 +19,7 @@ PR #126 is based on `main` and contains only `Customer_Wireframes/Wireframe_Empt
 - `assets/` — cover, index, and state-specific PNGs.
 - `mockups/` — 21 static HTML boards, shared CSS, generator, renderer, and PDF/contact-sheet builder.
 
-The 19 state boards distinguish empty data from no search results, cover field/API errors, soft-delete confirmation, child-record blocking, and phone variants.
+The 19 state boards distinguish empty data from no search results, cover field/API errors, Customer/Product deactivation, neutral Price History deletion confirmation, child-record blocking, and phone variants.
 
 ## Verification
 

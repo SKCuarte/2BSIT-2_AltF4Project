@@ -40,7 +40,7 @@ add "$A/error-api_customer-form.png"
 add "$A/error-api_price-history.png"
 add "$A/confirm-soft-delete_customer.png"
 add "$A/confirm-soft-delete_product.png"
-add "$A/confirm-soft-delete_price-history.png"
+add "$A/confirm-delete_price-history.png"
 add "$A/blocked-delete_customer.png"
 add "$A/blocked-delete_product.png"
 

@@ -315,7 +315,7 @@ boards.push(['00-cover', page('Cover', '', `
     <div>
       <p class="eyebrow">S2-UIX-04 · STANDARDIZED UI STATES</p>
       <h1>Empty, error &amp; confirm states</h1>
-      <p class="lead">Reusable state patterns for empty tables, no-result searches, form and API errors, soft-delete confirmation and child-record delete blocking — shown on the real Customer, Product and Price History screens.</p>
+      <p class="lead">Reusable state patterns for empty tables, no-result searches, form and API errors, Customer/Product deactivation, neutral Price History delete confirmation, and child-record delete blocking — shown on Customer, Product and Price History screens.</p>
       <dl class="cover-meta">
         <div><dt>Issue</dt><dd>#113 · [S2-UIX-04]</dd></div>
         <div><dt>Modules</dt><dd>Customer · Product · Price History</dd></div>
@@ -363,7 +363,7 @@ boards.push(['01-state-index', page('State index', '', `
     ${indexCol('Confirm & blocked', [
       ['11', 'Soft-delete — customer'],
       ['12', 'Soft-delete — product'],
-      ['13', 'Soft-delete — price row'],
+      ['13', 'Price History delete request'],
       ['14', 'Blocked — customer has sales'],
       ['15', 'Blocked — product has children'],
     ])}
@@ -372,7 +372,7 @@ boards.push(['01-state-index', page('State index', '', `
     ${indexCol('Phone states (390 × 844)', [
       ['16', 'Empty product list'],
       ['17', 'No-result customer search'],
-      ['18', 'Soft-delete confirmation'],
+      ['18', 'Customer deactivation confirmation'],
       ['19', 'Blocked product delete'],
     ])}
     ${indexCol('Rules applied', [
@@ -528,11 +528,11 @@ const priceHistoryModal = `<div class="modal">
     <div class="modal-foot"><button class="btn btn-outline">Close</button></div>
   </div>`;
 const deletePriceDialog = `<div class="dialog small">
-    <div class="dialog-head"><span class="dialog-icon danger">!</span><div><h2>Delete this price?</h2><p class="sub">The entry will be removed from this product\u2019s price history. The next applicable price becomes current if one exists.</p></div></div>
+    <div class="dialog-head"><span class="dialog-icon danger">!</span><div><h2>Delete this price entry?</h2><p class="sub">Confirm the request for the selected effective-dated price.</p></div></div>
     <div class="context"><b>$13.75</b> · effective 2026-10-01 <span>· P-001</span></div>
     <div class="dialog-actions"><button class="btn btn-outline">Cancel</button><button class="btn btn-danger">Delete price</button></div>
   </div>`;
-boards.push(['confirm-soft-delete_price-history', page('Delete price', '',
+boards.push(['confirm-delete_price-history', page('Delete price', '',
   `<div class="stage deep">${detailP001}<div class="backdrop"></div>${priceHistoryModal}${deletePriceDialog}</div>`)]);
 
 /* 14 — blocked customer */
