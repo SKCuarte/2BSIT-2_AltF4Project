@@ -248,6 +248,7 @@ BEGIN
         RAISE EXCEPTION 'Invalid approval_status unexpectedly succeeded';
     END IF;
 
+    UPDATE public.app_user SET approval_status = 'Approved' WHERE id = test_user_id;
     PERFORM set_config('app.user_id', test_admin_id::TEXT, TRUE);
     denied := FALSE;
     BEGIN
@@ -285,6 +286,7 @@ BEGIN
         RAISE EXCEPTION 'Approved User should receive only the assigned active right';
     END IF;
 
+    UPDATE public.app_user SET is_blocked = FALSE WHERE id = test_user_id;
     UPDATE public.user_permission SET status = 'Inactive'
         WHERE public.user_permission.user_id = test_user_id
             AND public.user_permission.right_id = test_right_id;
