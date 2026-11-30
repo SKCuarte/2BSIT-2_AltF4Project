@@ -1,28 +1,25 @@
 # Task 7 — Rights Management Approval Package
 
 **Branch:** `feature/S1-DEV-07-rights-management`  
-**Status:** Catalogue/assignment preview and local-only draft selection are implemented. The authenticated POST boundary and change planner are present, but permission writes remain disabled.  
+**Status:** The Project Owner's grant/revoke policy is approved and is being enforced in the Task 8 verification branch. The repository migration chain has a guarded write RPC; audit-schema reconciliation for the separately reported live schema remains unverified.
 **Safety:** No production SQL, migration, or data change is authorized by this package.
 
-## Project Owner approval required
+## Approved Project Owner policy
 
-Please answer each item with the exact rule. The current task and existing approved application policy do not settle these decisions. The UI mockup is not treated as approval.
-
-| Policy decision | Approval needed |
+| Policy decision | Approved rule |
 | --- | --- |
-| Admin grants | Exactly which rights may an Admin grant? Are there restrictions by module, right, or target role? The mockup suggests an Admin may grant rights they hold, but this has not been approved. |
-| Admin revokes | Which existing rights may an Admin revoke? Must the Admin hold the right? Is revoke authority the same as grant authority? Which target roles may be affected? |
-| Superadmin actions | May a Superadmin grant rights, revoke rights, or both? Which target roles may be managed? Do not infer unrestricted access. |
-
-Until approved, keep every permission-write action disabled and reject writes server-side. The checkboxes and All/None controls only edit an unsaved browser draft; Save is disabled.
+| Admin grants and revokes | Denied. Admins cannot grant or revoke rights. |
+| Superadmin grants and revokes | Allowed only for an Active, Approved, unblocked account with the Active Superadmin role. |
+| Assignment targets | Only Active, Approved, unblocked accounts with the Active User role are eligible. Pending, Rejected, Inactive, and Blocked targets are denied. |
+| Dashboard access | Active Admin and Superadmin receive active catalogue rights implicitly; Pending, Rejected, Inactive, and Blocked accounts remain denied. |
 
 ## Code currently prepared
 
 - The authenticated `GET /api/admin/users/[id]/rights` route loads the active catalogue and assigned Active rows.
-- The `POST` route validates a bounded, duplicate-free right-ID list, authenticates the Admin/Superadmin server-side, and returns `409 policy_pending` before any mutation RPC can be called.
-- The policy decision is isolated in `web/lib/rights-management-policy.mjs` and currently denies every write. The write service also checks that boundary independently.
+- The `POST` route validates a bounded, duplicate-free right-ID list, verifies an active administrator session, and allows writes only for a Superadmin acting on an Active, Approved, unblocked User account.
+- The database trigger independently enforces the active Superadmin and Active, Approved, unblocked User-target requirements. Migration 014 defines the existing `manage_user_permissions` RPC for the repository's BIGINT schema and grants execution only to `service_role`.
 - A pure planner computes grant and soft-revoke differences and rejects duplicate Active assignments. A separate local-selection helper powers the module/global draft controls. Neither helper writes to the database.
-- No `manage_user_permissions` RPC definition is present in the tracked repository. Its existence in the live database is unverified; this implementation does not rely on it while policy approval is pending.
+- The migration and RPC are validated against the repository's disposable PostgreSQL 16 workflow only. They are not evidence of compatibility with the reported live UUID/audit schema and must not be deployed there without separate DB Admin review.
 
 ## DB Admin review required
 
@@ -90,7 +87,7 @@ On the isolated Development project, verify:
 
 ## Current approval state
 
-- **Project Owner:** Admin grant policy — pending; Admin revoke policy — pending; Superadmin scope — pending.
+- **Project Owner:** Active Superadmin-only grants/revokes and eligible User targets — approved.
 - **DB Admin:** audit identity generation is confirmed; audit payload/schema details, migration 008 reference, and proposed transaction still require review.
 - **Development Supabase:** not yet available/configured.
 - **Production:** no writes or migrations; none authorized by this package.

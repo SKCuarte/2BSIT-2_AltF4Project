@@ -34,18 +34,21 @@ function isRightsResponse(value: unknown): value is { modules: Module[] } {
   });
 }
 
-type RightsManagementProps = { userId: string; name: string };
+type RightsManagementProps = { userId: string; name: string; canEdit: boolean };
 
 export function RightsManagement(props: RightsManagementProps) {
   return <RightsManagementForUser key={props.userId} {...props} />;
 }
 
-function RightsManagementForUser({ userId, name }: RightsManagementProps) {
+function RightsManagementForUser({ userId, name, canEdit }: RightsManagementProps) {
   const [loadState, setLoadState] = useState<LoadState>({
     userId: "",
     status: "loading",
   });
   const [selectionState, setSelectionState] = useState<SelectionState | null>(null);
+  const [saveError, setSaveError] = useState("");
+  const [saveNotice, setSaveNotice] = useState("");
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -102,12 +105,12 @@ function RightsManagementForUser({ userId, name }: RightsManagementProps) {
 
   const currentLoad = loadState.userId === userId ? loadState : null;
   const modules = currentLoad?.status === "ready" ? currentLoad.modules : null;
-  const assigned = new Set(
+  const assigned = new Set<string>(
     modules?.flatMap((module) =>
       module.rights.filter((right) => right.assigned).map((right) => right.id)
     ) ?? []
   );
-  const selected = getUserSelection(selectionState, userId, assigned);
+  const selected: Set<string> = getUserSelection(selectionState, userId, assigned);
   const allRightIds = modules?.flatMap((module) => module.rights.map((right) => right.id)) ?? [];
   const assignedCount = assigned.size;
   const selectedCount = selected.size;
@@ -115,6 +118,7 @@ function RightsManagementForUser({ userId, name }: RightsManagementProps) {
     [...selected].some((rightId) => !assigned.has(rightId));
 
   function setSelectedRights(rightIds: string[], checked: boolean) {
+    if (!canEdit) return;
     setSelectionState((current) => ({
       userId,
       ids: updateRightSelection(
@@ -125,10 +129,60 @@ function RightsManagementForUser({ userId, name }: RightsManagementProps) {
     }));
   }
 
+  async function saveSelectedRights() {
+    if (!canEdit || !hasDraftChanges || saving) return;
+    setSaving(true);
+    setSaveError("");
+    setSaveNotice("");
+    try {
+      const response = await fetch(`/api/admin/users/${encodeURIComponent(userId)}/rights`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rightIds: [...selected] }),
+      });
+      const result: unknown = await response.json();
+      if (!response.ok) {
+        setSaveError(
+          typeof result === "object" && result !== null && "error" in result &&
+            typeof result.error === "string"
+            ? result.error
+            : "Unable to save permissions. Please try again."
+        );
+        return;
+      }
+
+      const selectedIds = new Set(selected);
+      setLoadState((current) => current.status === "ready" && current.userId === userId
+        ? {
+            ...current,
+            modules: current.modules.map((module) => ({
+              ...module,
+              rights: module.rights.map((right) => ({
+                ...right,
+                assigned: selectedIds.has(right.id),
+              })),
+            })),
+          }
+        : current);
+      setSelectionState({ userId, ids: selectedIds });
+      setSaveNotice("Rights updated.");
+    } catch {
+      setSaveError("Unable to save permissions. Please check your connection and try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div className="um-rights-content">
       <p>Permissions for <strong>{name}</strong>.</p>
-      <p className="sub">Draft selections are local only and cannot be saved until the authorization policy is approved.</p>
+      <p className="sub">
+        {canEdit
+          ? "Only active Superadmins may change rights, and assignments are limited to User accounts."
+          : "Rights are read-only. Only active Superadmins may change rights for User accounts."}
+      </p>
+      {saveError && <p className="msg" role="alert">{saveError}</p>}
+      {saveNotice && <p className="um-notice" role="status">{saveNotice}</p>}
       {currentLoad?.status === "error" ? (
         <p className="msg" role="alert">{currentLoad.message}</p>
       ) : !modules ? (
@@ -148,7 +202,7 @@ function RightsManagementForUser({ userId, name }: RightsManagementProps) {
                 <input
                   type="checkbox"
                   checked={moduleSelection.checked}
-                  disabled={module.rights.length === 0}
+                  disabled={!canEdit || module.rights.length === 0}
                   ref={(element) => { if (element) element.indeterminate = moduleSelection.indeterminate; }}
                   onChange={(event) => setSelectedRights(
                     module.rights.map((right) => right.id),
@@ -159,7 +213,7 @@ function RightsManagementForUser({ userId, name }: RightsManagementProps) {
               </label>
               <button
                 className="ghost sm"
-                disabled={module.rights.length === 0}
+                disabled={!canEdit || module.rights.length === 0}
                 onClick={() => setSelectedRights(module.rights.map((right) => right.id), true)}
                 type="button"
               >
@@ -167,7 +221,7 @@ function RightsManagementForUser({ userId, name }: RightsManagementProps) {
               </button>
               <button
                 className="ghost sm"
-                disabled={module.rights.length === 0}
+                disabled={!canEdit || module.rights.length === 0}
                 onClick={() => setSelectedRights(module.rights.map((right) => right.id), false)}
                 type="button"
               >
@@ -180,6 +234,7 @@ function RightsManagementForUser({ userId, name }: RightsManagementProps) {
                   <input
                     type="checkbox"
                     checked={selected.has(right.id)}
+                    disabled={!canEdit}
                     onChange={(event) => setSelectedRights([right.id], event.target.checked)}
                   />
                   {right.label}
@@ -197,6 +252,7 @@ function RightsManagementForUser({ userId, name }: RightsManagementProps) {
             </span>
             <button
               className="ghost sm"
+              disabled={!canEdit}
               onClick={() => setSelectedRights(allRightIds, true)}
               type="button"
             >
@@ -204,6 +260,7 @@ function RightsManagementForUser({ userId, name }: RightsManagementProps) {
             </button>
             <button
               className="ghost sm"
+              disabled={!canEdit}
               onClick={() => setSelectedRights(allRightIds, false)}
               type="button"
             >
@@ -212,11 +269,16 @@ function RightsManagementForUser({ userId, name }: RightsManagementProps) {
           </div>
           <p className="sub" role="status">
             {hasDraftChanges
-              ? "Draft selection changed. It has not been saved."
+              ? "Draft selection changed. Save to apply it."
               : "Showing the user's currently assigned rights."}
           </p>
-          <button className="pri" disabled type="button">
-            Save rights (approval pending)
+          <button
+            className="pri"
+            disabled={!canEdit || !hasDraftChanges || saving}
+            onClick={() => void saveSelectedRights()}
+            type="button"
+          >
+            {saving ? "Saving..." : "Save rights"}
           </button>
         </>
       )}

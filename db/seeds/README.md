@@ -19,7 +19,7 @@ The link is consumed by pages already on `main` (S1-DEV-04, PR #76), so this tas
 
 ### Dev-only users
 
-`npm run db:seed:dev` creates Admin Lisa Park and User Alex Rivera (`example.invalid` emails, a few rights each, granted by the first Superadmin) with no passwords. It refuses unless `DB_ENV=development` and the host is localhost or listed in `DB_ALLOWED_DEV_HOSTS`, and it lives outside the lexical seed runner so `db:seed` never runs it. Run `npm run db:setup-links -- --email <address>` afterwards for a dev user; add the address to `team.csv` first.
+`npm run db:seed:dev` creates Admin Lisa Park and User Alex Rivera (`example.invalid` emails; only the User receives explicit rights, granted by the first active Superadmin) with no passwords. It refuses unless `DB_ENV=development` and the host is localhost or listed in `DB_ALLOWED_DEV_HOSTS`, and it lives outside the lexical seed runner so `db:seed` never runs it. Run `npm run db:setup-links -- --email <address>` afterwards for a dev user; add the address to `team.csv` first.
 
 ### Secret protection
 

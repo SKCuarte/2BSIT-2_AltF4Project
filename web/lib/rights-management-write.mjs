@@ -74,7 +74,19 @@ export function planRightsChanges(catalogueRightIds, assignments, selectedRightI
   };
 }
 
-export async function saveManagedUserRights(admin, actorId, targetId, rightIds) {
+export async function saveManagedUserRights(
+  admin,
+  actorId,
+  targetId,
+  rightIds,
+  {
+    actorRole,
+    targetRole,
+    targetStatus,
+    targetApprovalStatus,
+    targetIsBlocked,
+  } = {}
+) {
   const selection = validateRightsSelection({ rightIds });
   if (selection.status !== "ok" ||
       typeof actorId !== "string" || actorId.length === 0 ||
@@ -82,7 +94,13 @@ export async function saveManagedUserRights(admin, actorId, targetId, rightIds) 
     return { status: "invalid" };
   }
 
-  const policy = getRightsWritePolicyDecision({ actorId, targetId, rightIds });
+  const policy = getRightsWritePolicyDecision({
+    actorRole,
+    targetRole,
+    targetStatus,
+    targetApprovalStatus,
+    targetIsBlocked,
+  });
   if (!policy.allowed) {
     return { status: "forbidden", code: policy.code };
   }
@@ -94,6 +112,9 @@ export async function saveManagedUserRights(admin, actorId, targetId, rightIds) 
   });
 
   if (error) {
+    if (error.code === "42501") {
+      return { status: "forbidden", code: error.code };
+    }
     return { status: "unavailable", code: error.code ?? "permission_rpc_failed" };
   }
   if (!Number.isSafeInteger(data) || data < 0) {

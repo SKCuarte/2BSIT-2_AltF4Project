@@ -178,6 +178,43 @@ test("reports the verified role without granting regular Users admin access", as
   });
 });
 
+test("admin access rejects inactive, blocked, or unapproved Superadmins", async () => {
+  const active = createQueryMock([
+    { data: null, error: null },
+    { data: null, error: null },
+    {
+      data: {
+        role_id: 1,
+        is_blocked: false,
+        approval_status: "Approved",
+        status: "Active",
+      },
+      error: null,
+    },
+    { data: { name: "Superadmin" }, error: null },
+  ]);
+  assert.deepEqual(await getAdminProvisioningAccess(active, "auth-superadmin"), {
+    status: "allowed",
+    roleName: "Superadmin",
+  });
+
+  for (const account of [
+    { status: "Inactive", is_blocked: false, approval_status: "Approved" },
+    { status: "Active", is_blocked: true, approval_status: "Approved" },
+    { status: "Active", is_blocked: false, approval_status: "Pending" },
+  ]) {
+    const admin = createQueryMock([
+      { data: null, error: null },
+      { data: null, error: null },
+      { data: { role_id: 1, ...account }, error: null },
+    ]);
+    assert.deepEqual(await getAdminProvisioningAccess(admin, "auth-superadmin"), {
+      status: "forbidden",
+    });
+    assert.equal(admin.calls.length, 3);
+  }
+});
+
 test("creates a Pending regular user with a first-login password marker", async () => {
   const admin = createQueryMock([
     { data: null, error: null },

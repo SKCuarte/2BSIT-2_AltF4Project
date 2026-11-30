@@ -6,7 +6,7 @@ const devUsers = [
     lastName: 'Park',
     email: 'lisa.park@example.invalid',
     roleName: 'Admin',
-    rights: ['CUSTOMER_ADD', 'CUSTOMER_EDIT', 'PRODUCT_ADD', 'REPORT_TOP_CUSTOMERS'],
+    rights: [],
   },
   {
     firstName: 'Alex',
