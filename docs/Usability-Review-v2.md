@@ -57,7 +57,7 @@ This PR contains usability-review artifacts only, not application code. It must 
 | Hi-Fi shell / S1 design baseline | `hi-fi_mockup/Hi-Fi_mockup.md` at `main@1b561e0` | In audited snapshot; covers S1 authentication/dashboard/User Management and supporting module previews |
 | Design tokens | `Design System and visual foundation for the Hope, Inc/{README.md,style.css}` at `main@1b561e0` | In audited snapshot; token source |
 | S1 usability fix list | `built screens and fix list/S1-UIX-05-Fix-List.md` at `main@1b561e0` | In audited snapshot; responsive/accessibility guidance (UM-01, FONT-01/02, RD-01) |
-| S2 hi-fi screens and per-screen handoff | [PR #125](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/125), head `26b01b5` | Separate PR; reference artifact, merged into audited commit; labeled for design review |
+| S2 hi-fi screens and per-screen handoff | [PR #125](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/125), head `26b01b5` | Separate PR; reference artifact, Merged into current main on Nov 30; not present in the audited snapshot. |
 | Empty/error/confirm state spec | [PR #126](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/126), head `1c2365e` | Separate, open PR; reference artifact, not merged into audited commit |
 | Implementation tickets | Issues [#90–#97](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/90) | All are open; assigned to `shandeleon09-dot`; no matching S2 implementation PR/branch was found |
 
@@ -295,7 +295,7 @@ These are proposed follow-up owners based on current issue assignments and repos
 
 ## 9. Recommended order
 
-1. Confirm/approve the S2 design baseline in PRs #125 and #126 before using it as an approved implementation target; both reference PRs are still open and are not in the audited `main` snapshot.
+1. Confirm/approve the S2 design baseline in PRs #125 and #126 before using it as an approved implementation target; As of the audit date (Nov 25), both were open; neither was in the audited snapshot.
 2. Resolve §8 decisions, starting with A1/A2, A4/A16 and A27/A33.
 3. Build Customer and Product list + form + detail, and add the missing sidebar entries (S-01).
 4. Build Price History with the derived current price and its three states.
