@@ -74,6 +74,7 @@ DECLARE
     test_user_id BIGINT;
     test_admin_id BIGINT;
     test_superadmin_id BIGINT;
+    test_permission_actor_id BIGINT;
     stored_email TEXT;
     stored_role TEXT;
     stored_approval_status TEXT;
@@ -204,6 +205,10 @@ BEGIN
     VALUES ('Verify', 'Superadmin', 'verify.superadmin@example.invalid', superadmin_role_id,
         '00000000-0000-4000-8000-000000000003', 'Approved')
     RETURNING id INTO test_superadmin_id;
+    INSERT INTO public.app_user (first_name, last_name, email, role_id, auth_user_id, approval_status)
+    VALUES ('Verify', 'PermissionActor', 'verify.permission-actor@example.invalid', superadmin_role_id,
+        '00000000-0000-4000-8000-000000000004', 'Approved')
+    RETURNING id INTO test_permission_actor_id;
 
     SELECT COUNT(*) INTO effective_count
     FROM public.v_user_effective_rights
@@ -261,9 +266,9 @@ BEGIN
         RAISE EXCEPTION 'Admin rights must remain implicit without explicit assignments';
     END IF;
 
-    PERFORM set_config('app.user_id', test_superadmin_id::TEXT, TRUE);
+    PERFORM set_config('app.user_id', test_permission_actor_id::TEXT, TRUE);
     INSERT INTO public.user_permission (user_id, right_id, granted_by)
-    VALUES (test_user_id, test_right_id, test_superadmin_id);
+    VALUES (test_user_id, test_right_id, test_permission_actor_id);
 
     UPDATE public.app_user SET is_blocked = TRUE, approval_status = 'Approved'
     WHERE id = test_user_id;
@@ -337,6 +342,10 @@ BEGIN
         RAISE EXCEPTION 'Inactive module must be absent for every role';
     END IF;
     UPDATE public.module SET status = 'Active' WHERE id = test_module_id;
+
+    -- Keep the historical grantor reference while leaving only one active
+    -- Superadmin for the guard checks in the following block.
+    UPDATE public.app_user SET status = 'Inactive' WHERE id = test_permission_actor_id;
 END;
 $$;
 
