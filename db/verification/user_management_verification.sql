@@ -73,7 +73,6 @@ DECLARE
     test_module_id BIGINT;
     test_user_id BIGINT;
     test_admin_id BIGINT;
-    test_grantor_id BIGINT;
     test_superadmin_id BIGINT;
     stored_email TEXT;
     stored_role TEXT;
@@ -202,10 +201,6 @@ BEGIN
         '00000000-0000-4000-8000-000000000002', 'Approved')
     RETURNING id INTO test_admin_id;
     INSERT INTO public.app_user (first_name, last_name, email, role_id, auth_user_id, approval_status)
-    VALUES ('Verify', 'Grantor', 'verify.grantor@example.invalid', admin_role_id,
-        '00000000-0000-4000-8000-000000000004', 'Approved')
-    RETURNING id INTO test_grantor_id;
-    INSERT INTO public.app_user (first_name, last_name, email, role_id, auth_user_id, approval_status)
     VALUES ('Verify', 'Superadmin', 'verify.superadmin@example.invalid', superadmin_role_id,
         '00000000-0000-4000-8000-000000000003', 'Approved')
     RETURNING id INTO test_superadmin_id;
@@ -248,19 +243,27 @@ BEGIN
         RAISE EXCEPTION 'Invalid approval_status unexpectedly succeeded';
     END IF;
 
-    PERFORM set_config('app.user_id', test_grantor_id::TEXT, TRUE);
-    INSERT INTO public.user_permission (user_id, right_id, granted_by)
-    VALUES (test_grantor_id, test_right_id, test_grantor_id);
-    UPDATE public.user_permission SET status = 'Inactive'
-    WHERE user_id = test_grantor_id AND right_id = test_right_id;
-    SELECT COUNT(*) INTO effective_count
-    FROM public.v_user_effective_rights WHERE user_id = test_grantor_id AND granted;
-    IF effective_count <> 36 THEN
-        RAISE EXCEPTION 'Admin rights must remain implicit even with an inactive assignment';
+    PERFORM set_config('app.user_id', test_admin_id::TEXT, TRUE);
+    denied := FALSE;
+    BEGIN
+        INSERT INTO public.user_permission (user_id, right_id, granted_by)
+        VALUES (test_user_id, test_right_id, test_admin_id);
+    EXCEPTION WHEN insufficient_privilege THEN
+        denied := TRUE;
+    END;
+    IF NOT denied THEN
+        RAISE EXCEPTION 'Admin must not grant rights';
     END IF;
 
+    SELECT COUNT(*) INTO effective_count
+    FROM public.v_user_effective_rights WHERE user_id = test_admin_id AND granted;
+    IF effective_count <> 36 THEN
+        RAISE EXCEPTION 'Admin rights must remain implicit without explicit assignments';
+    END IF;
+
+    PERFORM set_config('app.user_id', test_superadmin_id::TEXT, TRUE);
     INSERT INTO public.user_permission (user_id, right_id, granted_by)
-    VALUES (test_user_id, test_right_id, test_grantor_id);
+    VALUES (test_user_id, test_right_id, test_superadmin_id);
 
     UPDATE public.app_user SET is_blocked = TRUE, approval_status = 'Approved'
     WHERE id = test_user_id;

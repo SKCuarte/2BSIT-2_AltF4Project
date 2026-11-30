@@ -63,6 +63,7 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 009_protect_dashboard_module_data.sql'
           echo "$status" | grep -Fx 'PENDING 010_admin_implicit_effective_rights.sql'
           echo "$status" | grep -Fx 'PENDING 013_grant_service_role_catalogue_read.sql'
+          echo "$status" | grep -Fx 'PENDING 014_enforce_superadmin_user_rights_policy.sql'
       - name: Apply migrations
         run: npm run db:migrate
       - name: Confirm applied migration status
@@ -80,6 +81,7 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 009_protect_dashboard_module_data.sql'
           echo "$status" | grep -Fx 'APPLIED 010_admin_implicit_effective_rights.sql'
           echo "$status" | grep -Fx 'APPLIED 013_grant_service_role_catalogue_read.sql'
+          echo "$status" | grep -Fx 'APPLIED 014_enforce_superadmin_user_rights_policy.sql'
       - name: Verify SQL and dashboard effective-rights consistency
         run: node --test db/verification/effective-rights-consistency.test.mjs
       - name: Verify HOPE fixtures and constraints

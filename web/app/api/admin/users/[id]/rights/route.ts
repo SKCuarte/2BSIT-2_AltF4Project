@@ -2,7 +2,10 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getAdminProvisioningAccess } from "@/lib/admin-provisioning.mjs";
-import { loadManagedUserRights } from "@/lib/rights-management.mjs";
+import { getManageableUser } from "@/lib/user-management.mjs";
+import {
+  loadManagedUserRights,
+} from "@/lib/rights-management.mjs";
 import { getRightsWritePolicyDecision } from "@/lib/rights-management-policy.mjs";
 import {
   saveManagedUserRights,
@@ -111,18 +114,51 @@ export async function POST(
   }
 
   const { id: targetId } = await params;
+  const actorPolicy = getRightsWritePolicyDecision({
+    actorRole: access.roleName,
+    targetRole: "User",
+  });
+  if (!actorPolicy.allowed) {
+    return NextResponse.json(
+      {
+        error: "Only an active Superadmin may change rights.",
+        code: actorPolicy.code,
+      },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const target = await getManageableUser(admin, access.roleName, targetId);
+  if (target.status === "invalid") {
+    return NextResponse.json({ error: "Invalid user ID." }, { status: 400 });
+  }
+  if (target.status === "not_found") {
+    return NextResponse.json({ error: "User not found." }, { status: 404 });
+  }
+  if (target.status === "forbidden" || target.status === "protected") {
+    return NextResponse.json(
+      { error: "Rights can only be assigned to User accounts." },
+      { status: 403 }
+    );
+  }
+  if (target.status !== "ok") {
+    console.error("Rights change target lookup failed:", {
+      code: ("code" in target && target.code) || "target_lookup_failed",
+    });
+    return NextResponse.json({ error: "Unable to verify the target account." }, { status: 503 });
+  }
+
   const policy = getRightsWritePolicyDecision({
     actorRole: access.roleName,
-    targetId,
-    rightIds: selection.rightIds,
+    targetRole: target.role,
   });
   if (!policy.allowed) {
     return NextResponse.json(
       {
-        error: "Rights changes are disabled pending Project Owner authorization-policy approval.",
+        error: "Rights can only be assigned to User accounts.",
         code: policy.code,
       },
-      { status: 409, headers: { "Cache-Control": "no-store" } }
+      { status: 403, headers: { "Cache-Control": "no-store" } }
     );
   }
 
@@ -142,8 +178,15 @@ export async function POST(
     admin,
     String(actor.id),
     targetId,
-    selection.rightIds
+    selection.rightIds,
+    { actorRole: access.roleName, targetRole: target.role }
   );
+  if (result.status === "forbidden") {
+    return NextResponse.json(
+      { error: "Only an active Superadmin may change rights for User accounts.", code: result.code },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
   if (result.status !== "ok") {
     console.error("Rights change transaction failed:", { code: result.code });
     return NextResponse.json({ error: "Unable to save permissions. Please try again." }, { status: 503 });
