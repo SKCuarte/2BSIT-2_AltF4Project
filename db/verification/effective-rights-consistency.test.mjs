@@ -716,6 +716,61 @@ test("Superadmin grant and revoke policy is enforced by the database trigger and
 
     for (const [label, makeIneligible, restore] of [
       [
+        "Pending User",
+        "UPDATE public.app_user SET approval_status = 'Pending' WHERE id = $1",
+        "UPDATE public.app_user SET approval_status = 'Approved' WHERE id = $1",
+      ],
+      [
+        "Rejected User",
+        "UPDATE public.app_user SET approval_status = 'Rejected' WHERE id = $1",
+        "UPDATE public.app_user SET approval_status = 'Approved' WHERE id = $1",
+      ],
+      [
+        "Inactive User",
+        "UPDATE public.app_user SET status = 'Inactive' WHERE id = $1",
+        "UPDATE public.app_user SET status = 'Active' WHERE id = $1",
+      ],
+      [
+        "Blocked User",
+        "UPDATE public.app_user SET is_blocked = TRUE WHERE id = $1",
+        "UPDATE public.app_user SET is_blocked = FALSE WHERE id = $1",
+      ],
+    ]) {
+      await client.query(
+        "SELECT public.manage_user_permissions($1, $2, $3::BIGINT[])",
+        [String(fixtures.superadminId), String(fixtures.userId), [customerAdd.id]]
+      );
+      await client.query(makeIneligible, [fixtures.userId]);
+      await client.query("SELECT set_config('app.user_id', $1, TRUE)", [
+        String(fixtures.superadminId),
+      ]);
+      await expectTriggerDenial(
+        client,
+        `${label} must not receive a direct grant`,
+        "INSERT INTO public.user_permission (user_id, right_id, granted_by) VALUES ($1, $2, $3)",
+        [fixtures.userId, productAdd.id, fixtures.superadminId],
+        mismatches
+      );
+      await expectTriggerDenial(
+        client,
+        `${label} must not receive a direct status update`,
+        "UPDATE public.user_permission SET status = 'Inactive' WHERE user_id = $1 AND right_id = $2",
+        [fixtures.userId, customerAdd.id],
+        mismatches
+      );
+      await expectRpcDenial(
+        client,
+        `${label} must not be assigned rights through the RPC`,
+        fixtures.superadminId,
+        fixtures.userId,
+        [productAdd.id],
+        mismatches
+      );
+      await client.query(restore, [fixtures.userId]);
+    }
+
+    for (const [label, makeIneligible, restore] of [
+      [
         "Inactive Superadmin",
         "UPDATE public.app_user SET status = 'Inactive' WHERE id = $1",
         "UPDATE public.app_user SET status = 'Active' WHERE id = $1",

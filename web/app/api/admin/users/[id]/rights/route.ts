@@ -114,20 +114,6 @@ export async function POST(
   }
 
   const { id: targetId } = await params;
-  const actorPolicy = getRightsWritePolicyDecision({
-    actorRole: access.roleName,
-    targetRole: "User",
-  });
-  if (!actorPolicy.allowed) {
-    return NextResponse.json(
-      {
-        error: "Only an active Superadmin may change rights.",
-        code: actorPolicy.code,
-      },
-      { status: 403, headers: { "Cache-Control": "no-store" } }
-    );
-  }
-
   const target = await getManageableUser(admin, access.roleName, targetId);
   if (target.status === "invalid") {
     return NextResponse.json({ error: "Invalid user ID." }, { status: 400 });
@@ -148,14 +134,23 @@ export async function POST(
     return NextResponse.json({ error: "Unable to verify the target account." }, { status: 503 });
   }
 
-  const policy = getRightsWritePolicyDecision({
+  const targetStatusColumn = target.schema?.statusColumn;
+  const targetPolicyContext = {
     actorRole: access.roleName,
     targetRole: target.role,
-  });
+    targetStatus: targetStatusColumn
+      ? target.account?.[targetStatusColumn]
+      : undefined,
+    targetApprovalStatus: target.account?.approval_status,
+    targetIsBlocked: target.account?.is_blocked,
+  };
+  const policy = getRightsWritePolicyDecision(targetPolicyContext);
   if (!policy.allowed) {
     return NextResponse.json(
       {
-        error: "Rights can only be assigned to User accounts.",
+        error: policy.code === "eligible_user_required"
+          ? "Rights can only be assigned to Active, Approved, unblocked User accounts."
+          : "Rights can only be assigned to User accounts.",
         code: policy.code,
       },
       { status: 403, headers: { "Cache-Control": "no-store" } }
@@ -179,11 +174,11 @@ export async function POST(
     String(actor.id),
     targetId,
     selection.rightIds,
-    { actorRole: access.roleName, targetRole: target.role }
+    targetPolicyContext
   );
   if (result.status === "forbidden") {
     return NextResponse.json(
-      { error: "Only an active Superadmin may change rights for User accounts.", code: result.code },
+      { error: "The actor or target account is not eligible to change rights.", code: result.code },
       { status: 403, headers: { "Cache-Control": "no-store" } }
     );
   }

@@ -10,14 +10,14 @@
 | --- | --- |
 | Admin grants and revokes | Denied. Admins cannot grant or revoke rights. |
 | Superadmin grants and revokes | Allowed only for an Active, Approved, unblocked account with the Active Superadmin role. |
-| Assignment targets | Only accounts with the Active User role are eligible. Admin and Superadmin targets are denied. |
+| Assignment targets | Only Active, Approved, unblocked accounts with the Active User role are eligible. Pending, Rejected, Inactive, and Blocked targets are denied. |
 | Dashboard access | Active Admin and Superadmin receive active catalogue rights implicitly; Pending, Rejected, Inactive, and Blocked accounts remain denied. |
 
 ## Code currently prepared
 
 - The authenticated `GET /api/admin/users/[id]/rights` route loads the active catalogue and assigned Active rows.
-- The `POST` route validates a bounded, duplicate-free right-ID list, verifies an active administrator session, and allows writes only for a Superadmin acting on a User account.
-- The database trigger independently enforces the active Superadmin and User-target requirements. Migration 014 defines the existing `manage_user_permissions` RPC for the repository's BIGINT schema and grants execution only to `service_role`.
+- The `POST` route validates a bounded, duplicate-free right-ID list, verifies an active administrator session, and allows writes only for a Superadmin acting on an Active, Approved, unblocked User account.
+- The database trigger independently enforces the active Superadmin and Active, Approved, unblocked User-target requirements. Migration 014 defines the existing `manage_user_permissions` RPC for the repository's BIGINT schema and grants execution only to `service_role`.
 - A pure planner computes grant and soft-revoke differences and rejects duplicate Active assignments. A separate local-selection helper powers the module/global draft controls. Neither helper writes to the database.
 - The migration and RPC are validated against the repository's disposable PostgreSQL 16 workflow only. They are not evidence of compatibility with the reported live UUID/audit schema and must not be deployed there without separate DB Admin review.
 
@@ -87,7 +87,7 @@ On the isolated Development project, verify:
 
 ## Current approval state
 
-- **Project Owner:** Active Superadmin-only grants/revokes and User-only targets — approved.
+- **Project Owner:** Active Superadmin-only grants/revokes and eligible User targets — approved.
 - **DB Admin:** audit identity generation is confirmed; audit payload/schema details, migration 008 reference, and proposed transaction still require review.
 - **Development Supabase:** not yet available/configured.
 - **Production:** no writes or migrations; none authorized by this package.

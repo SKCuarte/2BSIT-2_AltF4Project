@@ -79,7 +79,13 @@ export async function saveManagedUserRights(
   actorId,
   targetId,
   rightIds,
-  { actorRole, targetRole } = {}
+  {
+    actorRole,
+    targetRole,
+    targetStatus,
+    targetApprovalStatus,
+    targetIsBlocked,
+  } = {}
 ) {
   const selection = validateRightsSelection({ rightIds });
   if (selection.status !== "ok" ||
@@ -88,7 +94,13 @@ export async function saveManagedUserRights(
     return { status: "invalid" };
   }
 
-  const policy = getRightsWritePolicyDecision({ actorRole, targetRole });
+  const policy = getRightsWritePolicyDecision({
+    actorRole,
+    targetRole,
+    targetStatus,
+    targetApprovalStatus,
+    targetIsBlocked,
+  });
   if (!policy.allowed) {
     return { status: "forbidden", code: policy.code };
   }

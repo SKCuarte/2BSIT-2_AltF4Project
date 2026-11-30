@@ -11,6 +11,9 @@ DECLARE
     actor_blocked BOOLEAN;
     actor_email TEXT;
     target_role TEXT;
+    target_status TEXT;
+    target_approval_status TEXT;
+    target_blocked BOOLEAN;
     action_name TEXT;
 BEGIN
     actor_id := NULLIF(current_setting('app.user_id', TRUE), '')::BIGINT;
@@ -42,8 +45,8 @@ BEGIN
             USING ERRCODE = '42501';
     END IF;
 
-    SELECT account_role.name
-    INTO target_role
+    SELECT account_role.name, account.status, account.approval_status, account.is_blocked
+    INTO target_role, target_status, target_approval_status, target_blocked
     FROM public.app_user AS account
     JOIN public.role AS account_role
       ON account_role.id = account.role_id
@@ -51,8 +54,11 @@ BEGIN
     WHERE account.id = NEW.user_id
     FOR SHARE OF account;
 
-    IF target_role IS DISTINCT FROM 'User' THEN
-        RAISE EXCEPTION 'Rights assignments may only target accounts with the active User role'
+    IF target_role IS DISTINCT FROM 'User'
+        OR target_status IS DISTINCT FROM 'Active'
+        OR target_approval_status IS DISTINCT FROM 'Approved'
+        OR target_blocked IS DISTINCT FROM FALSE THEN
+        RAISE EXCEPTION 'Rights assignments require an active, approved, unblocked User account'
             USING ERRCODE = '42501';
     END IF;
 
@@ -145,10 +151,13 @@ BEGIN
      AND target_role.name = 'User'
      AND target_role.status = 'Active'
     WHERE target.id = p_target_user_id
+      AND target.status = 'Active'
+      AND target.approval_status = 'Approved'
+      AND target.is_blocked = FALSE
     FOR UPDATE OF target;
 
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'Rights assignments may only target accounts with the active User role'
+        RAISE EXCEPTION 'Rights assignments require an active, approved, unblocked User account'
             USING ERRCODE = '42501';
     END IF;
 
@@ -205,9 +214,9 @@ GRANT EXECUTE ON FUNCTION public.manage_user_permissions(BIGINT, BIGINT, BIGINT[
     TO service_role;
 
 COMMENT ON FUNCTION public.enforce_user_permission_actor() IS
-    'Requires an active, unblocked, approved Superadmin and limits permission assignments to active User-role accounts.';
+    'Requires an active, unblocked, approved Superadmin and limits assignments to active, approved, unblocked User accounts.';
 COMMENT ON FUNCTION public.manage_user_permissions(BIGINT, BIGINT, BIGINT[]) IS
-    'Atomically reconciles a User account rights selection; callable only by the server-side service_role and guarded by the permission trigger.';
+    'Atomically reconciles an eligible User account rights selection; callable only by the server-side service_role and guarded by the permission trigger.';
 COMMENT ON COLUMN public.user_permission.granted_by IS
     'Active, approved, unblocked Superadmin who most recently granted or restored this permission.';
 

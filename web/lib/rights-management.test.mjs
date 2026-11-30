@@ -222,9 +222,15 @@ test("fails closed on duplicate active assignments and selections outside the ca
   assert.deepEqual(planRightsChanges(["1"], [], ["2"]), { status: "invalid" });
 });
 
-test("only Superadmins may change rights and only for User accounts", () => {
+test("only Superadmins may change rights for eligible User accounts", () => {
   assert.deepEqual(
-    getRightsWritePolicyDecision({ actorRole: "Superadmin", targetRole: "User" }),
+    getRightsWritePolicyDecision({
+      actorRole: "Superadmin",
+      targetRole: "User",
+      targetStatus: "Active",
+      targetApprovalStatus: "Approved",
+      targetIsBlocked: false,
+    }),
     { allowed: true, code: "allowed" }
   );
   assert.deepEqual(
@@ -233,8 +239,30 @@ test("only Superadmins may change rights and only for User accounts", () => {
   );
   for (const targetRole of ["Admin", "Superadmin", undefined]) {
     assert.deepEqual(
-      getRightsWritePolicyDecision({ actorRole: "Superadmin", targetRole }),
+      getRightsWritePolicyDecision({
+        actorRole: "Superadmin",
+        targetRole,
+        targetStatus: "Active",
+        targetApprovalStatus: "Approved",
+        targetIsBlocked: false,
+      }),
       { allowed: false, code: "user_target_required" }
+    );
+  }
+  for (const target of [
+    { targetStatus: "Active", targetApprovalStatus: "Pending", targetIsBlocked: false },
+    { targetStatus: "Active", targetApprovalStatus: "Rejected", targetIsBlocked: false },
+    { targetStatus: "Inactive", targetApprovalStatus: "Approved", targetIsBlocked: false },
+    { targetStatus: "Active", targetApprovalStatus: "Approved", targetIsBlocked: true },
+    { targetStatus: undefined, targetApprovalStatus: "Approved", targetIsBlocked: false },
+  ]) {
+    assert.deepEqual(
+      getRightsWritePolicyDecision({
+        actorRole: "Superadmin",
+        targetRole: "User",
+        ...target,
+      }),
+      { allowed: false, code: "eligible_user_required" }
     );
   }
 });
@@ -252,6 +280,9 @@ test("saveManagedUserRights invokes the RPC only for Superadmin-to-User changes"
     await saveManagedUserRights(admin, "actor-id", userId, ["1", "3"], {
       actorRole: "Superadmin",
       targetRole: "User",
+      targetStatus: "Active",
+      targetApprovalStatus: "Approved",
+      targetIsBlocked: false,
     }),
     { status: "ok", changedCount: 2 }
   );
@@ -265,9 +296,38 @@ test("saveManagedUserRights invokes the RPC only for Superadmin-to-User changes"
   }]);
 
   for (const context of [
-    { actorRole: "Admin", targetRole: "User" },
-    { actorRole: "Superadmin", targetRole: "Admin" },
-    { actorRole: "Superadmin", targetRole: "Superadmin" },
+    {
+      actorRole: "Admin", targetRole: "User", targetStatus: "Active",
+      targetApprovalStatus: "Approved", targetIsBlocked: false,
+    },
+    {
+      actorRole: "Superadmin", targetRole: "Admin", targetStatus: "Active",
+      targetApprovalStatus: "Approved", targetIsBlocked: false,
+    },
+    {
+      actorRole: "Superadmin", targetRole: "Superadmin", targetStatus: "Active",
+      targetApprovalStatus: "Approved", targetIsBlocked: false,
+    },
+    {
+      actorRole: "Superadmin", targetRole: "User", targetStatus: "Active",
+      targetApprovalStatus: "Pending", targetIsBlocked: false,
+    },
+    {
+      actorRole: "Superadmin", targetRole: "User", targetStatus: "Active",
+      targetApprovalStatus: "Rejected", targetIsBlocked: false,
+    },
+    {
+      actorRole: "Superadmin", targetRole: "User", targetStatus: "Inactive",
+      targetApprovalStatus: "Approved", targetIsBlocked: false,
+    },
+    {
+      actorRole: "Superadmin", targetRole: "User", targetStatus: "Active",
+      targetApprovalStatus: "Approved", targetIsBlocked: true,
+    },
+    {
+      actorRole: "Superadmin", targetRole: "User", targetStatus: undefined,
+      targetApprovalStatus: "Approved", targetIsBlocked: false,
+    },
   ]) {
     assert.equal(
       (await saveManagedUserRights(admin, "actor-id", userId, ["1"], context)).status,
@@ -287,6 +347,9 @@ test("RPC authorization errors fail closed as forbidden", async () => {
     await saveManagedUserRights(admin, "actor-id", userId, ["1"], {
       actorRole: "Superadmin",
       targetRole: "User",
+      targetStatus: "Active",
+      targetApprovalStatus: "Approved",
+      targetIsBlocked: false,
     }),
     { status: "forbidden", code: "42501" }
   );
