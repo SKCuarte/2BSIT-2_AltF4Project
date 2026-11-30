@@ -10,7 +10,7 @@ This PR contains review artifacts, not Next.js implementation code. The source s
 
 Accordingly, this package is a **static source-snapshot implementation-gap audit**, not a runtime visual audit of implemented S2 screens. The app was not started; viewport, interaction, and focus checks are marked **not verified**. The requested visual audit must be rerun after implementation exists.
 
-The reference mockups/state deck are in open PRs [#125](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/125) and [#126](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/126), not in the audited `main` snapshot. PR #125 is marked for design review; this package has no evidence that the references are formally approved.
+The reference mockups/state deck are in PRs [#125](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/125) and [#126](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/126), not in the audited `main` snapshot. PR #125 is marked for design review; this package has no evidence that the references are formally approved.
 
 ## Start here
 
