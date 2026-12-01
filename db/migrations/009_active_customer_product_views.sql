@@ -9,7 +9,7 @@ END;
 $$;
 
 CREATE OR REPLACE VIEW public.active_customers
-WITH (security_invoker = true) AS
+WITH (security_barrier = true) AS
 SELECT
     customer_id,
     customer_name,
@@ -23,7 +23,7 @@ WHERE status = 'Active';
 COMMENT ON VIEW public.active_customers IS 'Customer records that are active and not soft-deleted.';
 
 CREATE OR REPLACE VIEW public.active_products
-WITH (security_invoker = true) AS
+WITH (security_barrier = true) AS
 SELECT
     product_id,
     product_name,
@@ -35,12 +35,13 @@ WHERE status = 'Active';
 
 COMMENT ON VIEW public.active_products IS 'Product records that are active and not soft-deleted.';
 
-CREATE INDEX IF NOT EXISTS idx_customer_id ON public."CUSTOMER"(customer_id);
 CREATE INDEX IF NOT EXISTS idx_customer_name ON public."CUSTOMER"(customer_name);
-CREATE INDEX IF NOT EXISTS idx_product_code ON public."PRODUCT"(product_id);
 CREATE INDEX IF NOT EXISTS idx_product_name ON public."PRODUCT"(product_name);
 
 REVOKE ALL ON TABLE public.active_customers FROM PUBLIC;
 REVOKE ALL ON TABLE public.active_products FROM PUBLIC;
 GRANT SELECT ON TABLE public.active_customers TO anon, authenticated, service_role;
 GRANT SELECT ON TABLE public.active_products TO anon, authenticated, service_role;
+
+REVOKE ALL ON TABLE public."CUSTOMER" FROM anon, authenticated, service_role;
+REVOKE ALL ON TABLE public."PRODUCT" FROM anon, authenticated, service_role;
