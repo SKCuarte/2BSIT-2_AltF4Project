@@ -1,25 +1,29 @@
-# Task 7 — Rights Management Approval Package
+# Task 7 — Rights Management Policy Correction
 
 **Branch:** `feature/S1-DEV-07-rights-management`  
-**Status:** The Project Owner's grant/revoke policy is approved and is being enforced in the Task 8 verification branch. The repository migration chain has a guarded write RPC; audit-schema reconciliation for the separately reported live schema remains unverified.
+**Status:** The corrected policy below is authoritative for PR #107 and supersedes the earlier policy statement. No new Project Owner or reviewer approval is claimed for this correction. The repository migration chain has a guarded write RPC; audit-schema reconciliation for the separately reported live schema remains unverified.
 **Safety:** No production SQL, migration, or data change is authorized by this package.
 
-## Approved Project Owner policy
+## Explicit policy correction
 
-| Policy decision | Approved rule |
+The previous policy granting implicit rights to Admins is superseded. **Only eligible Superadmins receive implicit access to all active modules and rights. Admins require explicit active grants, as do Users.** Only Superadmins may grant or revoke permissions, and they may do so for eligible Admin and User accounts.
+
+## Corrected policy
+
+| Policy decision | Corrected rule |
 | --- | --- |
 | Admin grants and revokes | Denied. Admins cannot grant or revoke rights. |
 | Superadmin grants and revokes | Allowed only for an Active, Approved, unblocked account with the Active Superadmin role. |
-| Assignment targets | Only Active, Approved, unblocked accounts with the Active User role are eligible. Pending, Rejected, Inactive, and Blocked targets are denied. |
-| Dashboard access | Active Admin and Superadmin receive active catalogue rights implicitly; Pending, Rejected, Inactive, and Blocked accounts remain denied. |
+| Assignment targets | Active, Approved, unblocked accounts with the Active Admin or User role are eligible. Pending, Rejected, Inactive, and Blocked targets are denied. |
+| Dashboard access | Only eligible Superadmins receive active catalogue rights implicitly. Admins and Users require active explicit grants; Pending, Rejected, Inactive, and Blocked accounts remain denied. |
 
 ## Code currently prepared
 
 - The authenticated `GET /api/admin/users/[id]/rights` route loads the active catalogue and assigned Active rows.
-- The `POST` route validates a bounded, duplicate-free right-ID list, verifies an active administrator session, and allows writes only for a Superadmin acting on an Active, Approved, unblocked User account.
-- The database trigger independently enforces the active Superadmin and Active, Approved, unblocked User-target requirements. Migration 014 defines the existing `manage_user_permissions` RPC for the repository's BIGINT schema and grants execution only to `service_role`.
+- The `POST` route validates a bounded, duplicate-free right-ID list, verifies an active administrator session, and allows writes only for a Superadmin acting on an Active, Approved, unblocked Admin or User account.
+- The database trigger independently enforces the active Superadmin and Active, Approved, unblocked Admin/User-target requirements. Migration 015 defines the `manage_user_permissions` RPC for the repository's BIGINT schema and grants execution only to `service_role`.
 - A pure planner computes grant and soft-revoke differences and rejects duplicate Active assignments. A separate local-selection helper powers the module/global draft controls. Neither helper writes to the database.
-- The migration and RPC are validated against the repository's disposable PostgreSQL 16 workflow only. They are not evidence of compatibility with the reported live UUID/audit schema and must not be deployed there without separate DB Admin review.
+- The corrected migration and RPC are validated against the repository's disposable PostgreSQL 16 workflow only. They are not evidence of compatibility with the reported live UUID/audit schema and must not be deployed there without separate DB Admin review.
 
 ## DB Admin review required
 
@@ -87,7 +91,8 @@ On the isolated Development project, verify:
 
 ## Current approval state
 
-- **Project Owner:** Active Superadmin-only grants/revokes and eligible User targets — approved.
+- **Earlier policy statement:** Admin implicit rights and User-only permission targets — superseded by this correction.
+- **Corrected policy approval:** Not claimed; the authorized reviewer/Project Owner must review the updated policy and implementation.
 - **DB Admin:** audit identity generation is confirmed; audit payload/schema details, migration 008 reference, and proposed transaction still require review.
 - **Development Supabase:** not yet available/configured.
 - **Production:** no writes or migrations; none authorized by this package.

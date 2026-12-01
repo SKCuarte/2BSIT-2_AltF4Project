@@ -480,7 +480,7 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
               <RightsManagement
                 userId={modal.user.id}
                 name={`${modal.user.firstName} ${modal.user.lastName}`.trim()}
-                canEdit={actorRole === "Superadmin" && modal.user.role === "User"}
+                canEdit={actorRole === "Superadmin" && ["Admin", "User"].includes(modal.user.role)}
               />
             )}
           </section>

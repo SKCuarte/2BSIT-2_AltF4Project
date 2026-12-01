@@ -177,7 +177,7 @@ async function getApplicationAccess(client, userId) {
       JOIN public.module ON module.id = rights.module_id
       WHERE rights.status = 'Active' AND module.status = 'Active'
     `),
-    account.role === "User"
+    account.role !== "Superadmin"
       ? client.query(
           "SELECT right_id FROM public.user_permission WHERE user_id = $1 AND status = 'Active'",
           [userId]
@@ -194,7 +194,7 @@ async function getApplicationAccess(client, userId) {
   const assignedRightIds = new Set(
     permissionsResult.rows.map((permission) => String(permission.right_id))
   );
-  const grants = account.role === "User"
+  const grants = account.role !== "Superadmin"
     ? catalogue.filter((right) => assignedRightIds.has(right.id))
     : [];
   return { status: "ok", role: account.role, catalogue, grants };
@@ -356,11 +356,14 @@ test("Migration 010 is applied in order and preserves effective-rights view meta
     const migration010 = "010_admin_implicit_effective_rights.sql";
     const migration013 = "013_grant_service_role_catalogue_read.sql";
     const migration014 = "014_enforce_superadmin_user_rights_policy.sql";
+    const migration015 = "015_superadmin_only_implicit_rights.sql";
     const migrationIndex = applied.indexOf(migration010);
     assert.notEqual(migrationIndex, -1, "Migration 010 must be applied");
     const migration014Index = applied.indexOf(migration014);
     assert.notEqual(migration014Index, -1, "Migration 014 must be applied");
-    assert.deepEqual(applied.slice(0, migration014Index + 1), [
+    const migration015Index = applied.indexOf(migration015);
+    assert.notEqual(migration015Index, -1, "Migration 015 must be applied");
+    assert.deepEqual(applied.slice(0, migration015Index + 1), [
       "001_hope_base_structure.sql",
       "002_hope_sample_data.sql",
       "003_user_management.sql",
@@ -373,8 +376,10 @@ test("Migration 010 is applied in order and preserves effective-rights view meta
       migration010,
       migration013,
       migration014,
+      migration015,
     ]);
     assert.ok(migrationIndex < migration014Index, "Migration 010 must precede migration 014");
+    assert.ok(migration014Index < migration015Index, "Migration 015 must follow migration 014");
 
     assert.deepEqual(
       await getEffectiveRightsColumns(client),
@@ -383,7 +388,7 @@ test("Migration 010 is applied in order and preserves effective-rights view meta
   });
 });
 
-test("Migration 010 replaces the Migration 005 view without breaking dependencies", async () => {
+test("Migrations 010 and 015 preserve the view while correcting implicit rights", async () => {
   await withDatabase(async (client) => {
     const fixtures = await createFixtures(client);
     const migration005 = await readFile(
@@ -392,6 +397,10 @@ test("Migration 010 replaces the Migration 005 view without breaking dependencie
     );
     const migration010 = await readFile(
       new URL("../migrations/010_admin_implicit_effective_rights.sql", import.meta.url),
+      "utf8"
+    );
+    const migration015 = await readFile(
+      new URL("../migrations/015_superadmin_only_implicit_rights.sql", import.meta.url),
       "utf8"
     );
 
@@ -415,6 +424,7 @@ test("Migration 010 replaces the Migration 005 view without breaking dependencie
     assert.deepEqual(beforeRows.rows[0], { row_count: 36, granted_count: 0 });
 
     await client.query(migration010);
+    await client.query(migration015);
 
     assert.deepEqual(await getEffectiveRightsColumns(client), effectiveRightsColumns);
     assert.deepEqual(await getEffectiveRightsObjectMetadata(client), beforeMetadata);
@@ -440,7 +450,7 @@ test("Migration 010 replaces the Migration 005 view without breaking dependencie
       FROM public.task8_effective_rights_dependency_probe
       WHERE user_id = $1
     `, [fixtures.adminId]);
-    assert.deepEqual(afterRows.rows[0], { row_count: 36, granted_count: 36 });
+    assert.deepEqual(afterRows.rows[0], { row_count: 36, granted_count: 0 });
   });
 });
 
@@ -455,10 +465,8 @@ test("SQL effective-rights rows match real hasRight() results", async () => {
     for (const account of fixtures.accounts) {
       await assertSqlAndApplicationMatch(client, account.userId);
     }
-    for (const account of fixtures.accounts.slice(0, 2)) {
-      const rows = await getSqlRights(client, account.userId);
-      assert.equal(rows.filter((right) => right.granted).length, 36);
-    }
+    assert.equal((await getSqlRights(client, fixtures.superadminId)).filter((right) => right.granted).length, 36);
+    assert.equal((await getSqlRights(client, fixtures.adminId)).filter((right) => right.granted).length, 0);
     let userRows = await getSqlRights(client, fixtures.userId);
     assert.equal(userRows.filter((right) => right.granted).length, 0);
 
@@ -480,6 +488,21 @@ test("SQL effective-rights rows match real hasRight() results", async () => {
     await assertSqlAndApplicationMatch(client, fixtures.userId);
     userRows = await getSqlRights(client, fixtures.userId);
     assert.equal(userRows.find((right) => right.right_code === "CUSTOMER_ADD")?.granted, false);
+
+    await client.query(
+      "SELECT public.manage_user_permissions($1, $2, $3::BIGINT[])",
+      [String(fixtures.superadminId), String(fixtures.adminId), [customerAdd.id]]
+    );
+    await assertSqlAndApplicationMatch(client, fixtures.adminId);
+    let adminRows = await getSqlRights(client, fixtures.adminId);
+    assert.equal(adminRows.find((right) => right.right_code === "CUSTOMER_ADD")?.granted, true);
+    await client.query(
+      "SELECT public.manage_user_permissions($1, $2, $3::BIGINT[])",
+      [String(fixtures.superadminId), String(fixtures.adminId), []]
+    );
+    await assertSqlAndApplicationMatch(client, fixtures.adminId);
+    adminRows = await getSqlRights(client, fixtures.adminId);
+    assert.equal(adminRows.some((right) => right.granted), false);
 
     await client.query(
       "UPDATE public.user_permission SET status = 'Active' WHERE user_id = $1 AND right_id = $2",
@@ -559,7 +582,7 @@ test("loadDashboardAccess denies pending, rejected, inactive, and blocked fixtur
         assert.equal(sqlRights.length, 36, "Blocked account retains its view rows");
         const row = sqlRights.find((right) => right.right_code === "CUSTOMER_ADD");
         assert.equal(row?.is_blocked, true);
-        assert.equal(row?.granted, true, "Blocked status remains a separate server gate");
+        assert.equal(row?.granted, false, "Blocked accounts must remain denied despite active grants");
       } else {
         assert.equal(sqlRights.length, 36, `${label} account retains its view rows`);
         assert.equal(sqlRights.some((right) => right.granted), false);
@@ -672,6 +695,14 @@ test("Superadmin grant and revoke policy is enforced by the database trigger and
       [productAdd.id],
       mismatches
     );
+    await expectRpcDenial(
+      client,
+      "Admin must not invoke the permission RPC to revoke rights",
+      fixtures.adminId,
+      fixtures.userId,
+      [],
+      mismatches
+    );
 
     await client.query("SELECT set_config('app.user_id', $1, TRUE)", [String(fixtures.userId)]);
     await expectTriggerDenial(
@@ -682,22 +713,18 @@ test("Superadmin grant and revoke policy is enforced by the database trigger and
       mismatches
     );
 
-    await client.query("SELECT set_config('app.user_id', $1, TRUE)", [String(fixtures.superadminId)]);
-    await expectTriggerDenial(
-      client,
-      "Permission assignment must not target an Admin",
-      "INSERT INTO public.user_permission (user_id, right_id, granted_by) VALUES ($1, $2, $3)",
-      [fixtures.adminId, productAdd.id, fixtures.superadminId],
-      mismatches
+    await client.query(
+      "SELECT public.manage_user_permissions($1, $2, $3::BIGINT[])",
+      [String(fixtures.superadminId), String(fixtures.adminId), [productAdd.id]]
     );
-    await expectRpcDenial(
-      client,
-      "Permission RPC must not target an Admin",
-      fixtures.superadminId,
-      fixtures.adminId,
-      [productAdd.id],
-      mismatches
+    const adminGrant = await getSqlRights(client, fixtures.adminId);
+    assert.equal(adminGrant.find((right) => right.right_code === "PRODUCT_ADD")?.granted, true);
+    await client.query(
+      "SELECT public.manage_user_permissions($1, $2, $3::BIGINT[])",
+      [String(fixtures.superadminId), String(fixtures.adminId), []]
     );
+    const adminRevoke = await getSqlRights(client, fixtures.adminId);
+    assert.equal(adminRevoke.some((right) => right.granted), false);
     await expectTriggerDenial(
       client,
       "Permission assignment must not target a Superadmin",
@@ -714,59 +741,66 @@ test("Superadmin grant and revoke policy is enforced by the database trigger and
       mismatches
     );
 
-    for (const [label, makeIneligible, restore] of [
+    const ineligibleStates = [
       [
-        "Pending User",
+        "Pending",
         "UPDATE public.app_user SET approval_status = 'Pending' WHERE id = $1",
         "UPDATE public.app_user SET approval_status = 'Approved' WHERE id = $1",
       ],
       [
-        "Rejected User",
+        "Rejected",
         "UPDATE public.app_user SET approval_status = 'Rejected' WHERE id = $1",
         "UPDATE public.app_user SET approval_status = 'Approved' WHERE id = $1",
       ],
       [
-        "Inactive User",
+        "Inactive",
         "UPDATE public.app_user SET status = 'Inactive' WHERE id = $1",
         "UPDATE public.app_user SET status = 'Active' WHERE id = $1",
       ],
       [
-        "Blocked User",
+        "Blocked",
         "UPDATE public.app_user SET is_blocked = TRUE WHERE id = $1",
         "UPDATE public.app_user SET is_blocked = FALSE WHERE id = $1",
       ],
+    ];
+    for (const [targetRole, targetId] of [
+      ["User", fixtures.userId],
+      ["Admin", fixtures.adminId],
     ]) {
-      await client.query(
-        "SELECT public.manage_user_permissions($1, $2, $3::BIGINT[])",
-        [String(fixtures.superadminId), String(fixtures.userId), [customerAdd.id]]
-      );
-      await client.query(makeIneligible, [fixtures.userId]);
-      await client.query("SELECT set_config('app.user_id', $1, TRUE)", [
-        String(fixtures.superadminId),
-      ]);
-      await expectTriggerDenial(
-        client,
-        `${label} must not receive a direct grant`,
-        "INSERT INTO public.user_permission (user_id, right_id, granted_by) VALUES ($1, $2, $3)",
-        [fixtures.userId, productAdd.id, fixtures.superadminId],
-        mismatches
-      );
-      await expectTriggerDenial(
-        client,
-        `${label} must not receive a direct status update`,
-        "UPDATE public.user_permission SET status = 'Inactive' WHERE user_id = $1 AND right_id = $2",
-        [fixtures.userId, customerAdd.id],
-        mismatches
-      );
-      await expectRpcDenial(
-        client,
-        `${label} must not be assigned rights through the RPC`,
-        fixtures.superadminId,
-        fixtures.userId,
-        [productAdd.id],
-        mismatches
-      );
-      await client.query(restore, [fixtures.userId]);
+      for (const [state, makeIneligible, restore] of ineligibleStates) {
+        const label = `${state} ${targetRole}`;
+        await client.query(
+          "SELECT public.manage_user_permissions($1, $2, $3::BIGINT[])",
+          [String(fixtures.superadminId), String(targetId), [customerAdd.id]]
+        );
+        await client.query(makeIneligible, [targetId]);
+        await client.query("SELECT set_config('app.user_id', $1, TRUE)", [
+          String(fixtures.superadminId),
+        ]);
+        await expectTriggerDenial(
+          client,
+          `${label} must not receive a direct grant`,
+          "INSERT INTO public.user_permission (user_id, right_id, granted_by) VALUES ($1, $2, $3)",
+          [targetId, productAdd.id, fixtures.superadminId],
+          mismatches
+        );
+        await expectTriggerDenial(
+          client,
+          `${label} must not receive a direct status update`,
+          "UPDATE public.user_permission SET status = 'Inactive' WHERE user_id = $1 AND right_id = $2",
+          [targetId, customerAdd.id],
+          mismatches
+        );
+        await expectRpcDenial(
+          client,
+          `${label} must not be assigned rights through the RPC`,
+          fixtures.superadminId,
+          targetId,
+          [productAdd.id],
+          mismatches
+        );
+        await client.query(restore, [targetId]);
+      }
     }
 
     for (const [label, makeIneligible, restore] of [

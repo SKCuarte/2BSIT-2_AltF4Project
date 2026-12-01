@@ -178,7 +178,7 @@ A confirmation dialog appears before the change.
 - **Title:** "Rights: [user name]"
 - **Subtitle:** role and email
 - **Helper bar:** live counter ("14 of 36 selected"), "Select all" and "Clear all" buttons
-- **Admin note:** "Greyed-out rights are ones you don't hold, so you can't grant them."
+- **Superadmin note:** "Greyed-out rights are ones you don't hold, so you can't grant them."
 - **Body:** five bordered cards in a responsive grid (about 210 px minimum width each). The module name in each card heading has a master checkbox.
 - **Footer:** "Save rights" (primary) and Cancel
 
@@ -208,7 +208,7 @@ View users · Add users · Edit users · Block / Unblock · Reset passwords · A
 View reports · Export reports · Schedule reports · Edit settings · View audit log
 
 ### Admin Rules/Rights
-Admin can grant only rights they hold themselves. Any other right is greyed out with the tooltip "You don't hold this right, so you can't grant it."
+Only Superadmins can grant or revoke rights. Admins require explicit active grants to access modules and cannot change permissions.
 
 ---
 

@@ -222,22 +222,8 @@ test("fails closed on duplicate active assignments and selections outside the ca
   assert.deepEqual(planRightsChanges(["1"], [], ["2"]), { status: "invalid" });
 });
 
-test("only Superadmins may change rights for eligible User accounts", () => {
-  assert.deepEqual(
-    getRightsWritePolicyDecision({
-      actorRole: "Superadmin",
-      targetRole: "User",
-      targetStatus: "Active",
-      targetApprovalStatus: "Approved",
-      targetIsBlocked: false,
-    }),
-    { allowed: true, code: "allowed" }
-  );
-  assert.deepEqual(
-    getRightsWritePolicyDecision({ actorRole: "Admin", targetRole: "User" }),
-    { allowed: false, code: "superadmin_required" }
-  );
-  for (const targetRole of ["Admin", "Superadmin", undefined]) {
+test("only Superadmins may change rights for eligible Admin and User accounts", () => {
+  for (const targetRole of ["Admin", "User"]) {
     assert.deepEqual(
       getRightsWritePolicyDecision({
         actorRole: "Superadmin",
@@ -246,7 +232,23 @@ test("only Superadmins may change rights for eligible User accounts", () => {
         targetApprovalStatus: "Approved",
         targetIsBlocked: false,
       }),
-      { allowed: false, code: "user_target_required" }
+      { allowed: true, code: "allowed" }
+    );
+  }
+  assert.deepEqual(
+    getRightsWritePolicyDecision({ actorRole: "Admin", targetRole: "User" }),
+    { allowed: false, code: "superadmin_required" }
+  );
+  for (const targetRole of ["Superadmin", undefined]) {
+    assert.deepEqual(
+      getRightsWritePolicyDecision({
+        actorRole: "Superadmin",
+        targetRole,
+        targetStatus: "Active",
+        targetApprovalStatus: "Approved",
+        targetIsBlocked: false,
+      }),
+      { allowed: false, code: "eligible_target_required" }
     );
   }
   for (const target of [
@@ -256,18 +258,20 @@ test("only Superadmins may change rights for eligible User accounts", () => {
     { targetStatus: "Active", targetApprovalStatus: "Approved", targetIsBlocked: true },
     { targetStatus: undefined, targetApprovalStatus: "Approved", targetIsBlocked: false },
   ]) {
-    assert.deepEqual(
-      getRightsWritePolicyDecision({
-        actorRole: "Superadmin",
-        targetRole: "User",
-        ...target,
-      }),
-      { allowed: false, code: "eligible_user_required" }
-    );
+    for (const targetRole of ["Admin", "User"]) {
+      assert.deepEqual(
+        getRightsWritePolicyDecision({
+          actorRole: "Superadmin",
+          targetRole,
+          ...target,
+        }),
+        { allowed: false, code: "eligible_target_required" }
+      );
+    }
   }
 });
 
-test("saveManagedUserRights invokes the RPC only for Superadmin-to-User changes", async () => {
+test("Superadmins can grant or revoke rights for eligible Admin and User targets", async () => {
   const calls = [];
   const admin = {
     async rpc(name, parameters) {
@@ -276,32 +280,22 @@ test("saveManagedUserRights invokes the RPC only for Superadmin-to-User changes"
     },
   };
 
-  assert.deepEqual(
-    await saveManagedUserRights(admin, "actor-id", userId, ["1", "3"], {
-      actorRole: "Superadmin",
-      targetRole: "User",
-      targetStatus: "Active",
-      targetApprovalStatus: "Approved",
-      targetIsBlocked: false,
-    }),
-    { status: "ok", changedCount: 2 }
-  );
-  assert.deepEqual(calls, [{
-    name: "manage_user_permissions",
-    parameters: {
-      p_actor_id: "actor-id",
-      p_target_user_id: userId,
-      p_right_ids: ["1", "3"],
-    },
-  }]);
+  for (const targetRole of ["Admin", "User"]) {
+    assert.deepEqual(
+      await saveManagedUserRights(admin, "actor-id", userId, ["1", "3"], {
+        actorRole: "Superadmin",
+        targetRole,
+        targetStatus: "Active",
+        targetApprovalStatus: "Approved",
+        targetIsBlocked: false,
+      }),
+      { status: "ok", changedCount: 2 }
+    );
+  }
 
   for (const context of [
     {
       actorRole: "Admin", targetRole: "User", targetStatus: "Active",
-      targetApprovalStatus: "Approved", targetIsBlocked: false,
-    },
-    {
-      actorRole: "Superadmin", targetRole: "Admin", targetStatus: "Active",
       targetApprovalStatus: "Approved", targetIsBlocked: false,
     },
     {
@@ -334,7 +328,7 @@ test("saveManagedUserRights invokes the RPC only for Superadmin-to-User changes"
       "forbidden"
     );
   }
-  assert.equal(calls.length, 1, "Denied policy decisions must not call the RPC");
+  assert.equal(calls.length, 2, "Denied policy decisions must not call the RPC");
 });
 
 test("RPC authorization errors fail closed as forbidden", async () => {

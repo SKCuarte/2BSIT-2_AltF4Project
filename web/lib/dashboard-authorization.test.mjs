@@ -131,7 +131,8 @@ test("module API proxy checks authenticated roles, grants, account state, and ma
     ["User without grant", { hasGrant: false }, "/api/customers", "GET", 403],
     ["User with active grant", {}, "/api/customers", "GET", 200],
     ["User with inactive grant", { grantStatus: "Inactive" }, "/api/customers", "GET", 403],
-    ["Admin", { role: "Admin", hasGrant: false }, "/api/customers", "GET", 200],
+    ["Admin without explicit grant", { role: "Admin", hasGrant: false }, "/api/customers", "GET", 403],
+    ["Admin with explicit grant", { role: "Admin" }, "/api/customers", "GET", 200],
     ["Superadmin", { role: "Superadmin", hasGrant: false }, "/api/customers", "GET", 200],
     ["inactive account", { status: "Inactive" }, "/api/customers", "GET", 401],
     ["pending account", { approval: "Pending" }, "/api/customers", "GET", 403],
@@ -158,7 +159,8 @@ test("module dashboard pages enforce grants on direct requests", async () => {
   for (const [options, expected, location] of [
     [{ hasGrant: false }, 307, "/no-access"],
     [{}, 200, null],
-    [{ role: "Admin", hasGrant: false }, 200, null],
+    [{ role: "Admin", hasGrant: false }, 307, "/no-access"],
+    [{ role: "Admin" }, 200, null],
   ]) {
     const { imports } = fixture(options);
     const { proxy } = loadRoute("proxy.ts", imports);
@@ -257,7 +259,7 @@ test("dashboard navigation links match the server-side role and grant policy", (
   assert.deepEqual(linksFor("User"), ["/dashboard", "/dashboard/customers"]);
   assert.deepEqual(linksFor("Admin"), [
     "/dashboard",
-    ...dashboardPolicy.MODULES.map((module) => `/dashboard/${module.slug}`),
+    "/dashboard/customers",
     "/dashboard/users",
   ]);
   assert.deepEqual(linksFor("Superadmin"), [

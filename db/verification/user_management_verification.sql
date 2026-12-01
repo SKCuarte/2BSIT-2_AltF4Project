@@ -213,10 +213,10 @@ BEGIN
     SELECT COUNT(*) INTO effective_count
     FROM public.v_user_effective_rights
     WHERE user_id = test_admin_id AND granted;
-    IF effective_count <> 36 OR EXISTS (
+    IF effective_count <> 0 OR EXISTS (
         SELECT 1 FROM public.user_permission WHERE user_id = test_admin_id
     ) THEN
-        RAISE EXCEPTION 'Approved Admin should receive all 36 rights without explicit grants';
+        RAISE EXCEPTION 'Approved Admin must not receive rights without explicit grants';
     END IF;
 
     UPDATE public.app_user SET approval_status = 'Pending' WHERE id = test_admin_id;
@@ -263,8 +263,27 @@ BEGIN
 
     SELECT COUNT(*) INTO effective_count
     FROM public.v_user_effective_rights WHERE user_id = test_admin_id AND granted;
-    IF effective_count <> 36 THEN
-        RAISE EXCEPTION 'Admin rights must remain implicit without explicit assignments';
+    IF effective_count <> 0 THEN
+        RAISE EXCEPTION 'Admin must not receive implicit rights';
+    END IF;
+
+    PERFORM public.manage_user_permissions(
+        test_permission_actor_id, test_admin_id, ARRAY[test_right_id]
+    );
+    SELECT COUNT(*) INTO effective_count
+    FROM public.v_user_effective_rights
+    WHERE user_id = test_admin_id AND right_code = 'CUSTOMER_ADD' AND granted;
+    IF effective_count <> 1 THEN
+        RAISE EXCEPTION 'Superadmin must grant explicit rights to an eligible Admin';
+    END IF;
+    PERFORM public.manage_user_permissions(
+        test_permission_actor_id, test_admin_id, ARRAY[]::BIGINT[]
+    );
+    IF EXISTS (
+        SELECT 1 FROM public.v_user_effective_rights
+        WHERE user_id = test_admin_id AND granted
+    ) THEN
+        RAISE EXCEPTION 'Revoked Admin grants must not provide access';
     END IF;
 
     PERFORM set_config('app.user_id', test_permission_actor_id::TEXT, TRUE);
@@ -276,14 +295,14 @@ BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM public.v_user_effective_rights
         WHERE user_id = test_user_id AND right_code = 'CUSTOMER_ADD'
-                    AND approval_status = 'Approved' AND is_blocked AND granted
+                    AND approval_status = 'Approved' AND is_blocked AND NOT granted
     ) THEN
-        RAISE EXCEPTION 'Blocked state must remain separate from permission grants';
+        RAISE EXCEPTION 'Blocked accounts must report no effective rights despite active grants';
     END IF;
     SELECT COUNT(*) INTO effective_count
     FROM public.v_user_effective_rights WHERE user_id = test_user_id AND granted;
-    IF effective_count <> 1 THEN
-        RAISE EXCEPTION 'Approved User should receive only the assigned active right';
+    IF effective_count <> 0 THEN
+        RAISE EXCEPTION 'Blocked User must remain denied despite an active grant';
     END IF;
 
     UPDATE public.app_user SET is_blocked = FALSE WHERE id = test_user_id;

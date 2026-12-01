@@ -132,26 +132,45 @@ test("incomplete or unavailable catalogue and assignment counts fail closed", as
   );
 });
 
-test("administrators have implicit module rights but cannot use unknown actions", async () => {
-  for (const role of ["Admin", "Superadmin"]) {
-    const admin = mockAdmin({ role });
-    const access = await loadDashboardAccess(admin, "auth-id");
+test("only Superadmins receive implicit rights to all active catalogue entries", async () => {
+  const admin = mockAdmin({ role: "Superadmin", permissions: [] });
+  const access = await loadDashboardAccess(admin, "auth-id");
 
-    for (const entry of MODULES) {
-      assert.equal(hasRight(access, entry.code), true);
+  for (const entry of MODULES) {
+    assert.equal(hasRight(access, entry.code), true);
+  }
+  assert.equal(hasRight(access, "PRODUCT", "ADD"), true);
+  assert.equal(hasRight(access, "PRODUCT", "BOGUS"), false);
+  assert.equal(hasRight(access, "CUSTOMER", "DELETE"), false);
+  assert.equal(hasRight(access, "PRODUCT", ""), false);
+  assert.equal(hasRight(access, "PRODUCT", null), false);
+  assert.equal(hasRight(access, "BOGUS"), false);
+  assert.equal(admin.calls.some((call) => call.table === "user_permission"), false);
+});
+
+test("Admins require explicit active grants just like Users", async () => {
+  for (const role of ["Admin", "User"]) {
+    const granted = await loadDashboardAccess(
+      mockAdmin({ role, permissions: [{ user_id: 7, right_id: 1, status: "Active" }] }),
+      "auth-id"
+    );
+    assert.equal(hasRight(granted, "CUSTOMER"), true);
+    assert.equal(hasRight(granted, "CUSTOMER", "ADD"), true);
+    assert.equal(hasRight(granted, "PRODUCT"), false);
+
+    for (const status of ["Inactive", "Revoked"]) {
+      const denied = await loadDashboardAccess(
+        mockAdmin({ role, permissions: [{ user_id: 7, right_id: 1, status }] }),
+        "auth-id"
+      );
+      assert.equal(hasRight(denied, "CUSTOMER"), false);
     }
 
-    assert.equal(hasRight(access, "PRODUCT", "ADD"), true);
-    assert.equal(hasRight(access, "PRODUCT", "BOGUS"), false);
-    assert.equal(hasRight(access, "CUSTOMER", "DELETE"), false);
-    assert.equal(hasRight(access, "PRODUCT", ""), false);
-    assert.equal(hasRight(access, "PRODUCT", null), false);
-    assert.equal(hasRight(access, "BOGUS"), false);
-
-    assert.equal(
-      admin.calls.some((call) => call.table === "user_permission"),
-      false
+    const unassigned = await loadDashboardAccess(
+      mockAdmin({ role, permissions: [] }),
+      "auth-id"
     );
+    assert.equal(hasRight(unassigned, "CUSTOMER"), false);
   }
 });
 
@@ -428,7 +447,7 @@ test("all missing dashboard tables are reported without fabricating counts", asy
   );
 
   const access = {
-    role: "Admin",
+    role: "Superadmin",
     catalogue: MODULES.map((entry) => ({
       module: entry.code,
       action: "ADD",

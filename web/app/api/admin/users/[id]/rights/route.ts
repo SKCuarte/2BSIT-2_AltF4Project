@@ -123,7 +123,7 @@ export async function POST(
   }
   if (target.status === "forbidden" || target.status === "protected") {
     return NextResponse.json(
-      { error: "Rights can only be assigned to User accounts." },
+      { error: "Rights can only be assigned to Admin or User accounts." },
       { status: 403 }
     );
   }
@@ -148,9 +148,7 @@ export async function POST(
   if (!policy.allowed) {
     return NextResponse.json(
       {
-        error: policy.code === "eligible_user_required"
-          ? "Rights can only be assigned to Active, Approved, unblocked User accounts."
-          : "Rights can only be assigned to User accounts.",
+        error: "Rights can only be assigned to Active, Approved, unblocked Admin or User accounts.",
         code: policy.code,
       },
       { status: 403, headers: { "Cache-Control": "no-store" } }
