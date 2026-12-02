@@ -13,6 +13,11 @@ SET unit_price = EXCLUDED.unit_price,
 DO $$
 DECLARE resolved_price NUMERIC(10,2);
 BEGIN
+    resolved_price := public.get_product_price_as_of('P-003', '2026-01-31');
+    IF resolved_price IS NOT NULL THEN
+        RAISE EXCEPTION 'P-003 before its first price: expected NULL, got %', resolved_price;
+    END IF;
+
     resolved_price := public.get_product_price_as_of('P-003', '2026-09-30');
     IF resolved_price IS DISTINCT FROM 28.00::NUMERIC(10,2) THEN
         RAISE EXCEPTION 'P-003 before later history: expected 28.00, got %', resolved_price;
