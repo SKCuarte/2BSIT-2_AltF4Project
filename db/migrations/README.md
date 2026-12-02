@@ -2,6 +2,20 @@
 
 Add forward-only PostgreSQL migrations here as `NNN_description.sql` (for example, `001_create_users.sql`). Files are applied in lexical filename order and each file plus its tracking row commits in one transaction. Migrations `001` and `002` create and seed the HOPE base tables, `003` creates the role/rights catalogue, `004` links profiles to Supabase Auth, `005` gates effective rights on application approval, `006` protects user-management tables from direct API-role writes, and `007` creates protected password reset/setup tokens.
 
+Migration `018` adds the reusable `get_product_price_as_of(product_id, target_date)` function. It uses security-definer execution, excludes inactive products, treats all inactive `PRICEHIST` rows as historical, restricts function execution to `authenticated` and `service_role`, and denies client roles direct table access.
+
+## Coordinated Sprint 2 Migration Sequence
+
+The agreed merge order avoids duplicate migration numbers and ensures the final Superadmin-only implicit-rights policy is applied before the Customer view depends on it:
+
+| Merge order | PR | Migration numbers |
+| --- | --- | --- |
+| 1 | #107 | `009`, `010`, `013`–`015` |
+| 2 | #115 | `016`–`017` |
+| 3 | #121 | `018` |
+
+Migrations `011` and `012` are intentionally unassigned. Merge each PR only after its CI passes, then sync the next PR with `main` and rerun CI. Never renumber a migration after it has been applied.
+
 Never change or remove an applied migration. Add a new numbered migration instead. Do not put `BEGIN` or `COMMIT` inside migration files; the runner owns the transaction. Audit logging objects are excluded here and reserved for Task 6.
 
 `004_supabase_auth_profiles.sql` requires `public.app_user` and any existing `public.profiles` table to be empty before it adds the required Auth UUID FK and removes legacy password columns. It aborts before changing the schema when either table contains rows. Reconcile existing profiles with Supabase Auth through a separately reviewed backfill plan; never copy password hashes into `auth.users` or bypass the guard. Registration APIs should write to `app_user` by `auth_user_id`; delete an unlinked Auth account if its profile insert fails.

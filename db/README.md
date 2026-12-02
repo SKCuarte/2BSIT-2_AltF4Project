@@ -91,17 +91,17 @@ Expected: psql reports `CREATE ROLE`, `CREATE DATABASE`, and `GRANT`; `\password
    ```text
    npm run db:status
    ```
-   Expected on a fresh checkout before migration: migrations `001` through `007` are `PENDING`.
+   Expected on a fresh checkout before migration: migrations `001` through `008` and `018` are `PENDING`.
 3. Apply migrations:
    ```text
    npm run db:migrate
    ```
-   Expected: all seven migrations are reported as applied and recorded in `public.schema_migrations`, in filename order.
+   Expected: migrations `001` through `008` and `018` are reported as applied and recorded in `public.schema_migrations`, in filename order.
 4. Confirm migration status:
    ```text
    npm run db:status
    ```
-   Expected: all eight migrations are `APPLIED`, including `004_supabase_auth_profiles.sql`, `005_gate_rights_by_approval.sql`, `006_lock_down_user_management_api_access.sql`, `007_password_reset_token.sql`, and `008_protect_last_superadmin.sql`.
+   Expected: migrations `001` through `008` and `018` are `APPLIED`, including `018_product_price_as_of.sql`.
 5. Run repeatable seed scripts:
    ```text
    npm run db:seed
