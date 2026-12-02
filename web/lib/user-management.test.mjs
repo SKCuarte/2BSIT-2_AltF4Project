@@ -81,11 +81,11 @@ test("Admin can only see and manage regular Users", () => {
   assert.equal(canManageRole("Admin", "Superadmin"), false);
 });
 
-test("Superadmin can manage User and Admin accounts, but not Superadmins", () => {
-  assert.deepEqual(getVisibleManagedRoles("Superadmin"), ["User", "Admin"]);
+test("Superadmin can manage User and Admin accounts and access Superadmin rights", () => {
+  assert.deepEqual(getVisibleManagedRoles("Superadmin"), ["User", "Admin", "Superadmin"]);
   assert.equal(canManageRole("Superadmin", "User"), true);
   assert.equal(canManageRole("Superadmin", "Admin"), true);
-  assert.equal(canManageRole("Superadmin", "Superadmin"), false);
+  assert.equal(canManageRole("Superadmin", "Superadmin"), true);
   assert.equal(canManageRole("User", "User"), false);
 });
 
@@ -133,10 +133,13 @@ test("user list query validates role, status, search length, and pagination", ()
       pageSize: 50,
     }
   );
-  assert.equal(
-    validateUserListQuery({ role: "Superadmin" }),
-    null
-  );
+  assert.deepEqual(validateUserListQuery({ role: "Superadmin" }), {
+    search: "",
+    role: "Superadmin",
+    status: null,
+    page: 1,
+    pageSize: 25,
+  });
   assert.equal(
     validateUserListQuery({ status: "Approved" }),
     null
@@ -241,7 +244,7 @@ test("Admin list query is scoped to the User role before returning accounts", as
   assert.deepEqual(admin.calls[5].filters[0], ["in", "role_id", [3]]);
 });
 
-test("Superadmin list query includes Admin and User, but filters out Superadmin", async () => {
+test("Superadmin list query includes all three roles for rights management", async () => {
   const admin = createAdminMock([
     ...canonicalSchemaResponses(),
     {
@@ -267,12 +270,12 @@ test("Superadmin list query includes Admin and User, but filters out Superadmin"
   assert.deepEqual(admin.calls[4].filters.at(-1), [
     "in",
     "name",
-    ["User", "Admin"],
+    ["User", "Admin", "Superadmin"],
   ]);
   assert.deepEqual(admin.calls[5].filters[0], [
     "in",
     "role_id",
-    [3, 2],
+    [3, 2, 1],
   ]);
 });
 

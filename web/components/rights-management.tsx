@@ -178,8 +178,8 @@ function RightsManagementForUser({ userId, name, canEdit }: RightsManagementProp
       <p>Permissions for <strong>{name}</strong>.</p>
       <p className="sub">
         {canEdit
-          ? "Only active Superadmins may change rights for eligible Admin and User accounts."
-          : "Rights are read-only. Only active Superadmins may change rights for eligible Admin and User accounts."}
+          ? "Eligible Superadmins may manage rights for eligible accounts. Eligible Admins may manage rights for eligible Users."
+          : "Rights are read-only for your role or this account's eligibility."}
       </p>
       {saveError && <p className="msg" role="alert">{saveError}</p>}
       {saveNotice && <p className="um-notice" role="status">{saveNotice}</p>}

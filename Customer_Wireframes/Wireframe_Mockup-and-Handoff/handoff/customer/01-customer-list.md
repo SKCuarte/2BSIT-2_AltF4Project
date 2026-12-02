@@ -114,7 +114,7 @@ The S1-UIX-05 fix list requires row actions to remain discoverable on phones (UM
 | Deactivate | `CUSTOMER_DELETE` | Hidden |
 | Restore | Undefined | Hidden until approved |
 
-Super Admin implicitly holds all rights in the prototype. Admin grants only rights the Admin holds. Server-side checks remain mandatory.
+Eligible Super Admins implicitly hold all active rights and are the only role that can grant or revoke explicit rights. Admins require explicit grants and cannot grant rights to other accounts. Server-side checks remain mandatory.
 
 ---
 

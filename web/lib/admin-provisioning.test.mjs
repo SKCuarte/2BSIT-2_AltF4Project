@@ -91,6 +91,9 @@ test("only approved, unblocked Admins and Superadmins may provision", async () =
   assert.deepEqual(await getAdminProvisioningAccess(admin, "auth-1"), {
     status: "allowed",
     roleName: "Admin",
+    actorStatus: "Active",
+    actorApprovalStatus: "Approved",
+    actorIsBlocked: false,
   });
   assert.equal(admin.calls[2].columns, "role_id, is_blocked, approval_status, status");
   assert.equal(admin.calls[3].table, "role");
@@ -152,6 +155,9 @@ test("authorizes a live-schema Admin through its text role column", async () => 
   assert.deepEqual(await getAdminProvisioningAccess(admin, "auth-1"), {
     status: "allowed",
     roleName: "Admin",
+    actorStatus: null,
+    actorApprovalStatus: "Approved",
+    actorIsBlocked: false,
   });
   assert.equal(admin.calls[3].columns, "role, is_blocked, approval_status");
   assert.equal(admin.calls.length, 4);
@@ -196,6 +202,9 @@ test("admin access rejects inactive, blocked, or unapproved Superadmins", async 
   assert.deepEqual(await getAdminProvisioningAccess(active, "auth-superadmin"), {
     status: "allowed",
     roleName: "Superadmin",
+    actorStatus: "Active",
+    actorApprovalStatus: "Approved",
+    actorIsBlocked: false,
   });
 
   for (const account of [

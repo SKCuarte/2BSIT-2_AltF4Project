@@ -1,13 +1,32 @@
 import { getManageableUser } from "./user-management.mjs";
+import { getRightsWritePolicyDecision } from "./rights-management-policy.mjs";
 
 function validId(value) {
   return (typeof value === "number" && Number.isSafeInteger(value) && value > 0) ||
     (typeof value === "string" && /^[1-9]\d*$/.test(value));
 }
 
-export async function loadManagedUserRights(admin, actorRole, targetId) {
-  const target = await getManageableUser(admin, actorRole, targetId);
+export async function loadManagedUserRights(admin, actor, targetId) {
+  if (!actor || typeof actor.roleName !== "string") {
+    return { status: "forbidden", code: "ineligible_actor" };
+  }
+  const target = await getManageableUser(admin, actor.roleName, targetId, {
+    allowSuperadminTarget: true,
+  });
   if (target.status !== "ok") return target;
+  const policy = getRightsWritePolicyDecision({
+    actorRole: actor.roleName,
+    actorStatus: actor.actorStatus,
+    actorApprovalStatus: actor.actorApprovalStatus,
+    actorIsBlocked: actor.actorIsBlocked,
+    targetRole: target.role,
+    targetStatus: target.schema.statusColumn
+      ? target.account[target.schema.statusColumn]
+      : undefined,
+    targetApprovalStatus: target.account.approval_status,
+    targetIsBlocked: target.account.is_blocked,
+  });
+  if (!policy.allowed) return { status: "forbidden", code: policy.code };
 
   const { data: modules, error: moduleError } = await admin
     .from("module")

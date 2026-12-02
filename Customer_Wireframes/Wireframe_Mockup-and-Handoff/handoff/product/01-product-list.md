@@ -112,7 +112,7 @@ Buttons are hidden, not disabled, without the right. The server must re-check.
 | Edit price | `PRICE_EDIT` | Hidden on row |
 | Delete price | `PRICE_DELETE` | Hidden on row |
 
-Super Admin implicitly holds all rights in the prototype; Admin grants only held rights. Server-side enforcement is mandatory.
+Eligible Super Admins implicitly hold all active rights and are the only role that can grant or revoke explicit rights. Admins require explicit grants and cannot grant rights to other accounts. Server-side enforcement is mandatory.
 
 ---
 

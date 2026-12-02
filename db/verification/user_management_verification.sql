@@ -250,15 +250,37 @@ BEGIN
 
     UPDATE public.app_user SET approval_status = 'Approved' WHERE id = test_user_id;
     PERFORM set_config('app.user_id', test_admin_id::TEXT, TRUE);
+    INSERT INTO public.user_permission (user_id, right_id, granted_by)
+    VALUES (test_user_id, test_right_id, test_admin_id);
+    IF NOT EXISTS (
+        SELECT 1 FROM public.user_permission
+        WHERE user_id = test_user_id AND right_id = test_right_id AND status = 'Active'
+    ) THEN
+        RAISE EXCEPTION 'Eligible Admin must grant rights to an eligible User';
+    END IF;
+
     denied := FALSE;
     BEGIN
-        INSERT INTO public.user_permission (user_id, right_id, granted_by)
-        VALUES (test_user_id, test_right_id, test_admin_id);
+        PERFORM public.manage_user_permissions(
+            test_admin_id, test_admin_id, ARRAY[test_right_id]
+        );
     EXCEPTION WHEN insufficient_privilege THEN
         denied := TRUE;
     END;
     IF NOT denied THEN
-        RAISE EXCEPTION 'Admin must not grant rights';
+        RAISE EXCEPTION 'Admin must not grant rights to an Admin target';
+    END IF;
+
+    denied := FALSE;
+    BEGIN
+        PERFORM public.manage_user_permissions(
+            test_admin_id, test_superadmin_id, ARRAY[test_right_id]
+        );
+    EXCEPTION WHEN insufficient_privilege THEN
+        denied := TRUE;
+    END;
+    IF NOT denied THEN
+        RAISE EXCEPTION 'Admin must not grant rights to a Superadmin target';
     END IF;
 
     SELECT COUNT(*) INTO effective_count
@@ -286,9 +308,33 @@ BEGIN
         RAISE EXCEPTION 'Revoked Admin grants must not provide access';
     END IF;
 
+    PERFORM public.manage_user_permissions(
+        test_permission_actor_id, test_superadmin_id, ARRAY[test_right_id]
+    );
+    IF NOT EXISTS (
+        SELECT 1 FROM public.user_permission
+        WHERE user_id = test_superadmin_id AND right_id = test_right_id AND status = 'Active'
+    ) THEN
+        RAISE EXCEPTION 'Eligible Superadmin must grant rights to an eligible Superadmin';
+    END IF;
+    PERFORM public.manage_user_permissions(
+        test_permission_actor_id, test_superadmin_id, ARRAY[]::BIGINT[]
+    );
+
+    PERFORM public.manage_user_permissions(
+        test_admin_id, test_user_id, ARRAY[]::BIGINT[]
+    );
+    IF EXISTS (
+        SELECT 1 FROM public.v_user_effective_rights
+        WHERE user_id = test_user_id AND right_code = 'CUSTOMER_ADD' AND granted
+    ) THEN
+        RAISE EXCEPTION 'Eligible Admin must be able to revoke a User right';
+    END IF;
+
     PERFORM set_config('app.user_id', test_permission_actor_id::TEXT, TRUE);
-    INSERT INTO public.user_permission (user_id, right_id, granted_by)
-    VALUES (test_user_id, test_right_id, test_permission_actor_id);
+    UPDATE public.user_permission
+    SET status = 'Active'
+    WHERE user_id = test_user_id AND right_id = test_right_id;
 
     UPDATE public.app_user SET is_blocked = TRUE, approval_status = 'Approved'
     WHERE id = test_user_id;

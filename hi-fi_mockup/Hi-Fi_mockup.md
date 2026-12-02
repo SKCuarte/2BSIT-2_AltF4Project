@@ -43,7 +43,7 @@
 
 ### Shape and spacing
 
-- **Controls and buttons:** corner radius 10 px; padding 9 Ã— 16 px (large 12 Ã— 22, small 5 Ã— 12)
+- **Controls and buttons:** corner radius 10 px; padding 9 × 16 px (large 12 × 22, small 5 × 12)
 - **Cards, tables, tiles:** radius 14 px, 1 px border, padding 20 to 24 px
 - **Dialogs:** radius 18 px; 410 px wide for login screens, 780 px for the rights dialog
 - **Status tags:** pill shape
@@ -77,7 +77,8 @@ All four open as a centred dialog over a dimmed backdrop. Pressing Esc or clicki
   - This email already has an account or request. Try signing in or contact your administrator.
 - **After submission:** returns to Login with "Your account request has been submitted. An administrator will review it before you can sign in."
 - **Initial role:** User
-- **Default rights:** None (0 of 36). Approval does not grant rights automatically. An authorized Superadmin or Admin can assign or revoke module rights only for accounts eligible under their role permissions.
+- **Default rights:** None (0 of 36). Approval does not grant rights automatically. An eligible Superadmin can assign or revoke rights for any eligible account; an eligible Admin can manage rights only for eligible Users.
+- This mockup describes intended authorization behavior; it is not evidence that backend policy or database migrations have been deployed.
 
 ### Set Password
 - **Shown when:** a user whose account was added by an administrator logs in for the first time with the temporary password.
@@ -113,7 +114,7 @@ All four open as a centred dialog over a dimmed backdrop. Pressing Esc or clicki
 
 ### Access states
 
-Module actions are shown only when the user has the matching action right. User Management is available to Admin and Super Admin accounts by role. Superadmins can grant or revoke rights for all eligible accounts, including other Superadmins. Admins can grant or revoke rights for eligible User accounts only; they cannot change rights for Admin or Superadmin accounts. Admins and Users require explicit active grants for module access. Newly registered accounts remain pending and start with no rights.
+Module actions are shown only when the user has the matching action right. User Management is available to Admin and Super Admin accounts by role. Both actor and target must be Active, Approved, and unblocked. Superadmins can grant or revoke rights for eligible Superadmins, Admins, and Users. Admins can grant or revoke rights only for eligible Users. Users cannot manage rights. Only eligible Superadmins receive implicit rights to active modules; Admins and Users require explicit active grants. Newly registered accounts remain pending and start with no rights.
 
 ---
 
@@ -136,7 +137,7 @@ Create, edit, delete, price, and report controls follow their matching canonical
 ### List view
 - **Toolbar:** search box (name or email), status filter (All, Active, Blocked), and for Super Admins a role filter (All roles, Admins, Users, Superadmins). "Add user" sits at the right.
 - **Table columns:** Name, Email, Role, Status, Rights (for example "3 / 36"), Actions
-- **Row actions:** Edit, Rights, Block or Unblock, and Delete are available according to the viewer role. Super Admin can manage Admin and User accounts; Admin can manage User accounts only.
+- **Row actions:** Edit, Rights, Block or Unblock, and Delete are available according to the viewer role. Super Admins can manage User and Admin accounts, and manage rights for eligible accounts of all three roles. Admins can manage User accounts and their rights only.
 - **Empty result:** "No accounts match your filters."
 
 ### Add / Edit User form (dialog)
@@ -155,9 +156,10 @@ A confirmation dialog appears before the change.
 | Element | Super Admin | Admin |
 |---|---|---|
 | Admin accounts in the list | Visible | Hidden |
+| Superadmin accounts in the list | Visible | Hidden |
 | Role filter | Visible | Hidden |
 | Role choices in the form | Admin, User | User only |
-| Rights management | Can grant or revoke rights for all eligible accounts, including other Superadmins | Can grant or revoke rights for eligible User accounts only |
+| Rights management | Can manage eligible Superadmin, Admin, and User accounts | Can manage eligible User accounts only |
 
 ---
 
@@ -167,7 +169,7 @@ A confirmation dialog appears before the change.
 - **Title:** "Rights: [user name]"
 - **Subtitle:** role and email
 - **Helper bar:** live counter ("14 of 36 selected"), "Select all" and "Clear all" buttons
-- **Superadmin note:** Superadmins can grant or revoke rights for all eligible accounts, including other Superadmins. Admins can grant or revoke rights for eligible User accounts only. Greyed-out rights are unavailable for selection according to the viewer's role and target account.
+- **Authorization note:** Both actor and target must be Active, Approved, and unblocked. Superadmins may manage any eligible target role; Admins may manage eligible Users only. Users cannot manage rights. Greyed-out rights are unavailable for selection.
 - **Body:** five bordered cards in a responsive grid (about 210 px minimum width each). The module name in each card heading has a master checkbox.
 - **Footer:** "Save rights" (primary) and Cancel
 
@@ -175,31 +177,31 @@ A confirmation dialog appears before the change.
 - Checked: every grantable right in the card is on
 - Partly filled: some are on
 - Unchecked: none are on
-- Disabled: Admins cannot change rights for Admin or Superadmin accounts.
+- Disabled: Rights cannot be changed by Users, by Admins for non-User targets, or when either account is ineligible.
 
-Select all and Clear all are available to Superadmins for all eligible accounts and to Admins when managing eligible User accounts. They affect only rights the viewer is authorized to change.
+Select all and Clear all are available only when the actor is authorized for the target: eligible Superadmins may manage any eligible role, and eligible Admins may manage eligible Users only.
 
 ### Components
 
 **Customer (3)**
-Add Customer Â· Edit Customer Â· Delete Customer
+Add Customer · Edit Customer · Delete Customer
 
 **Product (6)**
-Add Product Â· Edit Product Â· Delete Product Â· Add Price Â· Edit Price Â· Delete Price
+Add Product · Edit Product · Delete Product · Add Price · Edit Price · Delete Price
 
 **HR / Human Resources (13)**
-Add Job Â· Edit Job Â· Delete Job Â· Add Department Â· Edit Department Â· Delete Department Â· Add Employee Â· Edit Employee Â· Delete Employee Â· View Job History Â· Add Job History Â· Edit Job History Â· Delete Job History
+Add Job · Edit Job · Delete Job · Add Department · Edit Department · Delete Department · Add Employee · Edit Employee · Delete Employee · View Job History · Add Job History · Edit Job History · Delete Job History
 
 **Sales (7)**
-Add Sale Â· Edit Sale Â· Delete Sale Â· View Sale Details Â· Add Sale Detail Â· Edit Sale Detail Â· Delete Sale Detail
+Add Sale · Edit Sale · Delete Sale · View Sale Details · Add Sale Detail · Edit Sale Detail · Delete Sale Detail
 
 **Reports (7)**
-Top Customers Â· Product Master List Â· Top Products Â· Active Employees Â· All Employees Â· Employee Job History Â· Top Sales
+Top Customers · Product Master List · Top Products · Active Employees · All Employees · Employee Job History · Top Sales
 
 User Management is role-gated and is not part of the 36-right module catalog.
 
 ### Admin Rules/Rights
-Superadmins can grant or revoke rights for all eligible accounts, including other Superadmins. Admins can grant or revoke rights for eligible User accounts only; they cannot change rights for Admin or Superadmin accounts.
+Both actor and target must be Active, Approved, and unblocked. Superadmins may grant or revoke rights for eligible Superadmin, Admin, and User accounts. Admins may grant or revoke rights only for eligible User accounts. Users cannot manage rights. Only eligible Superadmins receive implicit rights to active catalogue items; Admins and Users require explicit active grants.
 
 ---
 

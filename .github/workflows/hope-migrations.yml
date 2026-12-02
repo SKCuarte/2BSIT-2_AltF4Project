@@ -64,6 +64,8 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 010_admin_implicit_effective_rights.sql'
           echo "$status" | grep -Fx 'PENDING 013_grant_service_role_catalogue_read.sql'
           echo "$status" | grep -Fx 'PENDING 014_enforce_superadmin_user_rights_policy.sql'
+          echo "$status" | grep -Fx 'PENDING 015_superadmin_only_implicit_rights.sql'
+          echo "$status" | grep -Fx 'PENDING 016_lock_down_permission_rpc_writes.sql'
       - name: Apply migrations
         run: npm run db:migrate
       - name: Confirm applied migration status
@@ -82,6 +84,8 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 010_admin_implicit_effective_rights.sql'
           echo "$status" | grep -Fx 'APPLIED 013_grant_service_role_catalogue_read.sql'
           echo "$status" | grep -Fx 'APPLIED 014_enforce_superadmin_user_rights_policy.sql'
+          echo "$status" | grep -Fx 'APPLIED 015_superadmin_only_implicit_rights.sql'
+          echo "$status" | grep -Fx 'APPLIED 016_lock_down_permission_rpc_writes.sql'
       - name: Verify SQL and dashboard effective-rights consistency
         run: node --test db/verification/effective-rights-consistency.test.mjs
       - name: Verify HOPE fixtures and constraints

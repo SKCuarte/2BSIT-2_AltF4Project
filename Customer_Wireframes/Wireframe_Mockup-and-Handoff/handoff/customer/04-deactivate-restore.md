@@ -92,7 +92,7 @@ The fix list's RD-01 finding requires the action footer to stay visible while di
 | Blocked dialog | Same as Deactivate | Not reachable without `CUSTOMER_DELETE` |
 | Cancel / Close | None | Always available |
 
-Super Admin implicitly holds all rights in the prototype; Admin grants only held rights. Server-side enforcement is mandatory.
+Eligible Super Admins implicitly hold all active rights and are the only role that can grant or revoke explicit rights. Admins require explicit grants and cannot grant rights to other accounts. Server-side enforcement is mandatory.
 
 ---
 

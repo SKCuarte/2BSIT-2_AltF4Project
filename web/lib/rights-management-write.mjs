@@ -81,6 +81,9 @@ export async function saveManagedUserRights(
   rightIds,
   {
     actorRole,
+    actorStatus,
+    actorApprovalStatus,
+    actorIsBlocked,
     targetRole,
     targetStatus,
     targetApprovalStatus,
@@ -96,6 +99,9 @@ export async function saveManagedUserRights(
 
   const policy = getRightsWritePolicyDecision({
     actorRole,
+    actorStatus,
+    actorApprovalStatus,
+    actorIsBlocked,
     targetRole,
     targetStatus,
     targetApprovalStatus,

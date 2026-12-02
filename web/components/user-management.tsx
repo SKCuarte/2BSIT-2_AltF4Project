@@ -250,7 +250,7 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
           <p className="sub">
             {actorRole === "Admin"
               ? "Manage regular User accounts."
-              : "Manage User and Admin accounts."}
+              : "Manage User, Admin, and Superadmin rights."}
           </p>
         </div>
         <button className="pri" onClick={() => setModal({ type: "add" })} type="button">
@@ -289,6 +289,7 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
               <option value="">All manageable roles</option>
               <option value="User">User</option>
               <option value="Admin">Admin</option>
+              <option value="Superadmin">Superadmin</option>
             </select>
           </label>
         )}
@@ -337,7 +338,7 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
                   <td>{user.role}</td>
                   <td><span className={`um-status um-status-${user.status.toLowerCase()}`}>{user.status}</span></td>
                   <td className="um-actions">
-                    <button
+                    {user.role !== "Superadmin" && <button
                       aria-label={`Edit ${user.firstName} ${user.lastName}`}
                       className="um-action um-action-edit"
                       disabled={savingId === user.id}
@@ -345,11 +346,11 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
                       type="button"
                     >
                       Edit
-                    </button>
+                    </button>}
                     <button
                       aria-label={`Manage rights for ${user.firstName} ${user.lastName}`}
                       className="um-action um-action-edit"
-                      disabled={savingId === user.id || user.role === "Superadmin"}
+                      disabled={savingId === user.id || user.status !== "Active"}
                       onClick={() => {
                         setErrorMessage("");
                         setNotice("");
@@ -373,15 +374,17 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
                         {user.role === "User" ? "Promote to Admin" : "Demote to User"}
                       </button>
                     )}
-                    <button
-                      aria-label={`${user.status === "Blocked" ? "Unblock" : "Block"} ${user.firstName} ${user.lastName}`}
-                      className={`um-action ${user.status === "Blocked" ? "um-action-unblock" : "um-action-block"}`}
-                      disabled={savingId === user.id}
-                      onClick={() => void toggleBlocked(user)}
-                      type="button"
-                    >
-                      {user.status === "Blocked" ? "Unblock" : "Block"}
-                    </button>
+                    {user.role !== "Superadmin" && (
+                      <button
+                        aria-label={`${user.status === "Blocked" ? "Unblock" : "Block"} ${user.firstName} ${user.lastName}`}
+                        className={`um-action ${user.status === "Blocked" ? "um-action-unblock" : "um-action-block"}`}
+                        disabled={savingId === user.id}
+                        onClick={() => void toggleBlocked(user)}
+                        type="button"
+                      >
+                        {user.status === "Blocked" ? "Unblock" : "Block"}
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))
@@ -480,7 +483,13 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
               <RightsManagement
                 userId={modal.user.id}
                 name={`${modal.user.firstName} ${modal.user.lastName}`.trim()}
-                canEdit={actorRole === "Superadmin" && ["Admin", "User"].includes(modal.user.role)}
+                canEdit={
+                  (modal.user.status === "Active" &&
+                    actorRole === "Superadmin" &&
+                    ["Superadmin", "Admin", "User"].includes(modal.user.role)) ||
+                  (modal.user.status === "Active" &&
+                    actorRole === "Admin" && modal.user.role === "User")
+                }
               />
             )}
           </section>

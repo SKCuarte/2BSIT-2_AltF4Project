@@ -14,7 +14,7 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
 
 export function getVisibleManagedRoles(actorRole) {
   if (actorRole === "Admin") return ["User"];
-  if (actorRole === "Superadmin") return ["User", "Admin"];
+  if (actorRole === "Superadmin") return ["User", "Admin", "Superadmin"];
   return [];
 }
 
@@ -48,7 +48,7 @@ export function validateUserListQuery(value) {
     !Number.isInteger(pageSize) ||
     pageSize < 1 ||
     pageSize > 100 ||
-    (role !== null && !["User", "Admin"].includes(role)) ||
+    (role !== null && !["User", "Admin", "Superadmin"].includes(role)) ||
     (status !== null && !VALID_STATUSES.has(status))
   ) {
     return null;
@@ -403,7 +403,12 @@ export async function decideUserApproval(admin, targetId, decision) {
   };
 }
 
-export async function getManageableUser(admin, actorRole, targetId) {
+export async function getManageableUser(
+  admin,
+  actorRole,
+  targetId,
+  { allowSuperadminTarget = false } = {}
+) {
   if (!isAppUserId(targetId)) return { status: "invalid" };
   const schema = await getUserSchema(admin);
   if (schema.error) {
@@ -443,8 +448,13 @@ export async function getManageableUser(admin, actorRole, targetId) {
   }
 
   if (role === "Superadmin") {
+    if (!allowSuperadminTarget) {
+      return actorRole === "Superadmin"
+        ? { status: "protected" }
+        : { status: "forbidden" };
+    }
     return actorRole === "Superadmin"
-      ? { status: "protected" }
+      ? { status: "ok", account, schema, role }
       : { status: "forbidden" };
   }
   if (!canManageRole(actorRole, role)) return { status: "forbidden" };

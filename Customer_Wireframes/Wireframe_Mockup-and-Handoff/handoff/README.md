@@ -81,7 +81,7 @@ Right codes are the canonical catalogue entries in `db/migrations/003_user_manag
 | Edit price | `PRICE_EDIT` | Hide row “Edit” | #96; catalogue |
 | Delete price | `PRICE_DELETE` | Hide row “Delete” | #96; catalogue |
 
-**Role behaviour from the approved handoff:** Super Admin implicitly holds all rights in the prototype. Admin can grant only rights the Admin holds; disabled rights are greyed with a tooltip. Newly registered accounts start with no rights. Every rule above still requires a server-side check; hiding a control is not authorization.
+**Role behaviour from the approved policy:** an eligible Super Admin implicitly holds all active rights and is the only role that can grant or revoke explicit rights. Admins and Users require active explicit grants; Admins cannot grant rights to other accounts. Newly registered accounts start with no rights. Every rule above still requires a server-side check; hiding a control is not authorization.
 
 ---
 

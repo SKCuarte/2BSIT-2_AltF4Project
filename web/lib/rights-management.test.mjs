@@ -40,9 +40,27 @@ function mockAdmin(responses) {
 function targetResponses(role = "User") {
   return [
     { error: null }, { error: null }, { error: null },
-    { data: { id: userId, role_id: 3 }, error: null },
+    {
+      data: {
+        id: userId,
+        role_id: role === "Superadmin" ? 1 : role === "Admin" ? 2 : 3,
+        status: "Active",
+        approval_status: "Approved",
+        is_blocked: false,
+      },
+      error: null,
+    },
     { data: { name: role }, error: null },
   ];
+}
+
+function eligibleActor(roleName) {
+  return {
+    roleName,
+    actorStatus: "Active",
+    actorApprovalStatus: "Approved",
+    actorIsBlocked: false,
+  };
 }
 
 function catalogue() {
@@ -67,7 +85,7 @@ test("loads grouped rights and only active assignments for the selected user", a
     { data: rights, error: null },
     { data: [{ right_id: 1 }, { right_id: 1 }, { right_id: 4 }], count: 3, error: null },
   ]);
-  const result = await loadManagedUserRights(admin, "Admin", userId);
+  const result = await loadManagedUserRights(admin, eligibleActor("Admin"), userId);
   assert.equal(result.status, "ok");
   assert.deepEqual(result.modules.map((module) => module.rights.length), [3, 6, 13, 7, 7]);
   assert.deepEqual(result.modules.flatMap((module) => module.rights.filter((right) => right.assigned).map((right) => right.id)), ["1", "4"]);
@@ -76,14 +94,41 @@ test("loads grouped rights and only active assignments for the selected user", a
   assert.ok(permissions.filters.some(([column, value]) => column === "status" && value === "Active"));
 });
 
-test("rejects unmanageable targets before querying the catalogue", async () => {
-  for (const [actor, role, status] of [["Admin", "Admin", "forbidden"], ["Admin", "Superadmin", "forbidden"], ["Superadmin", "Superadmin", "protected"], ["User", "User", "forbidden"]]) {
+test("eligible Superadmins can load rights for eligible Superadmin targets", async () => {
+  const { modules, rights } = catalogue();
+  const admin = mockAdmin([
+    ...targetResponses("Superadmin"),
+    { data: modules, error: null },
+    { data: rights, error: null },
+    { data: [], count: 0, error: null },
+  ]);
+  const result = await loadManagedUserRights(
+    admin,
+    eligibleActor("Superadmin"),
+    userId
+  );
+  assert.equal(result.status, "ok");
+  assert.equal(admin.calls.some((call) => call.table === "module"), true);
+});
+
+test("rejects targets outside the actor's rights-management matrix", async () => {
+  for (const [actor, role] of [
+    ["Admin", "Admin"],
+    ["Admin", "Superadmin"],
+    ["User", "User"],
+  ]) {
     const admin = mockAdmin(targetResponses(role));
-    assert.equal((await loadManagedUserRights(admin, actor, userId)).status, status);
+    assert.equal(
+      (await loadManagedUserRights(admin, eligibleActor(actor), userId)).status,
+      "forbidden"
+    );
     assert.equal(admin.calls.some((call) => call.table === "module"), false);
   }
   const admin = mockAdmin([]);
-  assert.equal((await loadManagedUserRights(admin, "Admin", "invalid")).status, "invalid");
+  assert.equal(
+    (await loadManagedUserRights(admin, eligibleActor("Admin"), "invalid")).status,
+    "invalid"
+  );
   assert.equal(admin.calls.length, 0);
 });
 
@@ -96,7 +141,7 @@ test("reads assignments beyond the first page when duplicate rows exist", async 
     { data: Array.from({ length: 1000 }, () => ({ right_id: 1 })), count: 1001, error: null },
     { data: [{ right_id: 36 }], count: 1001, error: null },
   ]);
-  const result = await loadManagedUserRights(admin, "Superadmin", userId);
+  const result = await loadManagedUserRights(admin, eligibleActor("Superadmin"), userId);
   assert.equal(result.status, "ok");
   assert.deepEqual(result.modules.flatMap((module) => module.rights.filter((right) => right.assigned).map((right) => right.id)), ["1", "36"]);
 });
@@ -110,7 +155,7 @@ test("continues pagination when the API caps pages below the requested size", as
     { data: [{ right_id: 1 }, { right_id: 4 }], count: 3, error: null },
     { data: [{ right_id: 36 }], count: 3, error: null },
   ]);
-  const result = await loadManagedUserRights(admin, "Admin", userId);
+  const result = await loadManagedUserRights(admin, eligibleActor("Admin"), userId);
   assert.equal(result.status, "ok");
   assert.deepEqual(result.modules.flatMap((module) => module.rights.filter((right) => right.assigned).map((right) => right.id)), ["1", "4", "36"]);
   assert.deepEqual(admin.calls.filter((call) => call.table === "user_permission").map((call) => call.range), [[0, 999], [2, 1001]]);
@@ -124,7 +169,7 @@ test("fails closed when the assignment count cannot be fully read", async () => 
     { data: rights, error: null },
     { data: [], count: 1, error: null },
   ]);
-  assert.equal((await loadManagedUserRights(admin, "Admin", userId)).code, "incomplete_permission_query");
+  assert.equal((await loadManagedUserRights(admin, eligibleActor("Admin"), userId)).code, "incomplete_permission_query");
 });
 
 test("fails closed for missing catalogue items and permission query errors", async () => {
@@ -133,12 +178,12 @@ test("fails closed for missing catalogue items and permission query errors", asy
     ...targetResponses(), { data: modules, error: null },
     { data: rights.slice(1), error: null },
   ]);
-  assert.equal((await loadManagedUserRights(invalid, "Admin", userId)).code, "invalid_rights_catalogue");
+  assert.equal((await loadManagedUserRights(invalid, eligibleActor("Admin"), userId)).code, "invalid_rights_catalogue");
   const failed = mockAdmin([
     ...targetResponses(), { data: modules, error: null },
     { data: rights, error: null }, { data: null, error: { code: "failure" } },
   ]);
-  assert.equal((await loadManagedUserRights(failed, "Admin", userId)).code, "failure");
+  assert.equal((await loadManagedUserRights(failed, eligibleActor("Admin"), userId)).code, "failure");
 });
 
 test("validates a unique, bounded selection of bigint right IDs", () => {
@@ -222,56 +267,69 @@ test("fails closed on duplicate active assignments and selections outside the ca
   assert.deepEqual(planRightsChanges(["1"], [], ["2"]), { status: "invalid" });
 });
 
-test("only Superadmins may change rights for eligible Admin and User accounts", () => {
-  for (const targetRole of ["Admin", "User"]) {
+test("the complete eligible grant/revoke matrix is enforced", () => {
+  const eligible = {
+    actorStatus: "Active",
+    actorApprovalStatus: "Approved",
+    actorIsBlocked: false,
+    targetStatus: "Active",
+    targetApprovalStatus: "Approved",
+    targetIsBlocked: false,
+  };
+  for (const [actorRole, targetRole] of [
+    ["Superadmin", "Superadmin"],
+    ["Superadmin", "Admin"],
+    ["Superadmin", "User"],
+    ["Admin", "User"],
+  ]) {
     assert.deepEqual(
-      getRightsWritePolicyDecision({
-        actorRole: "Superadmin",
-        targetRole,
-        targetStatus: "Active",
-        targetApprovalStatus: "Approved",
-        targetIsBlocked: false,
-      }),
+      getRightsWritePolicyDecision({ ...eligible, actorRole, targetRole }),
       { allowed: true, code: "allowed" }
     );
   }
-  assert.deepEqual(
-    getRightsWritePolicyDecision({ actorRole: "Admin", targetRole: "User" }),
-    { allowed: false, code: "superadmin_required" }
-  );
-  for (const targetRole of ["Superadmin", undefined]) {
+  for (const [actorRole, targetRole] of [
+    ["Admin", "Admin"],
+    ["Admin", "Superadmin"],
+    ["User", "Superadmin"],
+    ["User", "Admin"],
+    ["User", "User"],
+  ]) {
+    assert.equal(
+      getRightsWritePolicyDecision({ ...eligible, actorRole, targetRole }).allowed,
+      false
+    );
+  }
+  for (const actor of [
+    { actorStatus: "Inactive" },
+    { actorApprovalStatus: "Pending" },
+    { actorApprovalStatus: "Rejected" },
+    { actorIsBlocked: true },
+    { actorStatus: undefined },
+  ]) {
     assert.deepEqual(
       getRightsWritePolicyDecision({
-        actorRole: "Superadmin",
-        targetRole,
-        targetStatus: "Active",
-        targetApprovalStatus: "Approved",
-        targetIsBlocked: false,
+        ...eligible, ...actor, actorRole: "Superadmin", targetRole: "User",
       }),
-      { allowed: false, code: "eligible_target_required" }
+      { allowed: false, code: "ineligible_actor" }
     );
   }
   for (const target of [
-    { targetStatus: "Active", targetApprovalStatus: "Pending", targetIsBlocked: false },
-    { targetStatus: "Active", targetApprovalStatus: "Rejected", targetIsBlocked: false },
-    { targetStatus: "Inactive", targetApprovalStatus: "Approved", targetIsBlocked: false },
-    { targetStatus: "Active", targetApprovalStatus: "Approved", targetIsBlocked: true },
-    { targetStatus: undefined, targetApprovalStatus: "Approved", targetIsBlocked: false },
+    { targetStatus: "Inactive" },
+    { targetApprovalStatus: "Pending" },
+    { targetApprovalStatus: "Rejected" },
+    { targetIsBlocked: true },
+    { targetStatus: undefined },
   ]) {
-    for (const targetRole of ["Admin", "User"]) {
-      assert.deepEqual(
-        getRightsWritePolicyDecision({
-          actorRole: "Superadmin",
-          targetRole,
-          ...target,
-        }),
-        { allowed: false, code: "eligible_target_required" }
-      );
-    }
+    assert.deepEqual(
+      getRightsWritePolicyDecision({
+        ...eligible, ...target, actorRole: "Superadmin", targetRole: "User",
+      }),
+      { allowed: false, code: "ineligible_target" }
+    );
   }
 });
 
-test("Superadmins can grant or revoke rights for eligible Admin and User targets", async () => {
+test("eligible actors can save rights only for matrix-authorized target roles", async () => {
   const calls = [];
   const admin = {
     async rpc(name, parameters) {
@@ -280,10 +338,18 @@ test("Superadmins can grant or revoke rights for eligible Admin and User targets
     },
   };
 
-  for (const targetRole of ["Admin", "User"]) {
+  for (const [actorRole, targetRole] of [
+    ["Superadmin", "Superadmin"],
+    ["Superadmin", "Admin"],
+    ["Superadmin", "User"],
+    ["Admin", "User"],
+  ]) {
     assert.deepEqual(
       await saveManagedUserRights(admin, "actor-id", userId, ["1", "3"], {
-        actorRole: "Superadmin",
+        actorRole,
+        actorStatus: "Active",
+        actorApprovalStatus: "Approved",
+        actorIsBlocked: false,
         targetRole,
         targetStatus: "Active",
         targetApprovalStatus: "Approved",
@@ -295,31 +361,48 @@ test("Superadmins can grant or revoke rights for eligible Admin and User targets
 
   for (const context of [
     {
-      actorRole: "Admin", targetRole: "User", targetStatus: "Active",
+      actorRole: "Admin", targetRole: "Admin", targetStatus: "Active",
+      actorStatus: "Active", actorApprovalStatus: "Approved", actorIsBlocked: false,
       targetApprovalStatus: "Approved", targetIsBlocked: false,
     },
     {
-      actorRole: "Superadmin", targetRole: "Superadmin", targetStatus: "Active",
+      actorRole: "Admin", targetRole: "Superadmin", targetStatus: "Active",
+      actorStatus: "Active", actorApprovalStatus: "Approved", actorIsBlocked: false,
+      targetApprovalStatus: "Approved", targetIsBlocked: false,
+    },
+    {
+      actorRole: "User", targetRole: "User", targetStatus: "Active",
+      actorStatus: "Active", actorApprovalStatus: "Approved", actorIsBlocked: false,
       targetApprovalStatus: "Approved", targetIsBlocked: false,
     },
     {
       actorRole: "Superadmin", targetRole: "User", targetStatus: "Active",
+      actorStatus: "Pending", actorApprovalStatus: "Approved", actorIsBlocked: false,
+      targetApprovalStatus: "Approved", targetIsBlocked: false,
+    },
+    {
+      actorRole: "Superadmin", targetRole: "User", targetStatus: "Active",
+      actorStatus: "Active", actorApprovalStatus: "Approved", actorIsBlocked: false,
       targetApprovalStatus: "Pending", targetIsBlocked: false,
     },
     {
       actorRole: "Superadmin", targetRole: "User", targetStatus: "Active",
+      actorStatus: "Active", actorApprovalStatus: "Approved", actorIsBlocked: false,
       targetApprovalStatus: "Rejected", targetIsBlocked: false,
     },
     {
       actorRole: "Superadmin", targetRole: "User", targetStatus: "Inactive",
+      actorStatus: "Active", actorApprovalStatus: "Approved", actorIsBlocked: false,
       targetApprovalStatus: "Approved", targetIsBlocked: false,
     },
     {
       actorRole: "Superadmin", targetRole: "User", targetStatus: "Active",
+      actorStatus: "Active", actorApprovalStatus: "Approved", actorIsBlocked: false,
       targetApprovalStatus: "Approved", targetIsBlocked: true,
     },
     {
       actorRole: "Superadmin", targetRole: "User", targetStatus: undefined,
+      actorStatus: "Active", actorApprovalStatus: "Approved", actorIsBlocked: false,
       targetApprovalStatus: "Approved", targetIsBlocked: false,
     },
   ]) {
@@ -328,7 +411,7 @@ test("Superadmins can grant or revoke rights for eligible Admin and User targets
       "forbidden"
     );
   }
-  assert.equal(calls.length, 2, "Denied policy decisions must not call the RPC");
+  assert.equal(calls.length, 4, "Denied policy decisions must not call the RPC");
 });
 
 test("RPC authorization errors fail closed as forbidden", async () => {
@@ -340,6 +423,9 @@ test("RPC authorization errors fail closed as forbidden", async () => {
   assert.deepEqual(
     await saveManagedUserRights(admin, "actor-id", userId, ["1"], {
       actorRole: "Superadmin",
+      actorStatus: "Active",
+      actorApprovalStatus: "Approved",
+      actorIsBlocked: false,
       targetRole: "User",
       targetStatus: "Active",
       targetApprovalStatus: "Approved",

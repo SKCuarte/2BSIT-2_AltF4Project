@@ -81,7 +81,13 @@ export async function getAdminProvisioningAccess(admin, authUserId) {
     return { status: "forbidden", roleName };
   }
 
-  return { status: "allowed", roleName };
+  return {
+    status: "allowed",
+    roleName,
+    actorStatus: statusColumn ? account.status : null,
+    actorApprovalStatus: account.approval_status,
+    actorIsBlocked: account.is_blocked,
+  };
 }
 
 export function validateProvisioningInput(value) {

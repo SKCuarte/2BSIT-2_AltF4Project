@@ -78,7 +78,6 @@ const MODS = {
 const ALLK = Object.entries(MODS).flatMap(([moduleCode, module]) =>
   module.rights.map(([action]) => moduleCode + "." + action)
 );
-const grant = keys => Object.fromEntries(keys.map(key => [key, true]));
 const ADMIN_ROLES = ["superadmin", "admin"];
 const ICONS = {
   dashboard: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
@@ -93,7 +92,7 @@ const ICONS = {
 // Demo accounts are illustrative. Regular users start with no rights.
 const demoUsers = [
   { name: "Super Admin", email: "superadmin@hope.com", pw: "SuperAdmin#1", role: "superadmin", status: "active", blocked: false, needsPasswordSetup: false, rights: {} },
-  { name: "Admin", email: "admin@hope.com", pw: "Admin#1234", role: "admin", status: "active", blocked: false, needsPasswordSetup: false, rights: grant(ALLK) },
+  { name: "Admin", email: "admin@hope.com", pw: "Admin#1234", role: "admin", status: "active", blocked: false, needsPasswordSetup: false, rights: {} },
   { name: "User", email: "user@hope.com", pw: "User@User", role: "user", status: "active", blocked: false, needsPasswordSetup: false, rights: {} }
 ];
 
@@ -620,7 +619,7 @@ function userForm(u) {
 /* ---------- rights assignment dialog: 5 modules, 36 rights ---------- */
 function rightsDialog(u) {
   const sa = currentUser.role === "superadmin", draft = Object.assign({}, u.rights || {}), inputs = {}, masters = {};
-  const grantable = k => sa || can(currentUser, k); // Admin can grant only rights assigned to their own account
+  const grantable = () => sa;
   const count = el("strong", { "aria-live": "polite" });
   const sync = () => {
     count.textContent = ALLK.filter(k => draft[k]).length + " of " + ALLK.length + " selected";
