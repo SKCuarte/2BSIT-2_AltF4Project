@@ -379,6 +379,7 @@ DECLARE
     admin_role BIGINT;
     attempt TEXT;
     denied BOOLEAN;
+    error_message TEXT;
 BEGIN
     SELECT id INTO sa_role FROM public.role WHERE name = 'Superadmin';
     SELECT id INTO admin_role FROM public.role WHERE name = 'Admin';
@@ -425,12 +426,16 @@ BEGIN
     -- The remaining Superadmin is now the last one and is protected again.
     denied := FALSE;
     BEGIN
-        DELETE FROM public.app_user WHERE id = second_id;
+        UPDATE public.app_user SET role_id = admin_role WHERE id = second_id;
     EXCEPTION WHEN restrict_violation THEN
+        GET STACKED DIAGNOSTICS error_message = MESSAGE_TEXT;
+        IF error_message <> 'At least one active, unblocked, approved Superadmin must remain' THEN
+            RAISE;
+        END IF;
         denied := TRUE;
     END;
     IF NOT denied THEN
-        RAISE EXCEPTION 'Last Superadmin guard did not protect the remaining Superadmin';
+        RAISE EXCEPTION 'Last Superadmin guard did not block demoting the remaining Superadmin';
     END IF;
 END;
 $$;
