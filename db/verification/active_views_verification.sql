@@ -67,7 +67,20 @@ END;
 $$;
 
 SET ROLE anon;
-SELECT COUNT(*) AS anon_active_customer_count FROM public.active_customers;
+DO $$
+DECLARE
+    denied BOOLEAN := FALSE;
+BEGIN
+    BEGIN
+        PERFORM customer_id FROM public.active_customers LIMIT 1;
+    EXCEPTION WHEN insufficient_privilege THEN
+        denied := TRUE;
+    END;
+    IF NOT denied THEN
+        RAISE EXCEPTION 'anon unexpectedly read public.active_customers';
+    END IF;
+END;
+$$;
 SELECT COUNT(*) AS anon_active_product_count FROM public.active_products;
 RESET ROLE;
 
@@ -80,3 +93,19 @@ SET ROLE service_role;
 SELECT COUNT(*) AS service_role_active_customer_count FROM public.active_customers;
 SELECT COUNT(*) AS service_role_active_product_count FROM public.active_products;
 RESET ROLE;
+
+DO $$
+DECLARE
+    role_name TEXT;
+    table_name TEXT;
+BEGIN
+    FOREACH role_name IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+        FOREACH table_name IN ARRAY ARRAY['public."CUSTOMER"', 'public."PRODUCT"'] LOOP
+            IF has_table_privilege(role_name, table_name, 'SELECT') THEN
+                RAISE EXCEPTION '% unexpectedly has direct SELECT on %',
+                    role_name, table_name;
+            END IF;
+        END LOOP;
+    END LOOP;
+END;
+$$;

@@ -13,6 +13,9 @@ The migration set provides:
 - `007` creates protected password reset/setup tokens.
 - `008` protects the last active Superadmin from deletion or disabling.
 - `009` creates active Customer and Product views with lookup indexes.
+- `010` restricts view access and denies API roles direct access to Customer and Product tables.
+
+Migration `010` limits active customer details to `authenticated` and `service_role`, while active products remain available to `anon`, `authenticated`, and `service_role`. API roles cannot read the underlying `CUSTOMER` or `PRODUCT` tables directly.
 
 Never change or remove an applied migration. Add a new numbered migration instead. Do not put `BEGIN` or `COMMIT` inside migration files; the runner owns the transaction. Audit logging objects are excluded here and reserved for Task 6.
 
