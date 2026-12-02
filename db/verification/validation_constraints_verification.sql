@@ -80,7 +80,7 @@ BEGIN
     rejected := FALSE;
     BEGIN
         INSERT INTO public."PRODUCT" (product_id, product_name, unit, status, stamp)
-        VALUES ('P-INVALID', 'Invalid Unit Test', 'box', 'Active', 'VERIFICATION');
+        VALUES ('P-999', 'Invalid Unit Test', 'box', 'Active', 'VERIFICATION');
     EXCEPTION WHEN check_violation THEN
         rejected := TRUE;
     END;
@@ -91,7 +91,7 @@ BEGIN
     rejected := FALSE;
     BEGIN
         INSERT INTO public."PRODUCT" (product_id, product_name, unit, status, stamp)
-        VALUES ('P-INVALID', 'Empty Unit Test', '', 'Active', 'VERIFICATION');
+        VALUES ('P-999', 'Empty Unit Test', '', 'Active', 'VERIFICATION');
     EXCEPTION WHEN check_violation THEN
         rejected := TRUE;
     END;
@@ -102,7 +102,7 @@ BEGIN
     rejected := FALSE;
     BEGIN
         INSERT INTO public."PRODUCT" (product_id, product_name, status, stamp)
-        VALUES ('P-INVALID', 'Null Unit Test', 'Active', 'VERIFICATION');
+        VALUES ('P-999', 'Null Unit Test', 'Active', 'VERIFICATION');
     EXCEPTION WHEN not_null_violation THEN
         rejected := TRUE;
     END;
@@ -111,6 +111,6 @@ BEGIN
     END IF;
 
     DELETE FROM public."CUSTOMER" WHERE customer_id = 'C-INVALID';
-    DELETE FROM public."PRODUCT" WHERE product_id = 'P-INVALID';
+    DELETE FROM public."PRODUCT" WHERE product_id = 'P-999';
 END;
 $$;
