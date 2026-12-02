@@ -125,11 +125,11 @@ function request(path, method = "GET") {
   return new NextRequest(`http://localhost${path}`, { method });
 }
 
-test("module API proxy checks authenticated roles, grants, account state, and mappings", async (t) => {
+test("module API namespace proxy applies module-level preflight only", async (t) => {
   const cases = [
     ["unauthenticated", { signedIn: false }, "/api/customers", "GET", 401],
     ["User without grant", { hasGrant: false }, "/api/customers", "GET", 403],
-    ["User with active grant", {}, "/api/customers", "GET", 200],
+    ["User with active CUSTOMER_ADD grant (proxy pass-through only)", {}, "/api/customers", "GET", 200],
     ["User with inactive grant", { grantStatus: "Inactive" }, "/api/customers", "GET", 403],
     ["Admin without explicit grant", { role: "Admin", hasGrant: false }, "/api/customers", "GET", 403],
     ["Admin with explicit grant", { role: "Admin" }, "/api/customers", "GET", 200],
@@ -155,7 +155,7 @@ test("module API proxy checks authenticated roles, grants, account state, and ma
   }
 });
 
-test("module dashboard pages enforce grants on direct requests", async () => {
+test("module landing-page proxy uses module-level grants, not action rights", async () => {
   for (const [options, expected, location] of [
     [{ hasGrant: false }, 307, "/no-access"],
     [{}, 200, null],
