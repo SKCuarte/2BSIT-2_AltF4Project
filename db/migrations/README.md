@@ -17,6 +17,21 @@ The migration set provides:
 
 Migration `017` gives Superadmins implicit access to active customer details; Admins and Users need an active Customer-module right. All application accounts must be active, approved, and unblocked. The server-only `service_role` retains access. Active products remain available to `anon`, `authenticated`, and `service_role`; API roles cannot read the underlying `CUSTOMER` or `PRODUCT` tables directly.
 
+Migration `018` adds the reusable `get_product_price_as_of(product_id, target_date)` function. It uses security-definer execution, excludes inactive products, treats all inactive `PRICEHIST` rows as historical, restricts function execution to `authenticated` and `service_role`, and denies client roles direct table access.
+
+## Coordinated Sprint 2 Migration Assignments
+
+The current assignments across the Sprint 2 database PRs are:
+
+| PR | Migration numbers | Change |
+| --- | --- | --- |
+| #107 | `009`, `010`, `013`–`015` | Dashboard permissions and final effective-rights policy |
+| #122 | `011` | Customer payment-term and Product unit constraints |
+| #115 | `016`–`017` | Active Customer and Product views |
+| #121 | `018` | Product price as-of function (already merged) |
+
+Migration `012` is currently unassigned. On a fresh database, migrations are applied by filename order: `009`, `010`, `011`, `013`–`018`. Migration `018` is already merged and must not be renumbered. A database that has already applied `018` can apply the new, pending `011` forward; it will not rerun or alter `018`. Merge #107 before #115 because the active Customer view depends on the final effective-rights policy. Sync affected branches with `main` and rerun CI after each integration.
+
 Never change or remove an applied migration. Add a new numbered migration instead. Do not put `BEGIN` or `COMMIT` inside migration files; the runner owns the transaction. Audit logging objects are excluded here and reserved for Task 6.
 
 `004_supabase_auth_profiles.sql` requires `public.app_user` and any existing `public.profiles` table to be empty before it adds the required Auth UUID FK and removes legacy password columns. It aborts before changing the schema when either table contains rows. Reconcile existing profiles with Supabase Auth through a separately reviewed backfill plan; never copy password hashes into `auth.users` or bypass the guard. Registration APIs should write to `app_user` by `auth_user_id`; delete an unlinked Auth account if its profile insert fails.
