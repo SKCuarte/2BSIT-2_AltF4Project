@@ -19,12 +19,26 @@ FROM (VALUES
     ('View', 'GrantedUser', 'view.granteduser@example.invalid', 'User', '00000000-0000-4000-8000-000000000004', 'Approved', 'Active', FALSE),
     ('View', 'UnGrantedUser', 'view.ungranteduser@example.invalid', 'User', '00000000-0000-4000-8000-000000000005', 'Approved', 'Active', FALSE),
     ('View', 'InactiveGrantUser', 'view.inactivegrant@example.invalid', 'User', '00000000-0000-4000-8000-000000000006', 'Approved', 'Active', FALSE),
-    ('View', 'InactiveUser', 'view.inactiveuser@example.invalid', 'User', '00000000-0000-4000-8000-000000000007', 'Approved', 'Inactive', FALSE),
-    ('View', 'BlockedUser', 'view.blockeduser@example.invalid', 'User', '00000000-0000-4000-8000-000000000008', 'Approved', 'Active', TRUE),
-    ('View', 'PendingUser', 'view.pendinguser@example.invalid', 'User', '00000000-0000-4000-8000-000000000009', 'Pending', 'Active', FALSE),
-    ('View', 'RejectedUser', 'view.rejecteduser@example.invalid', 'User', '00000000-0000-4000-8000-000000000010', 'Rejected', 'Active', FALSE)
+    ('View', 'InactiveUser', 'view.inactiveuser@example.invalid', 'User', '00000000-0000-4000-8000-000000000007', 'Approved', 'Active', FALSE),
+    ('View', 'BlockedUser', 'view.blockeduser@example.invalid', 'User', '00000000-0000-4000-8000-000000000008', 'Approved', 'Active', FALSE),
+    ('View', 'PendingUser', 'view.pendinguser@example.invalid', 'User', '00000000-0000-4000-8000-000000000009', 'Approved', 'Active', FALSE),
+    ('View', 'RejectedUser', 'view.rejecteduser@example.invalid', 'User', '00000000-0000-4000-8000-000000000010', 'Approved', 'Active', FALSE)
 ) AS fixture(first_name, last_name, email, role_name, auth_user_id, approval_status, account_status, is_blocked)
 JOIN public.role AS account_role ON account_role.name = fixture.role_name;
+
+SELECT set_config(
+    'app.user_id',
+    (SELECT id::TEXT FROM public.app_user
+     WHERE auth_user_id = '00000000-0000-4000-8000-000000000003'),
+    TRUE
+);
+INSERT INTO public.user_permission (user_id, right_id, granted_by)
+SELECT target.id, customer_right.id, actor.id
+FROM public.app_user AS actor
+JOIN public.app_user AS target
+  ON target.auth_user_id = '00000000-0000-4000-8000-000000000001'
+JOIN public.rights AS customer_right ON customer_right.code = 'CUSTOMER_ADD'
+WHERE actor.auth_user_id = '00000000-0000-4000-8000-000000000003';
 
 SELECT set_config(
     'app.user_id',
@@ -33,18 +47,20 @@ SELECT set_config(
     TRUE
 );
 INSERT INTO public.user_permission (user_id, right_id, granted_by)
-SELECT account.id, customer_right.id, account.id
-FROM public.app_user AS account
+SELECT target.id, customer_right.id, actor.id
+FROM public.app_user AS actor
+JOIN public.app_user AS target
+  ON target.auth_user_id IN (
+      '00000000-0000-4000-8000-000000000004',
+      '00000000-0000-4000-8000-000000000006',
+      '00000000-0000-4000-8000-000000000007',
+      '00000000-0000-4000-8000-000000000008',
+      '00000000-0000-4000-8000-000000000009',
+      '00000000-0000-4000-8000-000000000010'
+  )
 JOIN public.rights AS customer_right ON customer_right.code = 'CUSTOMER_ADD'
-WHERE account.auth_user_id IN (
-    '00000000-0000-4000-8000-000000000001',
-    '00000000-0000-4000-8000-000000000004',
-    '00000000-0000-4000-8000-000000000006',
-    '00000000-0000-4000-8000-000000000007',
-    '00000000-0000-4000-8000-000000000008',
-    '00000000-0000-4000-8000-000000000009',
-    '00000000-0000-4000-8000-000000000010'
-);
+WHERE actor.auth_user_id = '00000000-0000-4000-8000-000000000001';
+
 UPDATE public.user_permission AS permission
 SET status = 'Inactive'
 FROM public.app_user AS account,
@@ -53,6 +69,38 @@ WHERE account.auth_user_id = '00000000-0000-4000-8000-000000000006'
   AND customer_right.code = 'CUSTOMER_ADD'
   AND permission.user_id = account.id
   AND permission.right_id = customer_right.id;
+
+SELECT set_config(
+    'app.user_id',
+    (SELECT id::TEXT FROM public.app_user
+     WHERE auth_user_id = '00000000-0000-4000-8000-000000000003'),
+    TRUE
+);
+UPDATE public.app_user
+SET status = 'Inactive'
+WHERE auth_user_id = '00000000-0000-4000-8000-000000000007';
+UPDATE public.app_user
+SET is_blocked = TRUE
+WHERE auth_user_id = '00000000-0000-4000-8000-000000000008';
+UPDATE public.app_user
+SET approval_status = 'Pending'
+WHERE auth_user_id = '00000000-0000-4000-8000-000000000009';
+UPDATE public.app_user
+SET approval_status = 'Rejected'
+WHERE auth_user_id = '00000000-0000-4000-8000-000000000010';
+
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM public.user_permission AS permission
+        JOIN public.app_user AS account ON account.id = permission.user_id
+        WHERE account.auth_user_id = '00000000-0000-4000-8000-000000000003'
+    ) THEN
+        RAISE EXCEPTION 'Superadmin must retain implicit access without a permission row';
+    END IF;
+END;
+$$;
 
 SELECT set_config(
     'test.expected_active_customer_count',
