@@ -1,5 +1,7 @@
 -- Run after all migrations. Verifies that hard deletes respect existing child records.
 
+BEGIN;
+
 DO $$
 DECLARE
     blocked BOOLEAN;
@@ -61,14 +63,13 @@ BEGIN
         customer_id, customer_name, terms, status, stamp
     )
     VALUES (
-        'C-VERIFY-NODELETE', 'No-Child Delete Verification',
+        'C-999', 'No-Child Delete Verification',
         'COD', 'Inactive', 'VERIFICATION'
-    )
-    ON CONFLICT (customer_id) DO NOTHING;
+    );
 
-    DELETE FROM public."CUSTOMER" WHERE customer_id = 'C-VERIFY-NODELETE';
+    DELETE FROM public."CUSTOMER" WHERE customer_id = 'C-999';
     IF EXISTS (
-        SELECT 1 FROM public."CUSTOMER" WHERE customer_id = 'C-VERIFY-NODELETE'
+        SELECT 1 FROM public."CUSTOMER" WHERE customer_id = 'C-999'
     ) THEN
         RAISE EXCEPTION 'Customer with no child records was not deleted';
     END IF;
@@ -77,16 +78,17 @@ BEGIN
         product_id, product_name, unit, status, stamp
     )
     VALUES (
-        'P-VERIFY-NODELETE', 'No-Child Delete Verification',
+        'P-999', 'No-Child Delete Verification',
         'pcs', 'Inactive', 'VERIFICATION'
-    )
-    ON CONFLICT (product_id) DO NOTHING;
+    );
 
-    DELETE FROM public."PRODUCT" WHERE product_id = 'P-VERIFY-NODELETE';
+    DELETE FROM public."PRODUCT" WHERE product_id = 'P-999';
     IF EXISTS (
-        SELECT 1 FROM public."PRODUCT" WHERE product_id = 'P-VERIFY-NODELETE'
+        SELECT 1 FROM public."PRODUCT" WHERE product_id = 'P-999'
     ) THEN
         RAISE EXCEPTION 'Product with no child records was not deleted';
     END IF;
 END;
 $$;
+
+ROLLBACK;
