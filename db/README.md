@@ -91,17 +91,17 @@ Expected: psql reports `CREATE ROLE`, `CREATE DATABASE`, and `GRANT`; `\password
    ```text
    npm run db:status
    ```
-   Expected on a fresh checkout before migration: migrations `001` through `010` are `PENDING`.
+   Expected on a fresh checkout before migration: every migration file in this checkout is `PENDING`.
 3. Apply migrations:
    ```text
    npm run db:migrate
    ```
-   Expected: migrations `001` through `010` are reported as applied and recorded in `public.schema_migrations`, in filename order.
+   Expected: every migration file in this checkout is reported as applied and recorded in `public.schema_migrations`, in filename order.
 4. Confirm migration status:
    ```text
    npm run db:status
    ```
-   Expected: migrations `001` through `010` are `APPLIED`, including `010_active_view_role_permissions.sql`.
+   Expected: every migration file in this checkout is `APPLIED`, including `016_active_customer_product_views.sql` and `017_active_view_role_permissions.sql`.
 5. Run repeatable seed scripts:
    ```text
    npm run db:seed
