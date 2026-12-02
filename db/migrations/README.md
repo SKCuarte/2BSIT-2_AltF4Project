@@ -2,7 +2,7 @@
 
 Add forward-only PostgreSQL migrations here as `NNN_description.sql` (for example, `001_create_users.sql`). Files are applied in lexical filename order and each file plus its tracking row commits in one transaction. Migrations `001` and `002` create and seed the HOPE base tables, `003` creates the role/rights catalogue, `004` links profiles to Supabase Auth, `005` gates effective rights on application approval, `006` protects user-management tables from direct API-role writes, and `007` creates protected password reset/setup tokens.
 
-Migration `010` adds the reusable `get_product_price_as_of(product_id, target_date)` function. It uses security-definer execution, excludes inactive products, includes historical `PRICEHIST` rows regardless of status, and keeps direct table access unavailable to client roles.
+Migration `011` adds the reusable `get_product_price_as_of(product_id, target_date)` function. It uses security-definer execution, excludes inactive products, treats all inactive `PRICEHIST` rows as historical, restricts function execution to `authenticated` and `service_role`, and denies client roles direct table access.
 
 Never change or remove an applied migration. Add a new numbered migration instead. Do not put `BEGIN` or `COMMIT` inside migration files; the runner owns the transaction. Audit logging objects are excluded here and reserved for Task 6.
 

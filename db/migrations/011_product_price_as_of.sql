@@ -20,13 +20,16 @@ AS $$
 $$;
 
 COMMENT ON FUNCTION public.get_product_price_as_of(VARCHAR, DATE)
-IS 'Returns the latest historical or active price effective on or before p_target_date for an active product, or NULL when no prior price exists.';
+IS 'Returns the latest price effective on or before p_target_date for an active product. PRICEHIST status is not filtered; inactive rows are treated as historical.';
+
+COMMENT ON COLUMN public."PRICEHIST".status
+IS 'Active rows are current; inactive rows are historical and remain eligible for as-of price queries.';
 
 CREATE INDEX IF NOT EXISTS idx_pricehist_product_effective
     ON public."PRICEHIST"(product_id, effective_date DESC);
 
 REVOKE ALL ON FUNCTION public.get_product_price_as_of(VARCHAR, DATE) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_product_price_as_of(VARCHAR, DATE)
-    TO anon, authenticated, service_role;
+    TO authenticated, service_role;
 
-REVOKE ALL ON TABLE public."PRICEHIST" FROM anon, authenticated;
+REVOKE ALL ON TABLE public."PRICEHIST" FROM PUBLIC, anon, authenticated;

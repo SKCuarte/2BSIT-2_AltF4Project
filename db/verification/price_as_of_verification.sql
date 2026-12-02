@@ -41,7 +41,19 @@ END;
 $$;
 
 SET ROLE anon;
-SELECT public.get_product_price_as_of('P-003', '2026-11-01') AS anon_price;
+DO $$
+DECLARE denied BOOLEAN := FALSE;
+BEGIN
+    BEGIN
+        PERFORM public.get_product_price_as_of('P-003', '2026-11-01');
+    EXCEPTION WHEN insufficient_privilege THEN
+        denied := TRUE;
+    END;
+    IF NOT denied THEN
+        RAISE EXCEPTION 'anon unexpectedly executed get_product_price_as_of';
+    END IF;
+END;
+$$;
 RESET ROLE;
 
 SET ROLE authenticated;
@@ -54,9 +66,14 @@ RESET ROLE;
 
 DO $$
 BEGIN
-    IF has_table_privilege('anon', 'public."PRICEHIST"', 'SELECT')
+    IF has_function_privilege(
+           'anon',
+           'public.get_product_price_as_of(character varying,date)',
+           'EXECUTE'
+       )
+       OR has_table_privilege('anon', 'public."PRICEHIST"', 'SELECT')
        OR has_table_privilege('authenticated', 'public."PRICEHIST"', 'SELECT') THEN
-        RAISE EXCEPTION 'anon/authenticated must not receive direct PRICEHIST table access';
+        RAISE EXCEPTION 'anon must not execute the price function and client roles must not read PRICEHIST directly';
     END IF;
 END;
 $$;
