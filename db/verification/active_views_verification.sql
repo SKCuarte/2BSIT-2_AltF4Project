@@ -1,0 +1,267 @@
+-- Run after all migrations. Temporary application-role fixtures are rolled back.
+BEGIN;
+
+INSERT INTO public.app_user (
+    first_name, last_name, email, role_id, auth_user_id, approval_status, status, is_blocked
+)
+SELECT fixture.first_name,
+       fixture.last_name,
+       fixture.email,
+       account_role.id,
+       fixture.auth_user_id::UUID,
+       fixture.approval_status,
+       fixture.account_status,
+       fixture.is_blocked
+FROM (VALUES
+    ('View', 'GrantedAdmin', 'view.grantedadmin@example.invalid', 'Admin', '00000000-0000-4000-8000-000000000001', 'Approved', 'Active', FALSE),
+    ('View', 'UnGrantedAdmin', 'view.ungrantedadmin@example.invalid', 'Admin', '00000000-0000-4000-8000-000000000002', 'Approved', 'Active', FALSE),
+    ('View', 'Superadmin', 'view.superadmin@example.invalid', 'Superadmin', '00000000-0000-4000-8000-000000000003', 'Approved', 'Active', FALSE),
+    ('View', 'GrantedUser', 'view.granteduser@example.invalid', 'User', '00000000-0000-4000-8000-000000000004', 'Approved', 'Active', FALSE),
+    ('View', 'UnGrantedUser', 'view.ungranteduser@example.invalid', 'User', '00000000-0000-4000-8000-000000000005', 'Approved', 'Active', FALSE),
+    ('View', 'InactiveGrantUser', 'view.inactivegrant@example.invalid', 'User', '00000000-0000-4000-8000-000000000006', 'Approved', 'Active', FALSE),
+    ('View', 'InactiveUser', 'view.inactiveuser@example.invalid', 'User', '00000000-0000-4000-8000-000000000007', 'Approved', 'Active', FALSE),
+    ('View', 'BlockedUser', 'view.blockeduser@example.invalid', 'User', '00000000-0000-4000-8000-000000000008', 'Approved', 'Active', FALSE),
+    ('View', 'PendingUser', 'view.pendinguser@example.invalid', 'User', '00000000-0000-4000-8000-000000000009', 'Approved', 'Active', FALSE),
+    ('View', 'RejectedUser', 'view.rejecteduser@example.invalid', 'User', '00000000-0000-4000-8000-000000000010', 'Approved', 'Active', FALSE)
+) AS fixture(first_name, last_name, email, role_name, auth_user_id, approval_status, account_status, is_blocked)
+JOIN public.role AS account_role ON account_role.name = fixture.role_name;
+
+SELECT set_config(
+    'app.user_id',
+    (SELECT id::TEXT FROM public.app_user
+     WHERE auth_user_id = '00000000-0000-4000-8000-000000000003'),
+    TRUE
+);
+INSERT INTO public.user_permission (user_id, right_id, granted_by)
+SELECT target.id, customer_right.id, actor.id
+FROM public.app_user AS actor
+JOIN public.app_user AS target
+  ON target.auth_user_id = '00000000-0000-4000-8000-000000000001'
+JOIN public.rights AS customer_right ON customer_right.code = 'CUSTOMER_ADD'
+WHERE actor.auth_user_id = '00000000-0000-4000-8000-000000000003';
+
+SELECT set_config(
+    'app.user_id',
+    (SELECT id::TEXT FROM public.app_user
+     WHERE auth_user_id = '00000000-0000-4000-8000-000000000001'),
+    TRUE
+);
+INSERT INTO public.user_permission (user_id, right_id, granted_by)
+SELECT target.id, customer_right.id, actor.id
+FROM public.app_user AS actor
+JOIN public.app_user AS target
+  ON target.auth_user_id IN (
+      '00000000-0000-4000-8000-000000000004',
+      '00000000-0000-4000-8000-000000000006',
+      '00000000-0000-4000-8000-000000000007',
+      '00000000-0000-4000-8000-000000000008',
+      '00000000-0000-4000-8000-000000000009',
+      '00000000-0000-4000-8000-000000000010'
+  )
+JOIN public.rights AS customer_right ON customer_right.code = 'CUSTOMER_ADD'
+WHERE actor.auth_user_id = '00000000-0000-4000-8000-000000000001';
+
+UPDATE public.user_permission AS permission
+SET status = 'Inactive'
+FROM public.app_user AS account,
+     public.rights AS customer_right
+WHERE account.auth_user_id = '00000000-0000-4000-8000-000000000006'
+  AND customer_right.code = 'CUSTOMER_ADD'
+  AND permission.user_id = account.id
+  AND permission.right_id = customer_right.id;
+
+SELECT set_config(
+    'app.user_id',
+    (SELECT id::TEXT FROM public.app_user
+     WHERE auth_user_id = '00000000-0000-4000-8000-000000000003'),
+    TRUE
+);
+UPDATE public.app_user
+SET status = 'Inactive'
+WHERE auth_user_id = '00000000-0000-4000-8000-000000000007';
+UPDATE public.app_user
+SET is_blocked = TRUE
+WHERE auth_user_id = '00000000-0000-4000-8000-000000000008';
+UPDATE public.app_user
+SET approval_status = 'Pending'
+WHERE auth_user_id = '00000000-0000-4000-8000-000000000009';
+UPDATE public.app_user
+SET approval_status = 'Rejected'
+WHERE auth_user_id = '00000000-0000-4000-8000-000000000010';
+
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM public.user_permission AS permission
+        JOIN public.app_user AS account ON account.id = permission.user_id
+        WHERE account.auth_user_id = '00000000-0000-4000-8000-000000000003'
+    ) THEN
+        RAISE EXCEPTION 'Superadmin must retain implicit access without a permission row';
+    END IF;
+END;
+$$;
+
+SELECT set_config(
+    'test.expected_active_customer_count',
+    (SELECT COUNT(*)::TEXT FROM public."CUSTOMER" WHERE status = 'Active'),
+    TRUE
+);
+SELECT set_config('request.jwt.claim.role', 'service_role', TRUE);
+SELECT set_config('request.jwt.claim.sub', '', TRUE);
+
+SELECT COUNT(*) AS active_customer_count,
+       COUNT(*) FILTER (WHERE status = 'Inactive') AS inactive_customer_count
+FROM public.active_customers;
+
+SELECT COUNT(*) AS active_product_count,
+       COUNT(*) FILTER (WHERE status = 'Inactive') AS inactive_product_count
+FROM public.active_products;
+
+DO $$
+DECLARE
+    customer_count BIGINT;
+    product_count BIGINT;
+    expected_customer_count BIGINT;
+    expected_product_count BIGINT;
+BEGIN
+    IF to_regclass('public.active_customers') IS NULL THEN
+        RAISE EXCEPTION 'public.active_customers view is missing';
+    END IF;
+    IF to_regclass('public.active_products') IS NULL THEN
+        RAISE EXCEPTION 'public.active_products view is missing';
+    END IF;
+
+    SELECT COUNT(*) INTO customer_count FROM public.active_customers;
+    SELECT COUNT(*) INTO expected_customer_count
+    FROM public."CUSTOMER"
+    WHERE status = 'Active';
+    IF customer_count <> expected_customer_count THEN
+        RAISE EXCEPTION 'active_customers: expected % active rows, got %',
+            expected_customer_count, customer_count;
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM public.active_customers WHERE status <> 'Active') THEN
+        RAISE EXCEPTION 'active_customers contains a non-active row';
+    END IF;
+
+    SELECT COUNT(*) INTO product_count FROM public.active_products;
+    SELECT COUNT(*) INTO expected_product_count
+    FROM public."PRODUCT"
+    WHERE status = 'Active';
+    IF product_count <> expected_product_count THEN
+        RAISE EXCEPTION 'active_products: expected % active rows, got %',
+            expected_product_count, product_count;
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM public.active_products WHERE status <> 'Active') THEN
+        RAISE EXCEPTION 'active_products contains a non-active row';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_indexes
+        WHERE schemaname = 'public' AND tablename = 'CUSTOMER'
+          AND indexname = 'idx_customer_name'
+    ) THEN
+        RAISE EXCEPTION 'idx_customer_name is missing';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_indexes
+        WHERE schemaname = 'public' AND tablename = 'PRODUCT'
+          AND indexname = 'idx_product_name'
+    ) THEN
+        RAISE EXCEPTION 'idx_product_name is missing';
+    END IF;
+END;
+$$;
+
+SET ROLE anon;
+SELECT set_config('request.jwt.claim.role', 'anon', TRUE);
+SELECT set_config('request.jwt.claim.sub', '', TRUE);
+DO $$
+DECLARE
+    denied BOOLEAN := FALSE;
+BEGIN
+    BEGIN
+        PERFORM customer_id FROM public.active_customers LIMIT 1;
+    EXCEPTION WHEN insufficient_privilege THEN
+        denied := TRUE;
+    END;
+    IF NOT denied THEN
+        RAISE EXCEPTION 'anon unexpectedly read public.active_customers';
+    END IF;
+END;
+$$;
+SELECT COUNT(*) AS anon_active_product_count FROM public.active_products;
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.role', 'authenticated', TRUE);
+DO $$
+DECLARE
+    expected_customer_count BIGINT :=
+        current_setting('test.expected_active_customer_count')::BIGINT;
+    actual_customer_count BIGINT;
+    test_user RECORD;
+BEGIN
+    FOR test_user IN
+        SELECT fixture.auth_user_id::UUID AS auth_user_id,
+               fixture.role_name,
+               fixture.can_read_customer_details
+        FROM (VALUES
+            ('00000000-0000-4000-8000-000000000001', 'Granted Admin', TRUE),
+            ('00000000-0000-4000-8000-000000000002', 'Ungranted Admin', FALSE),
+            ('00000000-0000-4000-8000-000000000003', 'Superadmin', TRUE),
+            ('00000000-0000-4000-8000-000000000004', 'Granted User', TRUE),
+            ('00000000-0000-4000-8000-000000000005', 'Ungranted User', FALSE),
+            ('00000000-0000-4000-8000-000000000006', 'Inactive Grant User', FALSE),
+            ('00000000-0000-4000-8000-000000000007', 'Inactive User', FALSE),
+            ('00000000-0000-4000-8000-000000000008', 'Blocked User', FALSE),
+            ('00000000-0000-4000-8000-000000000009', 'Pending User', FALSE),
+            ('00000000-0000-4000-8000-000000000010', 'Rejected User', FALSE)
+        ) AS fixture(auth_user_id, role_name, can_read_customer_details)
+    LOOP
+        PERFORM set_config('request.jwt.claim.sub', test_user.auth_user_id::TEXT, TRUE);
+        SELECT COUNT(*) INTO actual_customer_count
+        FROM public.active_customers;
+
+        IF test_user.can_read_customer_details
+           AND actual_customer_count <> expected_customer_count THEN
+            RAISE EXCEPTION '% customer view count: expected %, got %',
+                test_user.role_name, expected_customer_count, actual_customer_count;
+        ELSIF NOT test_user.can_read_customer_details AND actual_customer_count <> 0 THEN
+            RAISE EXCEPTION '% unexpectedly read active customer details',
+                test_user.role_name;
+        END IF;
+    END LOOP;
+END;
+$$;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', TRUE);
+SELECT COUNT(*) AS authenticated_active_customer_count FROM public.active_customers;
+SELECT COUNT(*) AS authenticated_active_product_count FROM public.active_products;
+RESET ROLE;
+
+SET ROLE service_role;
+SELECT set_config('request.jwt.claim.role', 'service_role', TRUE);
+SELECT set_config('request.jwt.claim.sub', '', TRUE);
+SELECT COUNT(*) AS service_role_active_customer_count FROM public.active_customers;
+SELECT COUNT(*) AS service_role_active_product_count FROM public.active_products;
+RESET ROLE;
+
+DO $$
+DECLARE
+    role_name TEXT;
+    table_name TEXT;
+BEGIN
+    FOREACH role_name IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+        FOREACH table_name IN ARRAY ARRAY['public."CUSTOMER"', 'public."PRODUCT"'] LOOP
+            IF has_table_privilege(role_name, table_name, 'SELECT') THEN
+                RAISE EXCEPTION '% unexpectedly has direct SELECT on %',
+                    role_name, table_name;
+            END IF;
+        END LOOP;
+    END LOOP;
+END;
+$$;
+
+ROLLBACK;
