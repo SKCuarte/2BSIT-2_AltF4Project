@@ -1,3 +1,33 @@
+CREATE OR REPLACE VIEW public.active_customers
+WITH (security_barrier = true) AS
+SELECT
+    customer.customer_id,
+    customer.customer_name,
+    customer.customer_address,
+    customer.terms,
+    customer.status,
+    customer.stamp
+FROM public."CUSTOMER" AS customer
+WHERE customer.status = 'Active'
+  AND (
+      auth.role() = 'service_role'
+      OR EXISTS (
+          SELECT 1
+          FROM public.app_user AS account
+          JOIN public.role AS account_role
+            ON account_role.id = account.role_id
+          WHERE account.auth_user_id = auth.uid()
+            AND account.status = 'Active'
+            AND account.approval_status = 'Approved'
+            AND account.is_blocked = FALSE
+            AND account_role.status = 'Active'
+            AND account_role.name IN ('Admin', 'Superadmin')
+      )
+  );
+
+COMMENT ON VIEW public.active_customers IS
+    'Active customer details for approved, unblocked Admin/Superadmin application users and the server-only service_role.';
+
 REVOKE ALL ON TABLE public.active_customers FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON TABLE public.active_products FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON TABLE public.active_customers TO authenticated, service_role;

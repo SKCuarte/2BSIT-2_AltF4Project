@@ -1,5 +1,32 @@
--- Run after all migrations. Fixtures are rolled back only if this script uses a
--- transaction; the view/index checks themselves are read-only.
+-- Run after all migrations. Temporary application-role fixtures are rolled back.
+BEGIN;
+
+INSERT INTO public.app_user (
+    first_name, last_name, email, role_id, auth_user_id, approval_status, is_blocked
+)
+SELECT fixture.first_name,
+       fixture.last_name,
+       fixture.email,
+       account_role.id,
+       fixture.auth_user_id::UUID,
+       fixture.approval_status,
+       fixture.is_blocked
+FROM (VALUES
+    ('View', 'Admin', 'view.admin@example.invalid', 'Admin', '00000000-0000-4000-8000-000000000001', 'Approved', FALSE),
+    ('View', 'Superadmin', 'view.superadmin@example.invalid', 'Superadmin', '00000000-0000-4000-8000-000000000002', 'Approved', FALSE),
+    ('View', 'User', 'view.user@example.invalid', 'User', '00000000-0000-4000-8000-000000000003', 'Approved', FALSE),
+    ('View', 'BlockedAdmin', 'view.blockedadmin@example.invalid', 'Admin', '00000000-0000-4000-8000-000000000004', 'Approved', TRUE),
+    ('View', 'PendingAdmin', 'view.pendingadmin@example.invalid', 'Admin', '00000000-0000-4000-8000-000000000005', 'Pending', FALSE)
+) AS fixture(first_name, last_name, email, role_name, auth_user_id, approval_status, is_blocked)
+JOIN public.role AS account_role ON account_role.name = fixture.role_name;
+
+SELECT set_config(
+    'test.expected_active_customer_count',
+    (SELECT COUNT(*)::TEXT FROM public."CUSTOMER" WHERE status = 'Active'),
+    TRUE
+);
+SELECT set_config('request.jwt.claim.role', 'service_role', TRUE);
+SELECT set_config('request.jwt.claim.sub', '', TRUE);
 
 SELECT COUNT(*) AS active_customer_count,
        COUNT(*) FILTER (WHERE status = 'Inactive') AS inactive_customer_count
@@ -67,6 +94,8 @@ END;
 $$;
 
 SET ROLE anon;
+SELECT set_config('request.jwt.claim.role', 'anon', TRUE);
+SELECT set_config('request.jwt.claim.sub', '', TRUE);
 DO $$
 DECLARE
     denied BOOLEAN := FALSE;
@@ -85,11 +114,49 @@ SELECT COUNT(*) AS anon_active_product_count FROM public.active_products;
 RESET ROLE;
 
 SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.role', 'authenticated', TRUE);
+DO $$
+DECLARE
+    expected_customer_count BIGINT :=
+        current_setting('test.expected_active_customer_count')::BIGINT;
+    actual_customer_count BIGINT;
+    test_user RECORD;
+BEGIN
+    FOR test_user IN
+        SELECT fixture.auth_user_id::UUID AS auth_user_id,
+               fixture.role_name,
+               fixture.can_read_customer_details
+        FROM (VALUES
+            ('00000000-0000-4000-8000-000000000001', 'Admin', TRUE),
+            ('00000000-0000-4000-8000-000000000002', 'Superadmin', TRUE),
+            ('00000000-0000-4000-8000-000000000003', 'User', FALSE),
+            ('00000000-0000-4000-8000-000000000004', 'Blocked Admin', FALSE),
+            ('00000000-0000-4000-8000-000000000005', 'Pending Admin', FALSE)
+        ) AS fixture(auth_user_id, role_name, can_read_customer_details)
+    LOOP
+        PERFORM set_config('request.jwt.claim.sub', test_user.auth_user_id::TEXT, TRUE);
+        SELECT COUNT(*) INTO actual_customer_count
+        FROM public.active_customers;
+
+        IF test_user.can_read_customer_details
+           AND actual_customer_count <> expected_customer_count THEN
+            RAISE EXCEPTION '% customer view count: expected %, got %',
+                test_user.role_name, expected_customer_count, actual_customer_count;
+        ELSIF NOT test_user.can_read_customer_details AND actual_customer_count <> 0 THEN
+            RAISE EXCEPTION '% unexpectedly read active customer details',
+                test_user.role_name;
+        END IF;
+    END LOOP;
+END;
+$$;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', TRUE);
 SELECT COUNT(*) AS authenticated_active_customer_count FROM public.active_customers;
 SELECT COUNT(*) AS authenticated_active_product_count FROM public.active_products;
 RESET ROLE;
 
 SET ROLE service_role;
+SELECT set_config('request.jwt.claim.role', 'service_role', TRUE);
+SELECT set_config('request.jwt.claim.sub', '', TRUE);
 SELECT COUNT(*) AS service_role_active_customer_count FROM public.active_customers;
 SELECT COUNT(*) AS service_role_active_product_count FROM public.active_products;
 RESET ROLE;
@@ -109,3 +176,5 @@ BEGIN
     END LOOP;
 END;
 $$;
+
+ROLLBACK;
