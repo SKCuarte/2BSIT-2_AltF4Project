@@ -209,6 +209,9 @@ BEGIN
     VALUES ('Verify', 'PermissionActor', 'verify.permission-actor@example.invalid', superadmin_role_id,
         '00000000-0000-4000-8000-000000000004', 'Approved')
     RETURNING id INTO test_permission_actor_id;
+    INSERT INTO public.app_user (first_name, last_name, email, role_id, auth_user_id, approval_status)
+    VALUES ('Verify', 'GuardSuperadmin', 'verify.guard-superadmin@example.invalid', superadmin_role_id,
+        '00000000-0000-4000-8000-000000000005', 'Approved');
 
     SELECT COUNT(*) INTO effective_count
     FROM public.v_user_effective_rights
@@ -411,9 +414,9 @@ BEGIN
     END IF;
     UPDATE public.module SET status = 'Active' WHERE id = test_module_id;
 
-    -- Keep the historical grantor reference while leaving only one active
-    -- Superadmin for the guard checks in the following block.
+    -- Keep permission history; leave a clean Superadmin for the guard checks.
     UPDATE public.app_user SET status = 'Inactive' WHERE id = test_permission_actor_id;
+    UPDATE public.app_user SET status = 'Inactive' WHERE id = test_superadmin_id;
 END;
 $$;
 
@@ -430,7 +433,9 @@ DECLARE
 BEGIN
     SELECT id INTO sa_role FROM public.role WHERE name = 'Superadmin';
     SELECT id INTO admin_role FROM public.role WHERE name = 'Admin';
-    SELECT id INTO sa_id FROM public.app_user WHERE email = 'verify.superadmin@example.invalid';
+    SELECT id INTO sa_id
+    FROM public.app_user
+    WHERE email = 'verify.guard-superadmin@example.invalid';
 
     FOREACH attempt IN ARRAY ARRAY[
         'demote', 'block', 'inactivate', 'reject', 'delete', 'truncate', 'deactivate_role'
