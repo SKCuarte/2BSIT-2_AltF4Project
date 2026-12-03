@@ -130,7 +130,7 @@ export async function proxy(request: NextRequest) {
         : new NextResponse("Unable to verify your access. Please try again.", { status: 503 });
     }
     const allowed = access.status === "ok" && (
-      requirement ? !requirement.unsupported && hasRight(access, requirement.module) :
+      requirement ? !requirement.unsupported && hasRight(access, requirement.module, requirement.action) :
       isUsers ? access.role !== "User" : access.role === "Superadmin"
     );
     if (!allowed) {

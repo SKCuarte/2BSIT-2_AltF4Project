@@ -44,8 +44,37 @@ function fixture(options = {}) {
     moduleActive = true,
     grantStatus = "Active",
     hasGrant = true,
+    moduleCode = "CUSTOMER",
+    grantedActions = ["ADD"],
     statusColumnMissing = false,
   } = options;
+  const actionCatalogue = {
+    CUSTOMER: ["ADD", "EDIT", "DELETE"],
+    PRODUCT: ["ADD", "EDIT", "DELETE", "ADD_PRICE", "EDIT_PRICE", "DELETE_PRICE"],
+    HR: [
+      "ADD_JOB", "EDIT_JOB", "DELETE_JOB",
+      "ADD_DEPARTMENT", "EDIT_DEPARTMENT", "DELETE_DEPARTMENT",
+      "ADD_EMPLOYEE", "EDIT_EMPLOYEE", "DELETE_EMPLOYEE",
+      "VIEW_JOB_HISTORY", "ADD_JOB_HISTORY", "EDIT_JOB_HISTORY", "DELETE_JOB_HISTORY",
+    ],
+    SALES: [
+      "ADD_SALE", "EDIT_SALE", "DELETE_SALE", "VIEW_SALE_DETAIL",
+      "ADD_SALE_DETAIL", "EDIT_SALE_DETAIL", "DELETE_SALE_DETAIL",
+    ],
+    REPORTS: [
+      "TOP_CUSTOMERS", "PRODUCT_MASTER_LIST", "TOP_PRODUCTS",
+      "ACTIVE_EMPLOYEES", "ALL_EMPLOYEES", "EMPLOYEE_JOB_HISTORY", "TOP_SALES",
+    ],
+  };
+  const rights = actionCatalogue[moduleCode].map((action, index) => ({
+    id: index + 1,
+    module_id: 1,
+    action,
+    status: "Active",
+  }));
+  const assignedRights = grantedActions
+    .map((action) => rights.find((right) => right.action === action)?.id)
+    .filter((id) => id !== undefined);
   const account = {
     id: 7,
     auth_user_id: "auth-id",
@@ -57,9 +86,11 @@ function fixture(options = {}) {
   const data = {
     app_user: [account],
     role: [{ id: 1, name: role, status: "Active" }],
-    module: [{ id: 1, code: "CUSTOMER", status: moduleActive ? "Active" : "Inactive" }],
-    rights: [{ id: 1, module_id: 1, action: "ADD", status: "Active" }],
-    user_permission: hasGrant ? [{ user_id: 7, right_id: 1, status: grantStatus }] : [],
+    module: [{ id: 1, code: moduleCode, status: moduleActive ? "Active" : "Inactive" }],
+    rights,
+    user_permission: hasGrant
+      ? assignedRights.map((right_id) => ({ user_id: 7, right_id, status: grantStatus }))
+      : [],
   };
   const admin = {
     from(table) {
@@ -125,11 +156,11 @@ function request(path, method = "GET") {
   return new NextRequest(`http://localhost${path}`, { method });
 }
 
-test("module API namespace proxy applies module-level preflight only", async (t) => {
+test("module API namespace proxy applies module and action-level preflight", async (t) => {
   const cases = [
     ["unauthenticated", { signedIn: false }, "/api/customers", "GET", 401],
     ["User without grant", { hasGrant: false }, "/api/customers", "GET", 403],
-    ["User with active CUSTOMER_ADD grant (proxy pass-through only)", {}, "/api/customers", "GET", 200],
+    ["User with active CUSTOMER_ADD grant", {}, "/api/customers", "GET", 200],
     ["User with inactive grant", { grantStatus: "Inactive" }, "/api/customers", "GET", 403],
     ["Admin without explicit grant", { role: "Admin", hasGrant: false }, "/api/customers", "GET", 403],
     ["Admin with explicit grant", { role: "Admin" }, "/api/customers", "GET", 200],
@@ -141,8 +172,18 @@ test("module API namespace proxy applies module-level preflight only", async (t)
     ["profile belongs to another Auth user", { authUserId: "other-auth-id" }, "/api/customers", "GET", 401],
     ["password change required", { mustChangePassword: true }, "/api/customers", "GET", 403],
     ["inactive module", { role: "Superadmin", moduleActive: false }, "/api/customers", "GET", 403],
-    ["unmapped nested API", {}, "/api/customers/1", "GET", 403],
-    ["unauthorized mutation", {}, "/api/customers", "POST", 403],
+    ["customer item read requires module grant", {}, "/api/customers/1", "GET", 200],
+    ["unmapped nested API", {}, "/api/customers/1/unknown", "GET", 403],
+    ["customer add denied without ADD", { grantedActions: ["EDIT"] }, "/api/customers", "POST", 403],
+    ["customer add action is allowed", {}, "/api/customers", "POST", 200],
+    ["customer edit action is denied without EDIT", {}, "/api/customers/1", "PATCH", 403],
+    ["customer edit action is allowed with EDIT", { grantedActions: ["EDIT"] }, "/api/customers/1", "PATCH", 200],
+    ["customer delete action is denied without DELETE", {}, "/api/customers/1", "DELETE", 403],
+    ["customer delete action is allowed with DELETE", { grantedActions: ["DELETE"] }, "/api/customers/1", "DELETE", 200],
+    ["price creation requires ADD_PRICE", { moduleCode: "PRODUCT", grantedActions: ["ADD_PRICE"] }, "/api/products/1/prices", "POST", 200],
+    ["job history requires its view action", { moduleCode: "HR", grantedActions: ["VIEW_JOB_HISTORY"] }, "/api/human-resources/employees/1/job-history", "GET", 200],
+    ["reports require the exact report action", { moduleCode: "REPORTS", grantedActions: ["TOP_PRODUCTS"] }, "/api/reports/top-customers", "GET", 403],
+    ["matching report action is allowed", { moduleCode: "REPORTS", grantedActions: ["TOP_CUSTOMERS"] }, "/api/reports/top-customers", "GET", 200],
   ];
   for (const [label, options, path, method, expected] of cases) {
     await t.test(label, async () => {

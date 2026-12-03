@@ -265,7 +265,7 @@ test("inactive, blocked, pending, and rejected accounts and failed lookups fail 
   );
 });
 
-test("module routes guard reads and reject unmapped nested routes and writes", () => {
+test("module routes map each supported API write and reject unmapped methods", () => {
   assert.deepEqual(
     routeRequirement("/dashboard/customers", "GET"),
     { module: "CUSTOMER", unsupported: false }
@@ -273,11 +273,54 @@ test("module routes guard reads and reject unmapped nested routes and writes", (
 
   assert.deepEqual(
     routeRequirement("/api/customers", "POST"),
-    { module: "CUSTOMER", unsupported: true }
+    { module: "CUSTOMER", action: "ADD", unsupported: false }
   );
 
   assert.deepEqual(
     routeRequirement("/api/customers/123", "GET"),
+    { module: "CUSTOMER", unsupported: false }
+  );
+
+  assert.deepEqual(
+    routeRequirement("/api/customers/123", "PATCH"),
+    { module: "CUSTOMER", action: "EDIT", unsupported: false }
+  );
+
+  assert.deepEqual(
+    routeRequirement("/api/products/123/prices", "POST"),
+    { module: "PRODUCT", action: "ADD_PRICE", unsupported: false }
+  );
+
+  assert.deepEqual(
+    routeRequirement("/api/human-resources/employees/123/job-history", "GET"),
+    { module: "HR", action: "VIEW_JOB_HISTORY", unsupported: false }
+  );
+
+  for (const [path, module, action, method] of [
+    ["/api/human-resources/departments", "HR", "ADD_DEPARTMENT", "POST"],
+    ["/api/human-resources/jobs", "HR", "ADD_JOB", "POST"],
+    ["/api/human-resources/employees", "HR", "ADD_EMPLOYEE", "POST"],
+    ["/api/human-resources/jobs/123", "HR", "EDIT_JOB", "PATCH"],
+    ["/api/sales", "SALES", "ADD_SALE", "POST"],
+    ["/api/sales/123/details", "SALES", "ADD_SALE_DETAIL", "POST"],
+    ["/api/sales/123/details/456", "SALES", "DELETE_SALE_DETAIL", "DELETE"],
+    ["/api/reports/employee-job-history", "REPORTS", "EMPLOYEE_JOB_HISTORY", "GET"],
+  ]) {
+    const requirement = routeRequirement(path, method);
+    assert.deepEqual(requirement, {
+      module,
+      action,
+      unsupported: false,
+    });
+  }
+
+  assert.deepEqual(
+    routeRequirement("/api/reports/top-customers", "GET"),
+    { module: "REPORTS", action: "TOP_CUSTOMERS", unsupported: false }
+  );
+
+  assert.deepEqual(
+    routeRequirement("/api/customers", "DELETE"),
     { module: "CUSTOMER", unsupported: true }
   );
 
