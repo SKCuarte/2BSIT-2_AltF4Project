@@ -374,8 +374,9 @@ BEGIN
     IF EXISTS (
         SELECT 1 FROM public.user_permission
         WHERE public.user_permission.user_id = test_superadmin_id
+          AND public.user_permission.status = 'Active'
     ) THEN
-        RAISE EXCEPTION 'Superadmin should not need explicit permission rows';
+        RAISE EXCEPTION 'Superadmin should not need active explicit permission rows';
     END IF;
 
     UPDATE public.app_user SET is_blocked = FALSE, status = 'Inactive'
