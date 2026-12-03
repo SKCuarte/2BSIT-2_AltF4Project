@@ -36,7 +36,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 20
           cache: npm
       - run: npm ci
       - name: Prepare local Supabase Auth reference for CI
@@ -62,10 +62,12 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 008_protect_last_superadmin.sql'
           echo "$status" | grep -Fx 'PENDING 009_protect_dashboard_module_data.sql'
           echo "$status" | grep -Fx 'PENDING 010_admin_implicit_effective_rights.sql'
+          echo "$status" | grep -Fx 'PENDING 011_validation_constraints_customer_product.sql'
           echo "$status" | grep -Fx 'PENDING 013_grant_service_role_catalogue_read.sql'
           echo "$status" | grep -Fx 'PENDING 014_enforce_superadmin_user_rights_policy.sql'
           echo "$status" | grep -Fx 'PENDING 015_superadmin_only_implicit_rights.sql'
           echo "$status" | grep -Fx 'PENDING 016_lock_down_permission_rpc_writes.sql'
+          echo "$status" | grep -Fx 'PENDING 018_product_price_as_of.sql'
       - name: Apply migrations
         run: npm run db:migrate
       - name: Confirm applied migration status
@@ -82,16 +84,22 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 008_protect_last_superadmin.sql'
           echo "$status" | grep -Fx 'APPLIED 009_protect_dashboard_module_data.sql'
           echo "$status" | grep -Fx 'APPLIED 010_admin_implicit_effective_rights.sql'
+          echo "$status" | grep -Fx 'APPLIED 011_validation_constraints_customer_product.sql'
           echo "$status" | grep -Fx 'APPLIED 013_grant_service_role_catalogue_read.sql'
           echo "$status" | grep -Fx 'APPLIED 014_enforce_superadmin_user_rights_policy.sql'
           echo "$status" | grep -Fx 'APPLIED 015_superadmin_only_implicit_rights.sql'
           echo "$status" | grep -Fx 'APPLIED 016_lock_down_permission_rpc_writes.sql'
+          echo "$status" | grep -Fx 'APPLIED 018_product_price_as_of.sql'
       - name: Verify SQL and dashboard effective-rights consistency
         run: node --test db/verification/effective-rights-consistency.test.mjs
       - name: Verify HOPE fixtures and constraints
         run: psql -h localhost -U postgres -d hope_test -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
+      - name: Verify product price as of date
+        run: psql -h localhost -U postgres -d hope_test -v ON_ERROR_STOP=1 -f db/verification/price_as_of_verification.sql
       - name: Verify user-management schema and permissions
         run: psql -h localhost -U postgres -d hope_test -v ON_ERROR_STOP=1 -f db/verification/user_management_verification.sql
+      - name: Verify customer and product validation constraints
+        run: psql -h localhost -U postgres -d hope_test -v ON_ERROR_STOP=1 -f db/verification/validation_constraints_verification.sql
       - name: Seed catalogue twice to prove idempotency
         run: |
           npm run db:seed
