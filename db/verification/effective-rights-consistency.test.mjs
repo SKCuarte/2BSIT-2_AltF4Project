@@ -774,12 +774,11 @@ test("the approved Admin/Superadmin grant and revoke matrix is enforced by the t
 
     const mismatches = [];
     await client.query("SELECT set_config('app.user_id', $1, TRUE)", [String(fixtures.adminId)]);
-    await client.query(
-      "INSERT INTO public.user_permission (user_id, right_id, granted_by) VALUES ($1, $2, $3)",
-      [fixtures.userId, productAdd.id, fixtures.adminId]
-    );
     const directAdminGrant = await client.query(
-      "SELECT granted_by::TEXT AS granted_by FROM public.user_permission WHERE user_id = $1 AND right_id = $2",
+      `UPDATE public.user_permission
+       SET status = 'Active'
+       WHERE user_id = $1 AND right_id = $2
+       RETURNING granted_by::TEXT AS granted_by`,
       [fixtures.userId, productAdd.id]
     );
     assert.deepEqual(directAdminGrant.rows, [{ granted_by: String(fixtures.adminId) }]);
