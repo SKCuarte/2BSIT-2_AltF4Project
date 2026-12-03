@@ -4,6 +4,8 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 `proxy.ts` enforces server-side access for protected dashboard pages, module routes, and mapped APIs. `lib/dashboard-access.mjs` loads the authenticated account, role, active module/right catalogue, and explicit grants; `lib/dashboard-policy.mjs` maps routes and checks effective rights. The dashboard pages use the same access helpers, and authorization must not rely on sidebar visibility alone.
 
+When access is denied, protected dashboard-page requests redirect to `/no-access`, while protected API requests return HTTP `403` with a JSON error. If access cannot be verified, the proxy returns `503` rather than allowing the request.
+
 ### Module API action checks
 
 The API preflight maps supported REST-style requests to the action names in the rights catalogue. Collection and item reads require a grant in the module; writes require the matching action:

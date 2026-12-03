@@ -203,6 +203,8 @@ User Management is role-gated and is not part of the 36-right module catalog.
 ### Admin Rules/Rights
 Both actor and target must be Active, Approved, and unblocked. Superadmins may grant or revoke rights for eligible Superadmin, Admin, and User accounts. Admins may grant or revoke rights only for eligible User accounts. Users cannot manage rights. Only eligible Superadmins receive implicit rights to active catalogue items; Admins and Users require explicit active grants.
 
+This authorization matrix follows the approved [Task 7 rights policy](../docs/Task-7-Rights-Management-Approval.md).
+
 ---
 
 ## Component states
