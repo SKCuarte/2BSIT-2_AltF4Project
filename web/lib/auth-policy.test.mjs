@@ -43,7 +43,7 @@ test("requires a temporary-password user to set a new password before dashboard 
   const metadata = { [MUST_CHANGE_PASSWORD_KEY]: true };
   assert.deepEqual(
     getAuthenticatedRedirect("/dashboard", approvedProfile, metadata),
-    { redirect: "/set-password" }
+    { redirect: "/login?error=setup_required" }
   );
   assert.deepEqual(
     getAuthenticatedRedirect("/set-password", approvedProfile, metadata),
@@ -117,7 +117,7 @@ test("denies blocked users and keeps pending users on registration", () => {
   );
 });
 
-test("keeps pending users on registration and sends approved users to password setup", () => {
+test("keeps pending users on registration and does not redirect approved users to tokenless setup", () => {
   const pendingProfile = { ...approvedProfile, approval_status: "Pending" };
   const metadata = { [MUST_CHANGE_PASSWORD_KEY]: true };
 
@@ -135,6 +135,6 @@ test("keeps pending users on registration and sends approved users to password s
   );
   assert.deepEqual(
     getAuthenticatedRedirect("/approval-pending", approvedProfile, metadata),
-    { redirect: "/set-password" }
+    { allow: true }
   );
 });

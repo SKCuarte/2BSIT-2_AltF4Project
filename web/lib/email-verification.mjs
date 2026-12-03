@@ -5,10 +5,22 @@ export async function verifyRegistrationEmail(fragment, submitVerification) {
   );
 
   const accessToken = params.get("access_token");
+  const tokenHash = params.get("token_hash");
+  const hasAccessToken = params.has("access_token");
+  const hasTokenHash = params.has("token_hash");
+  const tokenValue = accessToken ?? tokenHash;
+  const token =
+    hasAccessToken && !hasTokenHash
+      ? { accessToken }
+      : hasTokenHash && !hasAccessToken
+        ? { tokenHash }
+        : null;
 
   if (
-    !accessToken ||
-    accessToken.length > 8192 ||
+    !token ||
+    !tokenValue ||
+    tokenValue.length > 8192 ||
+    ("accessToken" in token && token.accessToken.length < 20) ||
     params.get("type") !== "invite"
   ) {
     return {
@@ -18,7 +30,7 @@ export async function verifyRegistrationEmail(fragment, submitVerification) {
     };
   }
 
-  const response = await submitVerification(accessToken);
+  const response = await submitVerification(token);
 
   if (response.status === 401 || response.status === 400) {
     return {

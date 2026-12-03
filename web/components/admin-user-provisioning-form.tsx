@@ -9,13 +9,16 @@ type CreatedAccount = {
 
 export function AdminUserProvisioningForm({
   onCreated,
+  actorRole,
 }: {
   onCreated?: () => void;
+  actorRole: "Admin" | "Superadmin";
 }) {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [createdAccount, setCreatedAccount] = useState<CreatedAccount | null>(null);
+  const [submitted, setSubmitted] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -51,6 +54,15 @@ export function AdminUserProvisioningForm({
         return;
       }
 
+      if (actorRole === "Admin" && "ok" in result && result.ok === true) {
+        setSubmitted(true);
+        setFirstName("");
+        setLastName("");
+        setEmail("");
+        onCreated?.();
+        return;
+      }
+
       if (
         !("temporaryPassword" in result) ||
         typeof result.temporaryPassword !== "string" ||
@@ -79,11 +91,17 @@ export function AdminUserProvisioningForm({
   return (
     <section aria-labelledby="create-user-title">
       <h2 id="create-user-title">Create a user account</h2>
-      <p className="sub">
-        New accounts are regular Users and remain pending approval until an
-        administrator approves them.
-      </p>
-      {createdAccount ? (
+      <p className="sub">{actorRole === "Superadmin"
+        ? "New accounts are regular Users and remain pending approval until a Superadmin approves them."
+        : "Submit a new regular User account."}</p>
+      {submitted ? (
+        <div className="admin-created-account" role="status">
+          <p>Account request submitted.</p>
+          <button className="pri full" onClick={() => setSubmitted(false)} type="button">
+            Create another account
+          </button>
+        </div>
+      ) : createdAccount ? (
         <div className="admin-created-account" role="status">
           <p>
             Account created. Approval status: <strong>{createdAccount.approvalStatus}</strong>.

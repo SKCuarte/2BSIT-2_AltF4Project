@@ -3,9 +3,10 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 ## Dashboard authorization
 
 The dashboard reads the active role and grants from the database on the server.
-Admins and Superadmins have access to active modules with active rights; regular
-users can open a module when they have at least one active right in it. Only Superadmins can
-open System Settings. Dashboard counts are queried only for accessible modules.
+Only Superadmins receive active module rights implicitly; Admins and Users need
+an active explicit right to open a module. Admins
+and Superadmins can open User Management; only Superadmins can open System
+Settings or view Pending users. Dashboard counts are queried only for accessible modules.
 If a count is unavailable, the server log identifies its module, HTTP status and
 error code. Check the target development database's schema and permissions without
 sharing credentials; a null count is not treated as zero.
@@ -93,14 +94,12 @@ Dashboard access reads the account and role without separate schema probes,
 and fails closed if active catalogue or assignment results are incomplete.
 These changes have not been benchmarked against a real Supabase project.
 
-Rights Management is read-only in this scope: draft selections are not saved and
-the server rejects writes with `409 policy_pending`. Saving is follow-up work
-blocked on Project Owner policy approval and DB Admin review; see the
-[approval package](../docs/Task-7-Rights-Management-Approval.md). The implicit
-Admin access described above also requires Project Owner approval before merge.
-The reported Student Guide interpretation reserves Superadmin-only actions and
-Superadmin account management for Superadmins; module access alone must never
-authorize those operations. The catalogue currently lacks a classification for
+Rights Management allows eligible Admins to manage eligible Users and eligible
+Superadmins to manage eligible Users and Admins. Superadmin targets are denied.
+The guarded write and role-change RPCs require migrations 019 and 020; writes
+fail closed until 020 is deployed. Role changes revoke active grants in the
+same transaction, retaining inactive permission rows and their latest stamps.
+Migration 020 has not been database-tested and requires DBA review. The catalogue lacks a classification for
 Superadmin-only rights, so review future catalogue additions before enabling them.
 
 ### Registration email verification
@@ -118,11 +117,13 @@ Configure and test these prerequisites in an authorized Development environment:
 - Configure `APP_BASE_URL` as the exact application HTTPS origin (local HTTP is
   allowed only for localhost), add `<APP_BASE_URL>/auth/verify-email` to the
   Supabase Auth redirect allowlist, and configure working Auth email delivery.
-- Set the Supabase **Invite user** email template link to
+- The verification callback supports both the existing invitation fragment
+  containing `access_token` and the token-hash form:
   `<a href="{{ .RedirectTo }}#token_hash={{ .TokenHash }}&amp;type=invite">Verify email</a>`.
-  The default confirmation URL is not compatible with this callback. Configure
-  a short Auth email OTP expiry (for example one hour) and test expiry and
-  single use in DEV. Avoid email link scanners that consume tokens.
+  The server validates either token directly with Supabase Auth; do not add
+  email addresses or user IDs to the link. Configure a short Auth email OTP
+  expiry (for example one hour) and test expiry and single use in DEV. Avoid
+  email link scanners that consume tokens.
 - Existing pending registrations are not automatically trusted or backfilled:
   older flows marked addresses confirmed without proof. A DB Admin must plan
   safe re-invitation and verify ownership before approval. Previously issued
@@ -134,9 +135,12 @@ Configure and test these prerequisites in an authorized Development environment:
 
 The callback posts the one-time token to the server for Supabase Auth
 verification. A matching Pending profile is marked verified before a new
-HttpOnly registration claim is issued. Do not copy tokens or service-role keys
-into logs, screenshots, templates, or client configuration. Google registrations
-must have an Auth-confirmed email. This does not resolve the separate
+HttpOnly registration claim is issued; email verification never changes
+`approval_status`. Only verified Pending registrations appear in the
+Superadmin approval queue, and the approval operation independently rejects
+unverified profiles. Do not copy tokens or service-role keys into logs,
+screenshots, templates, or client configuration. Google registrations must have
+an Auth-confirmed email. This does not resolve the separate
 password-setup/eligibility race without the separately prepared reservation
 migration `012_reserve_password_setup_eligibility.sql`. That migration and its
 concurrency guarantees are unverified. An uncertain Auth update retains its
@@ -144,6 +148,98 @@ reservation without expiry, preventing eligibility changes, including blocking,
 until an Auth operator confirms no update remains in flight and a privileged DB
 operator performs reviewed recovery. Never clear a reservation merely because
 of its age or a request timeout; escalate if Auth cannot confirm completion.
+
+### Approval email and first-time password setup
+
+Only a successful verified Pending-to-Approved database transition creates an
+approval notification job. The same transaction stores one SHA-256 token
+digest; the raw setup token is derived in application memory and is never
+stored in the outbox or written to application logs. The link is valid for 24
+hours, single-use, and delivered in the URL fragment so it is not sent in the
+initial page request. Expired or near-expiry (within five minutes) delivery
+retries replace the digest and issue a new link; ordinary delivery retries
+reuse the existing link. A retry never repeats approval.
+
+Configure these values in the web application's server-side environment (see
+`.env.example`): `APP_BASE_URL`, `APPROVAL_SETUP_TOKEN_SECRET` (at least 32
+cryptographically random bytes, kept stable while outstanding links exist),
+`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_FROM`. Port
+465 uses implicit TLS; other ports require STARTTLS. No SMTP provider or
+credentials are bundled. Supabase Auth SMTP settings are separate and only
+apply to invitation and recovery messages. Verify the selected application's
+SMTP provider, sender authorization, recipient policy, quotas, and bounce
+handling in DEV before enabling approvals. Delivery means the relay accepted
+the message, not that it reached the inbox.
+
+Delivery attempts use exponential cooldowns, starting at two minutes and
+capped at six hours. A Superadmin can retry a due notification in User
+Management; there is no public retry endpoint or automatic background worker.
+If SMTP delivery is unavailable, the approved account remains approved and the
+job stays retryable. Duplicate delivery is possible when a relay accepts a
+message but the application loses the response; retries reuse the same
+single-use token. Do not promise unlimited email delivery.
+
+The application derives setup links using `APPROVAL_SETUP_TOKEN_SECRET`; keep
+that secret unchanged until all outstanding setup tokens have expired or been
+consumed. If it is changed early, retries of still-valid tokens fail closed
+until the token expires and a Superadmin retries, which rotates it.
+
+The application requires the approval token link for first-time password setup;
+registration claims and ordinary authenticated sessions cannot authorize that
+application endpoint.
+The setup page validates the link before displaying the form and verifies it
+again when submitted. Google OAuth remains
+available after approval without password setup; Google users may use the
+one-time link to add an application password as an optional sign-in method.
+Legacy accounts without an approval setup token need administrator assistance;
+they cannot use the older tokenless setup paths.
+
+The application recovery endpoint checks account eligibility and rejects
+accounts still requiring first-time setup. This does **not** enforce the same
+rule at Supabase Auth: its URL and public client key are available to browsers,
+and password-recovery requests are sent directly to Supabase. An invitation,
+recovery, or Google session may allow its holder to call Supabase Auth's user
+update endpoint directly, bypassing the application endpoint. The repository
+does not establish whether the deployed provider rejects those updates for
+Pending or first-setup accounts. Application login and dashboard checks still
+deny ineligible accounts, but they do not prove the Auth password is unchanged.
+
+Before asserting this requirement is enforced, an authorized operator should:
+
+1. Review the DEV Auth email and OAuth configuration and determine which
+   invitation, recovery, and Google flows can issue user sessions before approval.
+2. With explicitly approved disposable DEV accounts, test direct Auth password
+   updates using those sessions for Pending and approved-but-not-setup users,
+   as well as approved users using normal recovery. Never use real accounts.
+3. Determine whether the provider supports a fail-closed password-update
+   control that checks current approval and first-setup state for direct Auth
+   requests while preserving the trusted approval-token setup and approved-user
+   recovery paths. Do not assume a dashboard toggle or database RLS provides
+   this control; validate the supported mechanism with the provider.
+4. If no such control exists, review an onboarding redesign that withholds
+   password-update-capable Auth identities or sessions until approval, including
+   email verification, OAuth, recovery, and existing-account migration. The
+   current application checks or changes to its UI alone cannot close this gap.
+
+Migrations `017_approval_notification_outbox.sql` and
+`018_approval_setup_redemption_recovery.sql` are forward-only and require
+DBA review of the target `app_user`/
+`role` schema, RLS/function grants, and the existing password setup reservation
+RPCs. Supabase Auth password updates occur outside the PostgreSQL transaction.
+Redemption first claims the token and reserves account eligibility; it does not
+mark the token used before calling Auth. Confirmed Auth success atomically
+marks the token used and releases the reservation. If Auth succeeds but its
+response is lost, or the database cannot confirm completion, the claim and
+reservation remain and the link cannot be reused until outcome recovery.
+
+Do not retry the password update or clear the reservation based on a timeout.
+An Auth operator must verify whether the update succeeded and that no request
+is still in flight. A database owner can then use the owner-only
+`recover_approval_setup_redemption` RPC: report success to finalize consumption,
+or confirmed failure to release the reservation while preserving an unexpired
+link. An expired link can be replaced through the authorized Superadmin
+notification retry. Validate migration and concurrent redemption behavior only
+in a disposable DEV database.
 
 ## Getting Started
 

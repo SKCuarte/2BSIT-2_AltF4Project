@@ -42,6 +42,7 @@ export async function createPendingManualRegistration(input, dependencies) {
   if (existingProfile.profile) {
     return {
       status: 409,
+      alreadyExists: true,
       body: { error: "This email already has a registration request or account." },
     };
   }
@@ -64,6 +65,7 @@ export async function createPendingManualRegistration(input, dependencies) {
     ) {
       return {
         status: 409,
+        alreadyExists: true,
         body: { error: "This email already has a registration request or account." },
       };
     }
@@ -135,6 +137,7 @@ export async function createPendingManualRegistration(input, dependencies) {
     if (profileResult.error?.code === "23505" && cleanupOk) {
       return {
         status: 409,
+        alreadyExists: true,
         body: { error: "This email already has a registration request or account." },
       };
     }
@@ -326,127 +329,15 @@ export async function createManualRegistration(user, input, dependencies) {
 }
 
 /**
- * Converts an approved anonymous request into a confirmed password account.
- *
- * @param {object} input
- * @param {object} dependencies
+ * Legacy activation bypassed the invitation-verification workflow.
  */
-export async function activateApprovedManualRegistration(input, dependencies) {
-  let createResult;
-
-  try {
-    createResult = await dependencies.createUser({
-      email: input.email,
-      email_confirm: true,
-      password: input.password,
-      app_metadata: { must_change_password: false },
-      user_metadata: {
-        first_name: input.firstName,
-        last_name: input.lastName,
-      },
-    });
-  } catch (error) {
-    createResult = { error };
-  }
-
-  if (createResult.error || !createResult.user) {
-    if (
-      createResult.error?.code === "email_exists" ||
-      createResult.error?.code === "user_already_exists"
-    ) {
-      return {
-        ok: false,
-        status: 409,
-        error:
-          "An Auth account already uses this Gmail. Contact the administrator to reconcile it before retrying.",
-      };
-    }
-
-    logFailure(
-      dependencies,
-      "Approved manual registration Auth activation failed",
-      createResult.error ?? new Error("Auth user creation returned no user.")
-    );
-
-    return {
-      ok: false,
-      status: 503,
-      error:
-        "Unable to activate this account and set its password. Please retry or contact the administrator.",
-    };
-  }
-
-  const permanentAuthUserId = createResult.user.id;
-
-  if (typeof permanentAuthUserId !== "string" || !permanentAuthUserId) {
-    return {
-      ok: false,
-      status: 503,
-      error:
-        "Account activation returned an invalid result. Contact the administrator.",
-    };
-  }
-
-  let moveResult;
-
-  try {
-    moveResult = await dependencies.moveProfile(
-      input.authUserId,
-      permanentAuthUserId
-    );
-  } catch (error) {
-    moveResult = { error };
-  }
-
-  if (moveResult.error || !moveResult.moved) {
-    let cleanupResult;
-
-    try {
-      cleanupResult = await dependencies.deleteAuthUser(permanentAuthUserId);
-    } catch (error) {
-      cleanupResult = { error };
-    }
-
-    if (cleanupResult.error) {
-      logFailure(
-        dependencies,
-        "Approved registration rollback cleanup failed",
-        cleanupResult.error
-      );
-    }
-
-    logFailure(
-      dependencies,
-      "Approved registration profile activation failed",
-      moveResult.error ?? new Error("Approved profile was not updated.")
-    );
-
-    return {
-      ok: false,
-      status: 503,
-      error: cleanupResult.error
-        ? "Account activation failed and cleanup needs administrator attention."
-        : "Account activation failed. Please retry or contact the administrator.",
-    };
-  }
-
-  let cleanupResult;
-
-  try {
-    cleanupResult = await dependencies.deleteAuthUser(input.authUserId);
-  } catch (error) {
-    cleanupResult = { error };
-  }
-
-  if (cleanupResult.error) {
-    logFailure(
-      dependencies,
-      "Approved registration anonymous Auth cleanup failed",
-      cleanupResult.error
-    );
-  }
-
-  return { ok: true };
+export async function activateApprovedManualRegistration() {
+  return {
+    ok: false,
+    status: 409,
+    error:
+      "Manual registration must be verified through its Supabase Auth invitation.",
+  };
 }
 
 async function cleanupFailure(authUserId, dependencies, event, error) {

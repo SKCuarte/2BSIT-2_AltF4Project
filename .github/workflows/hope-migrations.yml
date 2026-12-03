@@ -65,6 +65,13 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 011_require_verified_registration_email.sql'
           echo "$status" | grep -Fx 'PENDING 012_reserve_password_setup_eligibility.sql'
           echo "$status" | grep -Fx 'PENDING 013_grant_service_role_catalogue_read.sql'
+          echo "$status" | grep -Fx 'PENDING 014_enforce_superadmin_user_rights_policy.sql'
+          echo "$status" | grep -Fx 'PENDING 015_superadmin_only_implicit_rights.sql'
+          echo "$status" | grep -Fx 'PENDING 016_lock_down_permission_rpc_writes.sql'
+          echo "$status" | grep -Fx 'PENDING 017_approval_notification_outbox.sql'
+          echo "$status" | grep -Fx 'PENDING 018_approval_setup_redemption_recovery.sql'
+          echo "$status" | grep -Fx 'PENDING 019_restrict_permission_targets_to_users.sql'
+          echo "$status" | grep -Fx 'PENDING 020_admin_rights_and_role_transition.sql'
       - name: Apply migrations
         run: npm run db:migrate
       - name: Confirm applied migration status
@@ -84,6 +91,13 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 011_require_verified_registration_email.sql'
           echo "$status" | grep -Fx 'APPLIED 012_reserve_password_setup_eligibility.sql'
           echo "$status" | grep -Fx 'APPLIED 013_grant_service_role_catalogue_read.sql'
+          echo "$status" | grep -Fx 'APPLIED 014_enforce_superadmin_user_rights_policy.sql'
+          echo "$status" | grep -Fx 'APPLIED 015_superadmin_only_implicit_rights.sql'
+          echo "$status" | grep -Fx 'APPLIED 016_lock_down_permission_rpc_writes.sql'
+          echo "$status" | grep -Fx 'APPLIED 017_approval_notification_outbox.sql'
+          echo "$status" | grep -Fx 'APPLIED 018_approval_setup_redemption_recovery.sql'
+          echo "$status" | grep -Fx 'APPLIED 019_restrict_permission_targets_to_users.sql'
+          echo "$status" | grep -Fx 'APPLIED 020_admin_rights_and_role_transition.sql'
       - name: Verify HOPE fixtures and constraints
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
       - name: Verify user-management schema and permissions
@@ -100,6 +114,10 @@ jobs:
         run: node db/scripts/check-sql-secrets.js --all
       - name: Verify password reset token lifecycle and access
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/password_reset_token_verification.sql
+      - name: Verify transactional approval notifications and token lifecycle
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/approval_notification_verification.sql
+      - name: Verify concurrent approval setup redemption
+        run: node db/verification/approval_setup_concurrency.js
       - name: Verify password reset token supports UUID user IDs
         run: |
           psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -c 'CREATE DATABASE hope_uuid_test'

@@ -110,10 +110,12 @@ export async function POST(request: Request) {
     );
   }
 
-  return NextResponse.json({
-    redirect:
-      data.user.app_metadata?.[MUST_CHANGE_PASSWORD_KEY] === true
-        ? "/set-password"
-        : "/dashboard",
-  });
+  if (data.user.app_metadata?.[MUST_CHANGE_PASSWORD_KEY] === true) {
+    await supabase.auth.signOut({ scope: "local" });
+    return NextResponse.json(
+      { error: "Use the password setup link sent in your approval email before signing in." },
+      { status: 403 }
+    );
+  }
+  return NextResponse.json({ redirect: "/dashboard" });
 }

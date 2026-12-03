@@ -71,6 +71,8 @@ test("creates a pending account and sends an email invitation", async () => {
   assert.equal(result.status, 201);
   assert.equal(result.body.approvalStatus, "Pending");
   assert.equal(result.body.authUserId, "created-auth-user");
+  assert.equal(Object.hasOwn(calls[2][1], "email_verified_at"), false);
+  assert.equal(calls.some(([operation]) => operation === "create"), false);
 
   assert.deepEqual(calls, [
     [
@@ -234,8 +236,7 @@ test("reports cleanup failure for administrator follow-up", async () => {
   );
 });
 
-test("activates an approved request with confirmed Gmail and new password", async () => {
-  const calls = [];
+test("blocks legacy password activation that bypasses email verification", async () => {
   const result = await activateApprovedManualRegistration(
     {
       authUserId: user.id,
@@ -245,78 +246,16 @@ test("activates an approved request with confirmed Gmail and new password", asyn
       password: "a-secure-password",
     },
     {
-      createUser: async (createdUser) => {
-        calls.push(["create", createdUser]);
-        return { user: { id: "permanent-user-id" } };
-      },
-      moveProfile: async (oldId, newId) => {
-        calls.push(["move", oldId, newId]);
-        return { moved: true };
-      },
-      deleteAuthUser: async (id) => {
-        calls.push(["delete", id]);
-        return {};
-      },
+      createUser: async () => assert.fail("must not create a confirmed user"),
+      moveProfile: async () => assert.fail("must not move the profile"),
+      deleteAuthUser: async () => assert.fail("must not delete Auth users"),
     }
   );
 
-  assert.deepEqual(result, { ok: true });
-  assert.deepEqual(calls, [
-    [
-      "create",
-      {
-        email: input.email,
-        email_confirm: true,
-        password: "a-secure-password",
-        app_metadata: { must_change_password: false },
-        user_metadata: { first_name: "Ada", last_name: "Lovelace" },
-      },
-    ],
-    ["move", user.id, "permanent-user-id"],
-    ["delete", user.id],
-  ]);
-});
-
-test("does not promote duplicate Auth emails or leave a new user on profile update failure", async () => {
-  const duplicate = await activateApprovedManualRegistration(
-    {
-      authUserId: user.id,
-      email: input.email,
-      firstName: input.firstName,
-      lastName: input.lastName,
-      password: "a-secure-password",
-    },
-    {
-      createUser: async () => ({
-        error: { code: "email_exists", message: "duplicate" },
-      }),
-      moveProfile: async () => assert.fail("must not move profile"),
-      deleteAuthUser: async () => assert.fail("no user was created"),
-    }
-  );
-  assert.equal(duplicate.status, 409);
-
-  const deletions = [];
-  const failedMove = await activateApprovedManualRegistration(
-    {
-      authUserId: user.id,
-      email: input.email,
-      firstName: input.firstName,
-      lastName: input.lastName,
-      password: "a-secure-password",
-    },
-    {
-      createUser: async () => ({ user: { id: "new-user" } }),
-      moveProfile: async () => ({
-        error: { code: "not_approved", message: "no longer approved" },
-      }),
-      deleteAuthUser: async (id) => {
-        deletions.push(id);
-        return {};
-      },
-    }
-  );
-
-  assert.equal(failedMove.ok, false);
-  assert.deepEqual(deletions, ["new-user"]);
+  assert.deepEqual(result, {
+    ok: false,
+    status: 409,
+    error:
+      "Manual registration must be verified through its Supabase Auth invitation.",
+  });
 });

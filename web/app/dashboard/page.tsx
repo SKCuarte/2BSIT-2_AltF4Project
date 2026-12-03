@@ -13,7 +13,7 @@ export default async function DashboardPage() {
   await connection();
   const access = await getDashboardAccess();
   if (access.status === "unauthenticated") redirect("/login");
-  if (access.status === "password") redirect("/set-password");
+  if (access.status === "password") redirect("/login?error=setup_required");
   if (access.status === "forbidden") redirect("/no-access");
   if (access.status !== "ok") {
     return <main className="registration-page"><section className="registration-card" role="alert">
@@ -47,7 +47,7 @@ export default async function DashboardPage() {
               })}
             </div>
           </section>
-          {(access.role === "Admin" || access.role === "Superadmin") && <UserManagement actorRole={access.role} />}
+          {(access.role === "Superadmin" || access.role === "Admin") && <UserManagement actorRole={access.role} />}
         </div>
       </div>
     </main>

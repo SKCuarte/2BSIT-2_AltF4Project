@@ -5,13 +5,21 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import ts from "typescript";
 import { NextRequest, NextResponse } from "next/server.js";
+import { renderToStaticMarkup } from "react-dom/server";
 import * as authPolicy from "./auth-policy.mjs";
+import * as approvalNotifications from "./approval-notifications.mjs";
+import {
+  deriveApprovalSetupToken,
+  hashApprovalSetupToken,
+} from "./approval-notifications.mjs";
 import * as passwordReservation from "./password-setup-reservation.mjs";
 import * as dashboardAccess from "./dashboard-access.mjs";
 import * as dashboardPolicy from "./dashboard-policy.mjs";
 import * as provisioning from "./admin-provisioning.mjs";
 import * as rightsPolicy from "./rights-management-policy.mjs";
 import * as rightsWrite from "./rights-management-write.mjs";
+import * as rightsRead from "./rights-management.mjs";
+import * as userManagement from "./user-management.mjs";
 
 const require = createRequire(import.meta.url);
 const root = new URL("../", import.meta.url);
@@ -48,23 +56,30 @@ function fixture(options = {}) {
     user_permission: hasGrant ? [{ user_id: 7, right_id: 1, status: grantStatus }] : [],
   };
   const admin = {
+    rpc: async (name) => ({
+      data: name === "has_approval_setup_token" ? false : null,
+      error: null,
+    }),
     from(table) {
       if (!data[table]) throw new Error(`Unexpected table: ${table}`);
       const filters = [];
       let columns;
+      let requestedRange;
       const missingStatus = () => table === "app_user" && statusColumnMissing &&
         columns.split(",").map((column) => column.trim()).includes("status");
       const result = () => {
         if (missingStatus()) return { data: null, error: { code: "42703" } };
-        const rows = data[table].filter((row) => filters.every(([key, value]) =>
-          key === "auth_user_id" || row[key] === value));
+        const rows = data[table].filter((row) => filters.every(([key, value, operator]) =>
+          key === "auth_user_id" || (operator === "neq" ? row[key] !== value :
+            operator === "in" ? value.includes(row[key]) : row[key] === value)));
+        const page = requestedRange ? rows.slice(requestedRange[0], requestedRange[1] + 1) : rows;
         return {
           data: table === "app_user"
-            ? rows.map((row) => Object.fromEntries(columns.split(",").map((column) => {
+            ? page.map((row) => Object.fromEntries(columns.split(",").map((column) => {
               const name = column.trim();
               return [name, row[name]];
             })))
-            : rows,
+            : page,
           error: null,
           count: rows.length,
         };
@@ -73,6 +88,10 @@ function fixture(options = {}) {
         select(value) { columns = value; return query; },
         limit() { return Promise.resolve({ error: missingStatus() ? { code: "42703" } : null }); },
         eq(key, value) { filters.push([key, value]); return query; },
+        neq(key, value) { filters.push([key, value, "neq"]); return query; },
+        in(key, value) { filters.push([key, value, "in"]); return query; },
+        order() { return query; },
+        range(start, end) { requestedRange = [start, end]; return query; },
         maybeSingle() { const value = result(); return Promise.resolve({ ...value, data: value.data?.[0] ?? null }); },
         then(resolve, reject) { return Promise.resolve(result()).then(resolve, reject); },
       };
@@ -99,6 +118,14 @@ function fixture(options = {}) {
       createSupabaseAdminClient: () => admin,
     },
     "@/lib/auth-policy.mjs": authPolicy,
+    "@/lib/approval-notifications.mjs": {
+      ...approvalNotifications,
+      dispatchApprovalNotification: record("dispatch", { status: "sent" }),
+      listRetryableApprovalNotifications: record("notificationList", {
+        status: "ok",
+        notifications: [],
+      }),
+    },
     "@/lib/password-setup-reservation.mjs": passwordReservation,
     "@/lib/dashboard-access.mjs": dashboardAccess,
     "@/lib/dashboard-policy.mjs": dashboardPolicy,
@@ -113,7 +140,12 @@ function fixture(options = {}) {
       listManagedUsers: record("list", { status: "ok", users: [], total: 0 }),
       updateManagedUser: record("update", { status: "ok" }),
       listPendingUserApprovals: record("approvals", { status: "ok", users: [] }),
-      decideUserApproval: record("decide", { status: "ok", approvalStatus: "Approved", wasBlocked: false }),
+      decideUserApproval: record("decide", {
+        status: "ok",
+        approvalStatus: "Approved",
+        wasBlocked: false,
+        eventId: "371ce88b-35f6-4bbc-a174-e6c29cfedd44",
+      }),
     },
     "@/lib/rights-management.mjs": {
       loadManagedUserRights: record("rights", { status: "ok", modules: [] }),
@@ -141,7 +173,8 @@ test("module API proxy checks authenticated roles, grants, account state, and ma
     ["User without grant", { hasGrant: false }, "/api/customers", "GET", 403],
     ["User with active grant", {}, "/api/customers", "GET", 200],
     ["User with inactive grant", { grantStatus: "Inactive" }, "/api/customers", "GET", 403],
-    ["Admin", { role: "Admin", hasGrant: false }, "/api/customers", "GET", 200],
+    ["Admin without grant", { role: "Admin", hasGrant: false }, "/api/customers", "GET", 403],
+    ["Admin with grant", { role: "Admin", hasGrant: true }, "/api/customers", "GET", 200],
     ["Superadmin", { role: "Superadmin", hasGrant: false }, "/api/customers", "GET", 200],
     ["inactive account", { status: "Inactive" }, "/api/customers", "GET", 401],
     ["pending account", { approval: "Pending" }, "/api/customers", "GET", 403],
@@ -190,27 +223,215 @@ test("login and password setup deny inactive and blocked accounts", async () => 
     const { POST: setPassword } = loadRoute("app/api/auth/set-password/route.ts", setup.imports);
     const setupResponse = await setPassword(request("/api/auth/set-password", "POST", { password: "new-password" }));
     assert.equal(setupResponse.status, 403);
-    assert.deepEqual(setup.calls, ["signOut"]);
+    assert.deepEqual(setup.calls, []);
   }
 });
 
 
-test("both password setup paths reserve eligibility before updating Auth", async () => {
+test("registration claims and authenticated sessions cannot set a password without an approval token", async () => {
   for (const claim of [false, true]) {
-    for (const eligible of [false, true]) {
-      const { imports } = fixture({ mustChangePassword: true });
-      const calls = [];
-      const admin = imports["@/lib/supabase-admin"].createSupabaseAdminClient();
+    for (const approval of ["Approved", "Pending"]) {
+      const { imports } = fixture({ mustChangePassword: true, approval });
+      let updates = 0;
+      imports["@/lib/supabase-admin"].createSupabaseAdminClient = () => {
+        updates++;
+        throw new Error("Missing token must not reach the database");
+      };
+      if (claim) {
+        imports["@/lib/registration-claim.mjs"].verifyRegistrationClaim =
+          () => "registration-id";
+      }
+      const { POST: setPassword } = loadRoute(
+        "app/api/auth/set-password/route.ts",
+        imports
+      );
+      const response = await setPassword(
+        request("/api/auth/set-password", "POST", {
+          password: "new-password",
+        })
+      );
+      assert.equal(response.status, 403);
+      assert.equal(updates, 0);
+    }
+  }
+});
 
+test("approval setup link is claimed before Auth update and consumed after confirmation", async () => {
+  const { imports } = fixture();
+  const admin = imports["@/lib/supabase-admin"].createSupabaseAdminClient();
+  const eventId = "371ce88b-35f6-4bbc-a174-e6c29cfedd44";
+  const authUserId = "00000000-0000-4000-8000-000000000101";
+  const secret = "test-approval-secret-for-unit-tests";
+  const token = deriveApprovalSetupToken(eventId, 0, secret);
+  const rpcCalls = [];
+  const steps = [];
+  admin.rpc = async (name, args) => {
+    rpcCalls.push({ name, args });
+    if (name === "get_approval_setup_token") {
+      return {
+        data: {
+          token_hash_hex: hashApprovalSetupToken(token),
+          generation: 0,
+          expires_at: new Date(Date.now() + 60_000).toISOString(),
+          used_at: null,
+          revoked_at: null,
+          status: "Active",
+          approval_status: "Approved",
+          is_blocked: false,
+          email_verified_at: new Date().toISOString(),
+          auth_user_id: authUserId,
+        },
+        error: null,
+      };
+    }
+    if (name === "redeem_approval_setup_token") {
+      return {
+        data: { auth_user_id: authUserId, reservation_id: args.p_reservation_id },
+        error: null,
+      };
+    }
+    if (name === "complete_approval_setup_redemption") {
+      steps.push("complete");
+      return { data: true, error: null };
+    }
+    throw new Error(`Unexpected RPC: ${name}`);
+  };
+  let updatedUser;
+  admin.auth = {
+    admin: {
+      getUserById: async () => ({
+        data: { user: { app_metadata: { must_change_password: true } } },
+        error: null,
+      }),
+      updateUserById: async (id, values) => {
+        steps.push("auth-update");
+        updatedUser = { id, values };
+        return { data: { user: { id } }, error: null };
+      },
+    },
+  };
+  const previous = process.env.APPROVAL_SETUP_TOKEN_SECRET;
+  process.env.APPROVAL_SETUP_TOKEN_SECRET = secret;
+  try {
+    const { POST: setPassword } = loadRoute(
+      "app/api/auth/set-password/route.ts",
+      imports
+    );
+    const validation = await setPassword(
+      request("/api/auth/set-password", "POST", {
+        action: "validate",
+        setupToken: token,
+      })
+    );
+    assert.equal(validation.status, 200);
+    assert.deepEqual(await validation.json(), { valid: true });
+    assert.deepEqual(rpcCalls.map(({ name }) => name), ["get_approval_setup_token"]);
+    const response = await setPassword(
+      request("/api/auth/set-password", "POST", {
+        password: "new-password",
+        setupToken: token,
+      })
+    );
+    assert.equal(response.status, 200);
+    assert.deepEqual(rpcCalls.map(({ name }) => name), [
+      "get_approval_setup_token",
+      "get_approval_setup_token",
+      "redeem_approval_setup_token",
+      "complete_approval_setup_redemption",
+    ]);
+    assert.deepEqual(steps, ["auth-update", "complete"]);
+    assert.equal(updatedUser.id, authUserId);
+    assert.equal(updatedUser.values.password, "new-password");
+    assert.equal(updatedUser.values.app_metadata.must_change_password, false);
+    assert.equal(
+      rpcCalls.some(({ args }) =>
+        Object.values(args).some((value) => value === token)
+      ),
+      false
+    );
+  } finally {
+    if (previous === undefined) delete process.env.APPROVAL_SETUP_TOKEN_SECRET;
+    else process.env.APPROVAL_SETUP_TOKEN_SECRET = previous;
+  }
+});
+
+test("pending, expired, used and malformed approval links cannot update passwords", async () => {
+  const eventId = "371ce88b-35f6-4bbc-a174-e6c29cfedd44";
+  const secret = "test-approval-secret-for-unit-tests";
+  const token = deriveApprovalSetupToken(eventId, 0, secret);
+  const previous = process.env.APPROVAL_SETUP_TOKEN_SECRET;
+  process.env.APPROVAL_SETUP_TOKEN_SECRET = secret;
+  try {
+    for (const [rawToken, changes] of [
+      [token, { approval_status: "Pending" }],
+      [token, { expires_at: new Date(Date.now() - 1000).toISOString() }],
+      [token, { used_at: new Date().toISOString() }],
+      ["malformed", {}],
+    ]) {
+      const { imports } = fixture();
+      const admin = imports["@/lib/supabase-admin"].createSupabaseAdminClient();
+      const calls = [];
       admin.rpc = async (name) => {
         calls.push(name);
-        return {
-          data: name === "reserve_password_setup" ? eligible : true,
-          error: null,
-        };
+        assert.equal(name, "get_approval_setup_token");
+        return { data: {
+          token_hash_hex: hashApprovalSetupToken(token), generation: 0,
+          expires_at: new Date(Date.now() + 60_000).toISOString(),
+          used_at: null, revoked_at: null, status: "Active",
+          approval_status: "Approved", is_blocked: false,
+          email_verified_at: new Date().toISOString(), auth_user_id: "auth-user",
+          ...changes,
+        }, error: null };
       };
+      admin.auth = { admin: { updateUserById: () => assert.fail("Invalid token must not update Auth") } };
+      const { POST } = loadRoute("app/api/auth/set-password/route.ts", imports);
+      for (const body of [
+        { action: "validate", setupToken: rawToken },
+        { password: "new-password", setupToken: rawToken },
+      ]) {
+        const response = await POST(request("/api/auth/set-password", "POST", body));
+        assert.equal(response.status, 400);
+        assert.match((await response.json()).error, /invalid or has expired/);
+      }
+      assert.equal(calls.includes("redeem_approval_setup_token"), false);
+    }
+  } finally {
+    if (previous === undefined) delete process.env.APPROVAL_SETUP_TOKEN_SECRET;
+    else process.env.APPROVAL_SETUP_TOKEN_SECRET = previous;
+  }
+});
 
-      admin.auth = {
+test("login rejects pending and incomplete setup, then redirects completed accounts to dashboard", async () => {
+  for (const [options, expected, redirect] of [
+    [{ approval: "Pending" }, 403, null],
+    [{ mustChangePassword: true }, 403, null],
+    [{ mustChangePassword: false }, 200, "/dashboard"],
+  ]) {
+    const { imports, calls } = fixture(options);
+    const { POST } = loadRoute("app/api/auth/login/route.ts", imports);
+    const response = await POST(request("/api/auth/login", "POST", {
+      email: "test@example.invalid", password: "password",
+    }));
+    assert.equal(response.status, expected);
+    const body = await response.json();
+    if (redirect) assert.equal(body.redirect, redirect);
+    else assert.deepEqual(calls, ["signOut"]);
+  }
+});
+
+test("uncertain approval password updates keep the token claim for operator recovery", async () => {
+  const { imports } = fixture();
+  const authUserId = "00000000-0000-4000-8000-000000000101";
+  let updateStarted = false;
+  let finalized = false;
+  imports["@/lib/supabase-admin"] = {
+    getSupabaseServerConfig: () => ({
+      url: "http://localhost",
+      anonKey: "test",
+      serviceRoleKey: "test-service-role",
+    }),
+    createSupabaseAdminClient: () => ({
+      auth: {
         admin: {
           getUserById: async () => ({
             data: {
@@ -220,117 +441,59 @@ test("both password setup paths reserve eligibility before updating Auth", async
             },
             error: null,
           }),
-          updateUserById: async (id) => {
-            calls.push("admin-update");
-            return { data: { user: { id } }, error: null };
+          updateUserById: async () => {
+            updateStarted = true;
+            throw new Error("network response lost");
           },
         },
-      };
+      },
+    }),
+  };
+  imports["@/lib/approval-notifications.mjs"] = {
+    ...approvalNotifications,
+    inspectApprovalSetupToken: async () => ({
+      status: "ok",
+      eventId: "371ce88b-35f6-4bbc-a174-e6c29cfedd44",
+      authUserId,
+    }),
+    redeemApprovalSetupToken: async () => ({
+      status: "ok",
+      authUserId,
+      reservationId: "22222222-2222-4222-8222-222222222201",
+    }),
+    completeApprovalSetupRedemption: async () => {
+      finalized = true;
+      return { status: "ok" };
+    },
+  };
 
-      if (claim) {
-        imports["@/lib/registration-claim.mjs"].verifyRegistrationClaim =
-          () => "registration-id";
-      } else {
-        const create = imports["@supabase/ssr"].createServerClient;
+  const { POST: setPassword } = loadRoute(
+    "app/api/auth/set-password/route.ts",
+    imports
+  );
+  const response = await setPassword(
+    request("/api/auth/set-password", "POST", {
+      password: "new-password",
+      setupToken: "opaque-token",
+    })
+  );
+  const body = await response.json();
 
-        imports["@supabase/ssr"].createServerClient = () => {
-          const client = create();
-
-          client.auth.updateUser = async () => {
-            calls.push("user-update");
-            return {
-              data: { user: { id: "auth-id" } },
-              error: null,
-            };
-          };
-
-          return client;
-        };
-      }
-
-      const { POST: setPassword } = loadRoute(
-        "app/api/auth/set-password/route.ts",
-        imports
-      );
-
-      const response = await setPassword(
-        request("/api/auth/set-password", "POST", {
-          password: "new-password",
-        })
-      );
-
-      assert.equal(response.status, eligible ? 200 : 403);
-      assert.equal(calls[0], "reserve_password_setup");
-
-      if (!eligible) {
-        assert.deepEqual(calls, ["reserve_password_setup"]);
-      } else if (claim) {
-        assert.deepEqual(calls, [
-          "reserve_password_setup",
-          "admin-update",
-          "release_password_setup",
-        ]);
-      } else {
-        assert.deepEqual(calls, [
-          "reserve_password_setup",
-          "user-update",
-          "admin-update",
-          "release_password_setup",
-        ]);
-      }
-    }
-  }
+  assert.equal(response.status, 503);
+  assert.match(body.error, /outcome is being checked/);
+  assert.equal(updateStarted, true);
+  assert.equal(finalized, false);
 });
 
-test("registration-claim password page requires an eligible profile", async (t) => {
-  for (const [label, changes, allowed] of [
-    ["active and approved", {}, true],
-    ["pending", { approval_status: "Pending" }, false],
-    ["rejected", { approval_status: "Rejected" }, false],
-    ["inactive", { status: "Inactive" }, false],
-    ["blocked", { is_blocked: true }, false],
-  ]) {
-    await t.test(label, async () => {
-      const { imports } = fixture();
-      const profile = {
-        auth_user_id: "registration-id",
-        is_blocked: false,
-        approval_status: "Approved",
-        status: "Active",
-        ...changes,
-      };
-      imports["next/server"] = { ...imports["next/server"], connection: async () => {} };
-      imports["next/navigation"] = { redirect: (path) => { throw new Error(`redirect:${path}`); } };
-      imports["@/components/set-password-form"] = { SetPasswordForm: () => null };
-      imports["@/lib/registration-claim.mjs"] = {
-        REGISTRATION_CLAIM_COOKIE: "claim",
-        verifyRegistrationClaim: () => "registration-id",
-      };
-      imports["@/lib/supabase-admin"] = {
-        getSupabaseServerConfig: () => ({ serviceRoleKey: "test" }),
-        createSupabaseAdminClient: () => ({
-          from: () => ({
-            select: (columns) => ({
-              eq: () => ({
-                maybeSingle: async () => ({
-                  data: Object.fromEntries(columns.split(",").map((column) => {
-                    const name = column.trim();
-                    return [name, profile[name]];
-                  })),
-                  error: null,
-                }),
-              }),
-            }),
-          }),
-        }),
-      };
-      const { default: SetPasswordPage } = loadRoute("app/set-password/page.tsx", imports);
-      if (allowed) {
-        assert.equal((await SetPasswordPage()).type, "main");
-      } else {
-        await assert.rejects(SetPasswordPage(), { message: "redirect:/register" });
-      }
-    });
+test("password setup links and pending confirmation are not redirected by an unrelated session", async () => {
+  for (const options of [{ signedIn: false }, { approval: "Pending" }, { mustChangePassword: true }, {}]) {
+    const { imports } = fixture(options);
+    const { proxy } = loadRoute("proxy.ts", imports);
+    for (const path of ["/set-password", "/approval-pending"]) {
+      const response = await proxy(request(path));
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("x-middleware-next"), "1");
+    }
   }
 });
 
@@ -348,9 +511,9 @@ test("missing status schema fails closed for login and proxy", async () => {
   assert.equal((await proxy(request("/api/customers"))).status, 503);
 });
 
-test("user management page rejects regular Users in the proxy", async () => {
+test("user management page permits eligible administrators only in the proxy", async () => {
   for (const [role, status] of [["User", 307], ["Admin", 200], ["Superadmin", 200]]) {
-    const { imports } = fixture({ role });
+    const { imports } = fixture({ role, hasGrant: false });
     const { proxy } = loadRoute("proxy.ts", imports);
     const response = await proxy(request("/dashboard/users"));
     assert.equal(response.status, status);
@@ -358,7 +521,7 @@ test("user management page rejects regular Users in the proxy", async () => {
   }
 });
 
-test("protected admin route handlers enforce authorization and allow approved rights writes", async (t) => {
+test("user management and approval routes authorize before invoking business logic", async (t) => {
   const routes = [
     ["users GET", "app/api/admin/users/route.ts", "GET", "/api/admin/users", undefined, "list", 200],
     ["users POST", "app/api/admin/users/route.ts", "POST", "/api/admin/users", { firstName: "Test", lastName: "User", email: "test@example.invalid" }, "provision", 201],
@@ -366,11 +529,12 @@ test("protected admin route handlers enforce authorization and allow approved ri
     ["rights GET", "app/api/admin/users/[id]/rights/route.ts", "GET", "/api/admin/users/2/rights", undefined, "rights", 200],
     ["rights POST", "app/api/admin/users/[id]/rights/route.ts", "POST", "/api/admin/users/2/rights", { rightIds: ["1"] }, "saveRights", 200],
     ["approvals GET", "app/api/admin/approvals/route.ts", "GET", "/api/admin/approvals", undefined, "approvals", 200],
+    ["approval notifications GET", "app/api/admin/approvals/notifications/route.ts", "GET", "/api/admin/approvals/notifications", undefined, "notificationList", 200],
     ["approval PATCH", "app/api/admin/approvals/[id]/route.ts", "PATCH", "/api/admin/approvals/2", { action: "approve" }, "decide", 200],
+    ["approval notification retry", "app/api/admin/approvals/notifications/route.ts", "POST", "/api/admin/approvals/notifications", { eventId: "371ce88b-35f6-4bbc-a174-e6c29cfedd44" }, "dispatch", 200],
   ];
   for (const [label, file, method, path, body, call, success] of routes) {
     await t.test(label, async () => {
-      const superadminOnly = label.startsWith("approval");
       const cases = [
         [{ signedIn: false }, 401],
         [{ role: "User" }, 403],
@@ -380,7 +544,7 @@ test("protected admin route handlers enforce authorization and allow approved ri
         [{ role: "Admin", approval: "Pending" }, 403],
         [{ role: "Admin", approval: "Rejected" }, 403],
         [{ role: "Admin", blocked: true }, 403],
-        [{ role: "Admin" }, superadminOnly ? 403 : success],
+        [{ role: "Admin" }, label.startsWith("approval") ? 403 : success],
         [{ role: "Superadmin" }, success],
       ];
       for (const [options, expected] of cases) {
@@ -388,11 +552,276 @@ test("protected admin route handlers enforce authorization and allow approved ri
         const route = loadRoute(file, imports);
         const response = await route[method](request(path, method, body), { params: Promise.resolve({ id: "2" }) });
         assert.equal(response.status, expected, JSON.stringify(options));
-        if (expected === success && call) assert.deepEqual(calls, [call]);
+        if (expected === success && call) {
+          assert.deepEqual(
+            calls,
+            label === "approval PATCH" ? ["decide", "dispatch"] : [call]
+          );
+        }
         else assert.deepEqual(calls, []);
       }
     });
   }
 });
 
+test("pending searches and approval lists are returned only to Superadmins", async () => {
+  for (const role of ["User", "Admin", "Superadmin"]) {
+    const { imports, calls } = fixture({ role });
+    const pending = { id: "2", email: "pending@example.invalid", status: "Pending" };
+    imports["@/lib/user-management.mjs"].listManagedUsers = async (_admin, actorRole) => {
+      calls.push("list");
+      return actorRole === "Superadmin"
+        ? { status: "ok", users: [pending], total: 1, page: 1, pageSize: 25 }
+        : { status: "forbidden" };
+    };
+    imports["@/lib/user-management.mjs"].listPendingUserApprovals = async () => {
+      calls.push("approvals");
+      return { status: "ok", approvals: [pending] };
+    };
+    for (const [file, path, call] of [
+      ["app/api/admin/users/route.ts", "/api/admin/users?status=Pending&search=pending", "list"],
+      ["app/api/admin/approvals/route.ts", "/api/admin/approvals", "approvals"],
+    ]) {
+      const { GET } = loadRoute(file, imports);
+      const response = await GET(request(path));
+      const body = await response.text();
+      if (role === "Superadmin") {
+        assert.equal(response.status, 200);
+        assert.match(body, /pending@example\.invalid/);
+        assert.match(response.headers.get("cache-control"), /no-store/);
+        assert.ok(calls.includes(call));
+      } else {
+        assert.equal(response.status, 403);
+        assert.doesNotMatch(body, /pending@example\.invalid/);
+        if (role === "Admin" && call === "list") assert.deepEqual(calls, ["list"]);
+        else if (role === "User") assert.deepEqual(calls, []);
+      }
+    }
+  }
+});
+
+test("server pages render user management for administrators and approvals only for Superadmins", async () => {
+  const management = () => null;
+  const sidebar = () => null;
+  const approvalPanel = () => null;
+  const imports = {
+    "next/server": { connection: async () => {} },
+    "next/navigation": { redirect: (path) => { throw new Error(`redirect:${path}`); } },
+    "next/link": { default: () => null },
+    "@/components/dashboard-sidebar": { DashboardSidebar: sidebar },
+    "@/components/user-management": { UserManagement: management },
+    "@/components/superadmin-approval-panel": { SuperadminApprovalPanel: approvalPanel },
+    "@/lib/dashboard-policy.mjs": { MODULES: [], hasRight: () => false },
+    "@/lib/dashboard-stats.mjs": { loadDashboardStats: async () => [] },
+  };
+  function contains(node, type) {
+    if (!node || typeof node !== "object") return false;
+    if (node.type === type) return true;
+    const children = node.props?.children;
+    return Array.isArray(children)
+      ? children.some((child) => contains(child, type))
+      : contains(children, type);
+  }
+  for (const role of ["User", "Admin", "Superadmin"]) {
+    imports["@/lib/require-right"] = {
+      getDashboardAccess: async () => ({ status: "ok", role, admin: {} }),
+    };
+    const userPage = loadRoute("app/dashboard/users/page.tsx", imports).default;
+    const dashboard = loadRoute("app/dashboard/page.tsx", imports).default;
+    if (role !== "User") {
+      const page = await userPage();
+      assert.equal(contains(page, management), true);
+      assert.equal(contains(page, approvalPanel), role === "Superadmin");
+    } else {
+      await assert.rejects(userPage(), /redirect:\/no-access/);
+    }
+    assert.equal(contains(await dashboard(), management), role !== "User");
+  }
+});
+
+test("failed approval does not dispatch an approval notification", async () => {
+  const { imports, calls } = fixture({ role: "Superadmin" });
+  imports["@/lib/user-management.mjs"].decideUserApproval = async () => {
+    calls.push("decide");
+    return { status: "conflict" };
+  };
+  const { PATCH: approve } = loadRoute(
+    "app/api/admin/approvals/[id]/route.ts",
+    imports
+  );
+  const response = await approve(
+    request("/api/admin/approvals/2", "PATCH", { action: "approve" }),
+    { params: Promise.resolve({ id: "2" }) }
+  );
+  assert.equal(response.status, 409);
+  assert.deepEqual(calls, ["decide"]);
+});
+
+test("direct rights APIs enforce the full actor and target matrix", async () => {
+  for (const actor of ["User", "Admin", "Superadmin"]) {
+    for (const target of ["User", "Admin", "Superadmin"]) {
+      for (const method of ["GET", "POST"]) {
+        const { imports, data } = fixture({ role: actor });
+        data.app_user.push({
+          id: "2", role_id: 2, status: "Active", is_blocked: false,
+          approval_status: "Approved", auth_user_id: "target-auth",
+        });
+
+        data.role.push({ id: 2, name: target, status: "Active" });
+        if (actor === "Admin" && target !== "User") {
+          data.role.push({ id: 3, name: "User", status: "Active" });
+        }
+        data.module = [];
+        data.rights = [];
+        const admin = imports["@/lib/supabase-admin"].createSupabaseAdminClient();
+        let writes = 0;
+        admin.rpc = async (name) => {
+          assert.equal(name, "manage_user_permissions_managed_roles");
+          writes++;
+          return { data: 1, error: null };
+        };
+        imports["@/lib/rights-management.mjs"] = rightsRead;
+        imports["@/lib/rights-management-write.mjs"] = rightsWrite;
+        const route = loadRoute("app/api/admin/users/[id]/rights/route.ts", imports);
+        const response = await route[method](
+          request("/api/admin/users/2/rights", method, method === "POST" ? { rightIds: ["1"] } : undefined),
+          { params: Promise.resolve({ id: "2" }) }
+        );
+        const allowed = (actor === "Superadmin" && ["User", "Admin"].includes(target)) ||
+          (actor === "Admin" && target === "User");
+        assert.equal(response.status, allowed ? 200 : actor === "Admin" ? 404 : 403, `${actor} -> ${target} ${method}`);
+        assert.equal(writes, allowed && method === "POST" ? 1 : 0);
+      }
+    }
+  }
+});
+
+test("Admin provisioning response does not expose a pending account or temporary password", async () => {
+  const { imports } = fixture({ role: "Admin" });
+  const { POST } = loadRoute("app/api/admin/users/route.ts", imports);
+  const response = await POST(request("/api/admin/users", "POST", {
+    firstName: "Test", lastName: "User", email: "test@example.invalid",
+  }));
+  assert.equal(response.status, 201);
+  assert.deepEqual(await response.json(), { ok: true });
+});
+
+test("account list renders the permitted actions for each role", () => {
+  const users = ["Superadmin", "Admin", "User"].map((role, index) => ({
+    id: String(index + 1), firstName: role, lastName: "Account",
+    email: `${role.toLowerCase()}@example.invalid`, role, status: "Active", createdAt: null,
+  }));
+  for (const actorRole of ["Admin", "Superadmin"]) {
+    let stateIndex = 0;
+    const displayed = actorRole === "Admin" ? users.slice(1) : users;
+    const imports = {
+      react: {
+        useEffect() {},
+        useState(initial) {
+          const index = stateIndex++;
+          return [index === 0 ? displayed : index === 1 ? displayed.length : index === 7 ? false : initial, () => {}];
+        },
+      },
+      "@/components/admin-user-provisioning-form": { AdminUserProvisioningForm: () => null },
+      "@/components/rights-management": { RightsManagement: () => null },
+    };
+    const { UserManagement } = loadRoute("components/user-management.tsx", imports);
+    const html = renderToStaticMarkup(UserManagement({ actorRole }));
+    const rows = [...html.matchAll(/<tr>(.*?)<\/tr>/g)].map((match) => match[1]);
+    const adminRow = rows.find((row) => row.includes(">admin@example.invalid<"));
+    const userRow = rows.find((row) => row.includes("user@example.invalid"));
+    assert.ok(adminRow && userRow);
+    if (actorRole === "Superadmin") assert.match(adminRow, />Rights</);
+    else assert.doesNotMatch(adminRow, />Rights</);
+    assert.match(userRow, />Rights</);
+    assert.match(userRow, />Edit</);
+    assert.match(userRow, />Block</);
+    if (actorRole === "Admin") {
+      assert.match(adminRow, /—/);
+      assert.doesNotMatch(adminRow, /<button/);
+      assert.doesNotMatch(html, /superadmin@example\.invalid/);
+      assert.doesNotMatch(html, /value="Pending"/);
+    } else {
+      const superadminRow = rows.find((row) => row.includes("superadmin@example.invalid"));
+      assert.ok(superadminRow);
+      assert.doesNotMatch(superadminRow, />Rights</);
+      assert.match(superadminRow, />Edit</);
+      assert.match(adminRow, />Edit</);
+    }
+  }
+});
+
+test("sidebar exposes User Management only to Admin and Superadmin", () => {
+  const React = require("react");
+  const imports = {
+    "next/link": { default: ({ href, children }) => React.createElement("a", { href }, children) },
+    "@/components/logout-button": { LogoutButton: () => null },
+    "@/lib/dashboard-policy.mjs": { MODULES: [], hasRight: () => false },
+  };
+  const { DashboardSidebar } = loadRoute("components/dashboard-sidebar.tsx", imports);
+  for (const role of ["User", "Admin", "Superadmin"]) {
+    const html = renderToStaticMarkup(DashboardSidebar({
+      access: { role, catalogue: [], grants: [] }, active: "/dashboard",
+    }));
+    assert.equal(html.includes("User Management"), role !== "User");
+  }
+});
+
+test("direct account changes cannot target Admin or Superadmin or escalate an Admin", async () => {
+  for (const target of ["Admin", "Superadmin"]) {
+    for (const changes of [{ isBlocked: true }, { isBlocked: false }, { firstName: "X", lastName: "Y" }]) {
+      const { imports, data } = fixture({ role: "Admin" });
+      data.app_user.push({
+        id: "2", role_id: 2, status: "Active", is_blocked: false,
+        approval_status: "Approved", auth_user_id: "target-auth",
+      });
+
+      data.role.push({ id: 2, name: target, status: "Active" });
+      data.role.push({ id: 3, name: "User", status: "Active" });
+      imports["@/lib/user-management.mjs"] = userManagement;
+      const { PATCH } = loadRoute("app/api/admin/users/[id]/route.ts", imports);
+      const response = await PATCH(request("/api/admin/users/2", "PATCH", changes), {
+        params: Promise.resolve({ id: "2" }),
+      });
+      assert.equal(response.status, 404);
+    }
+  }
+  const { imports } = fixture({ role: "Admin" });
+  imports["@/lib/user-management.mjs"] = userManagement;
+  const { PATCH } = loadRoute("app/api/admin/users/[id]/route.ts", imports);
+  for (const [role, status] of [["Admin", 403], ["Superadmin", 400]]) {
+    const response = await PATCH(request("/api/admin/users/2", "PATCH", { role }), {
+      params: Promise.resolve({ id: "2" }),
+    });
+    assert.equal(response.status, status);
+  }
+});
+
+test("direct Admin list API filters protected accounts before count and pagination", async () => {
+  const { imports, data } = fixture({ role: "Admin" });
+  Object.assign(data.app_user[0], {
+    first_name: "Admin", last_name: "Account", email: "admin@example.invalid",
+  });
+  data.role.push({ id: 2, name: "User", status: "Active" });
+  data.role.push({ id: 3, name: "Superadmin", status: "Active" });
+  for (const [id, role_id, approval_status] of [
+    ["2", 2, "Approved"], ["3", 2, "Pending"], ["4", 3, "Approved"],
+  ]) {
+    data.app_user.push({
+      id, role_id, approval_status, first_name: id, last_name: "Account",
+      email: `${id}@example.invalid`, status: "Active", is_blocked: false,
+    });
+  }
+  imports["@/lib/user-management.mjs"] = userManagement;
+  const { GET } = loadRoute("app/api/admin/users/route.ts", imports);
+  const response = await GET(request("/api/admin/users?page=1&pageSize=1"));
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.total, 2);
+  assert.equal(body.users.length, 1);
+  assert.equal(body.users[0].role, "Admin");
+  for (const query of ["role=Superadmin", "status=Pending"]) {
+    assert.equal((await GET(request(`/api/admin/users?${query}`))).status, 403);
+  }
+});
 

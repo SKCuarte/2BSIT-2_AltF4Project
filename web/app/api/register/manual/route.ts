@@ -188,19 +188,26 @@ export async function POST(request: Request) {
       console.error(event, details),
   });
 
-  if (
-    result.status !== 201 ||
-    !("authUserId" in result.body) ||
-    typeof result.body.authUserId !== "string"
-  ) {
+  const created =
+    result.status === 201 &&
+    "authUserId" in result.body &&
+    typeof result.body.authUserId === "string";
+  const existing =
+    result.status === 409 &&
+    "alreadyExists" in result &&
+    result.alreadyExists === true;
+  if (!created && !existing) {
     return NextResponse.json(result.body, {
       status: result.status,
     });
   }
 
   const response = NextResponse.json(
-    { approvalStatus: result.body.approvalStatus },
-    { status: result.status }
+    {
+      message:
+        "If registration can proceed, check your email for a verification link. Otherwise, contact the administrator.",
+    },
+    { status: 202, headers: { "Cache-Control": "no-store" } }
   );
 
   response.cookies.set(REGISTRATION_CLAIM_COOKIE, "", {

@@ -11,6 +11,18 @@ type PendingApproval = {
   role: "User";
 };
 
+type ApprovalNotification = {
+  eventId: string;
+  appUserId: string;
+  firstName: string;
+  email: string;
+  status: "pending" | "retryable" | "sent";
+  attempts: number;
+  nextAttemptAt: string;
+  lastErrorCode: string | null;
+  canRetry: boolean;
+};
+
 function isApprovalList(value: unknown): value is { approvals: PendingApproval[] } {
   return (
     typeof value === "object" &&
@@ -37,6 +49,43 @@ function isApprovalList(value: unknown): value is { approvals: PendingApproval[]
   );
 }
 
+function isNotificationList(
+  value: unknown
+): value is { notifications: ApprovalNotification[] } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "notifications" in value &&
+    Array.isArray(value.notifications) &&
+    value.notifications.every(
+      (notification) =>
+        typeof notification === "object" &&
+        notification !== null &&
+        "eventId" in notification &&
+        typeof notification.eventId === "string" &&
+        "appUserId" in notification &&
+        typeof notification.appUserId === "string" &&
+        "firstName" in notification &&
+        typeof notification.firstName === "string" &&
+        "email" in notification &&
+        typeof notification.email === "string" &&
+        "status" in notification &&
+        (notification.status === "pending" ||
+          notification.status === "retryable" ||
+          notification.status === "sent") &&
+        "attempts" in notification &&
+        typeof notification.attempts === "number" &&
+        "nextAttemptAt" in notification &&
+        typeof notification.nextAttemptAt === "string" &&
+        "lastErrorCode" in notification &&
+        (typeof notification.lastErrorCode === "string" ||
+          notification.lastErrorCode === null) &&
+        "canRetry" in notification &&
+        typeof notification.canRetry === "boolean"
+    )
+  );
+}
+
 function isErrorResponse(value: unknown): value is { error: string } {
   return (
     typeof value === "object" &&
@@ -53,6 +102,9 @@ export function SuperadminApprovalPanel() {
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [notice, setNotice] = useState("");
+  const [notifications, setNotifications] = useState<ApprovalNotification[]>([]);
+  const [notificationError, setNotificationError] = useState("");
+  const [retryingEventId, setRetryingEventId] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -89,7 +141,32 @@ export function SuperadminApprovalPanel() {
       }
     }
 
+    async function loadNotifications() {
+      setNotificationError("");
+      try {
+        const response = await fetch("/api/admin/approvals/notifications");
+        const result: unknown = await response.json();
+        if (cancelled) return;
+        if (!response.ok || !isNotificationList(result)) {
+          setNotificationError(
+            isErrorResponse(result)
+              ? result.error
+              : "Approval email delivery status is unavailable."
+          );
+          setNotifications([]);
+        } else {
+          setNotifications(result.notifications);
+        }
+      } catch {
+        if (!cancelled) {
+          setNotificationError("Approval email delivery status is unavailable.");
+          setNotifications([]);
+        }
+      }
+    }
+
     void loadApprovals();
+    void loadNotifications();
     return () => {
       cancelled = true;
     };
@@ -129,11 +206,57 @@ export function SuperadminApprovalPanel() {
             : `${name} approved. The account can proceed as an active User.`
           : `${name} rejected. The account cannot access the system.`
       );
+      if (
+        action === "approve" &&
+        typeof result === "object" &&
+        result !== null &&
+        "notificationStatus" in result &&
+        result.notificationStatus !== "sent"
+      ) {
+        setNotice(
+          `${name} was approved${approval.isBlocked ? " but remains blocked" : ""}, but the approval email is pending delivery. A Superadmin can retry it below.`
+        );
+      }
       setRefreshKey((value) => value + 1);
     } catch {
       setErrorMessage(`Unable to ${verb} this registration. Please try again.`);
     } finally {
       setSavingId("");
+    }
+  }
+
+  async function retryNotification(notification: ApprovalNotification) {
+    setRetryingEventId(notification.eventId);
+    setErrorMessage("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/admin/approvals/notifications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ eventId: notification.eventId }),
+      });
+      const result: unknown = await response.json();
+      if (!response.ok && response.status !== 202) {
+        setErrorMessage(
+          isErrorResponse(result)
+            ? result.error
+            : "Unable to retry the approval email."
+        );
+        return;
+      }
+      setNotice(
+        typeof result === "object" &&
+          result !== null &&
+          "status" in result &&
+          result.status === "sent"
+          ? `Approval email sent to ${notification.email}.`
+          : `Approval email for ${notification.email} remains pending.`
+      );
+      setRefreshKey((value) => value + 1);
+    } catch {
+      setErrorMessage("Unable to retry the approval email.");
+    } finally {
+      setRetryingEventId("");
     }
   }
 
@@ -154,6 +277,56 @@ export function SuperadminApprovalPanel() {
 
       {notice && <p className="um-notice" role="status">{notice}</p>}
       {errorMessage && <p className="msg" role="alert">{errorMessage}</p>}
+
+      <div className="um-approval-notifications">
+        <h3>Approval email delivery</h3>
+        {notificationError ? (
+          <p className="msg" role="alert">{notificationError}</p>
+        ) : notifications.length === 0 ? (
+          <p className="um-approval-state">No approval emails need retry.</p>
+        ) : (
+          <ul className="um-approval-list">
+            {notifications.map((notification) => {
+              const retryAt = Date.parse(notification.nextAttemptAt);
+              const retryAvailable = notification.canRetry;
+              return (
+                <li className="um-approval-card" key={notification.eventId}>
+                  <div className="um-approval-card-main">
+                    <div>
+                      <h4>{notification.firstName || "Applicant"}</h4>
+                      <p>{notification.email}</p>
+                    </div>
+                    <span>
+                      {notification.status} · {notification.attempts} attempt(s)
+                      {notification.lastErrorCode
+                        ? ` · ${notification.lastErrorCode}`
+                        : ""}
+                    </span>
+                  </div>
+                  {!retryAvailable && Number.isFinite(retryAt) && (
+                    <p className="um-approval-state">
+                      Retry available {new Date(retryAt).toLocaleString()}.
+                    </p>
+                  )}
+                  <button
+                    className="um-approval-button"
+                    disabled={
+                      !retryAvailable ||
+                      retryingEventId === notification.eventId
+                    }
+                    onClick={() => void retryNotification(notification)}
+                    type="button"
+                  >
+                    {retryingEventId === notification.eventId
+                      ? "Retrying…"
+                      : "Retry email"}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
 
       {loading ? (
         <p className="um-approval-state" role="status">Loading pending registrations…</p>

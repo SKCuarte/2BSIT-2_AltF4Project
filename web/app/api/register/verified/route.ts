@@ -29,13 +29,27 @@ export async function POST(request: Request) {
     );
   }
 
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return NextResponse.json(
+      { error: "Invalid verification link." },
+      { status: 400 }
+    );
+  }
+
+  const hasAccessToken = "accessToken" in body;
+  const hasTokenHash = "tokenHash" in body;
+  const accessToken = "accessToken" in body ? body.accessToken : undefined;
+  const tokenHash = "tokenHash" in body ? body.tokenHash : undefined;
   if (
-    typeof body !== "object" ||
-    body === null ||
-    !("accessToken" in body) ||
-    typeof body.accessToken !== "string" ||
-    body.accessToken.length < 20 ||
-    body.accessToken.length > 8192
+    hasAccessToken === hasTokenHash ||
+    (hasAccessToken &&
+      (typeof accessToken !== "string" ||
+        accessToken.length < 20 ||
+        accessToken.length > 8192)) ||
+    (hasTokenHash &&
+      (typeof tokenHash !== "string" ||
+        tokenHash.length === 0 ||
+        tokenHash.length > 8192))
   ) {
     return NextResponse.json(
       { error: "Invalid verification link." },
@@ -50,8 +64,22 @@ export async function POST(request: Request) {
     },
   });
 
-  // Validate the access token directly with Supabase Auth.
-  const { data, error } = await auth.auth.getUser(body.accessToken);
+  // Supabase Auth validates either the invitation session token or token hash.
+  let verification;
+  if (typeof accessToken === "string") {
+    verification = await auth.auth.getUser(accessToken);
+  } else if (typeof tokenHash === "string") {
+    verification = await auth.auth.verifyOtp({
+      token_hash: tokenHash,
+      type: "invite",
+    });
+  } else {
+    return NextResponse.json(
+      { error: "Invalid verification link." },
+      { status: 400 }
+    );
+  }
+  const { data, error } = verification;
   const user = data.user;
 
   if (

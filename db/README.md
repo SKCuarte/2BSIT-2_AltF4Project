@@ -91,7 +91,7 @@ Expected: psql reports `CREATE ROLE`, `CREATE DATABASE`, and `GRANT`; `\password
    ```text
    npm run db:status
    ```
-   Expected on a fresh database before migration: migrations `001` through `012` are `PENDING`.
+   Expected on a fresh database before migration: migrations `001` through `015` are `PENDING`.
 3. Apply migrations:
    ```text
    npm run db:migrate
@@ -112,12 +112,12 @@ Expected: psql reports `CREATE ROLE`, `CREATE DATABASE`, and `GRANT`; `\password
    distinguish projects. These settings are safeguards, not proof that a target
    is non-production; verify the DEV project independently before running the
    command. `db:reset` has different guards.
-   Expected: all twelve migrations are reported as applied and recorded in `public.schema_migrations`, in filename order.
+   Expected: all twenty migrations are reported as applied and recorded in `public.schema_migrations`, in filename order.
 4. Confirm migration status:
    ```text
    npm run db:status
    ```
-   Expected: all twelve migrations are `APPLIED`, in this order:
+   Expected: all twenty migrations are `APPLIED`, in this order:
    ```text
    001_hope_base_structure.sql
    002_hope_sample_data.sql
@@ -131,6 +131,14 @@ Expected: psql reports `CREATE ROLE`, `CREATE DATABASE`, and `GRANT`; `\password
    010_admin_implicit_effective_rights.sql
    011_require_verified_registration_email.sql
    012_reserve_password_setup_eligibility.sql
+   013_grant_service_role_catalogue_read.sql
+   014_enforce_superadmin_user_rights_policy.sql
+   015_superadmin_only_implicit_rights.sql
+   016_lock_down_permission_rpc_writes.sql
+   017_approval_notification_outbox.sql
+   018_approval_setup_redemption_recovery.sql
+   019_restrict_permission_targets_to_users.sql
+   020_admin_rights_and_role_transition.sql
    ```
 5. Run repeatable seed scripts:
    ```text
@@ -171,11 +179,11 @@ CREATE SCHEMA IF NOT EXISTS auth;
 CREATE TABLE IF NOT EXISTS auth.users (
    id UUID PRIMARY KEY, email TEXT, email_confirmed_at TIMESTAMPTZ
 );
-INSERT INTO auth.users (id) VALUES
-   ('00000000-0000-4000-8000-000000000001'),
-   ('00000000-0000-4000-8000-000000000002'),
-   ('00000000-0000-4000-8000-000000000003'),
-   ('00000000-0000-4000-8000-000000000004')
+INSERT INTO auth.users (id, email, email_confirmed_at) VALUES
+   ('00000000-0000-4000-8000-000000000001', 'verify.user@example.invalid', CURRENT_TIMESTAMP),
+   ('00000000-0000-4000-8000-000000000002', 'verify.admin@example.invalid', CURRENT_TIMESTAMP),
+   ('00000000-0000-4000-8000-000000000003', 'verify.superadmin@example.invalid', CURRENT_TIMESTAMP),
+   ('00000000-0000-4000-8000-000000000004', 'verify.grantor@example.invalid', CURRENT_TIMESTAMP)
 ON CONFLICT (id) DO NOTHING;
 GRANT USAGE ON SCHEMA auth TO hope_app;
 GRANT REFERENCES ON TABLE auth.users TO hope_app;
@@ -184,8 +192,9 @@ GRANT SELECT ON TABLE auth.users TO hope_app;
 ```
 
 Migration 004 requires both `app_user` and any existing `profiles` table to be empty.
-After migration 011, `db/verification/user_management_verification.sql` needs
-updated verified-email fixtures before it can pass. The separate
+After migration 011, `db/verification/user_management_verification.sql` requires
+the matching verified-email fixtures above. `ON CONFLICT DO NOTHING` will not
+repair existing fixture rows; use a clean disposable database. The separate
 `db/verification/registration_email_verification.sql` is prepared for the
 disposable stub and must be run as a local database administrator. Neither
 script has been verified against a database for this change.
@@ -250,7 +259,7 @@ SELECT filename, checksum, applied_at FROM public.schema_migrations ORDER BY fil
 \quit
 ```
 
-After all twelve migrations are applied, the final query returns twelve rows. `npm run db:status` should show each migration as `APPLIED` or `PENDING`.
+After all twenty migrations are applied, the final query returns twenty rows. `npm run db:status` should show each migration as `APPLIED` or `PENDING`.
 
 ## Development Reset
 

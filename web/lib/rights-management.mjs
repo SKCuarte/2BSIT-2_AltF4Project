@@ -1,4 +1,5 @@
 ﻿import { getManageableUser } from "./user-management.mjs";
+import { getRightsWritePolicyDecision } from "./rights-management-policy.mjs";
 
 const ACTIVE_MODULE_CODES = new Set([
   "CUSTOMER",
@@ -25,6 +26,13 @@ function validId(value) {
 export async function loadManagedUserRights(admin, actorRole, targetId) {
   const target = await getManageableUser(admin, actorRole, targetId);
   if (target.status !== "ok") return target;
+  if (!getRightsWritePolicyDecision({ actorRole, targetRole: target.role }).allowed) {
+    return { status: "forbidden" };
+  }
+  if (target.account.approval_status !== "Approved" || target.account.is_blocked !== false ||
+      !target.schema.statusColumn || target.account[target.schema.statusColumn] !== "Active") {
+    return { status: "forbidden" };
+  }
 
   const { data: modules, error: moduleError, count: moduleCount } =
     await admin

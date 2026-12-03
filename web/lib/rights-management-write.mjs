@@ -156,9 +156,13 @@ export async function saveManagedUserRights(
   if (!policy.allowed) {
     return { status: "forbidden", code: policy.code };
   }
+  if (target.account.approval_status !== "Approved" || target.account.is_blocked !== false ||
+      !target.schema.statusColumn || target.account[target.schema.statusColumn] !== "Active") {
+    return { status: "forbidden" };
+  }
 
   const { data, error } = await admin.rpc(
-    "manage_user_permissions",
+    "manage_user_permissions_managed_roles",
     {
       p_actor_id: normalizedActorId,
       p_target_user_id: normalizedTargetId,

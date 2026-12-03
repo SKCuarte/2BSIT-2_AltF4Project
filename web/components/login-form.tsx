@@ -12,6 +12,7 @@ const errorMessages: Record<string, string> = {
   profile_missing:
     "An application profile is not linked to this account. Contact the administrator.",
   configuration: "Sign-in is temporarily unavailable.",
+  setup_required: "Use the password setup link sent in your approval email before signing in.",
 };
 
 const noticeMessages: Record<string, string> = {
@@ -53,9 +54,7 @@ export function LoginForm() {
       }
 
       setPassword("");
-      router.replace(
-        result?.redirect === "/set-password" ? "/set-password" : "/dashboard"
-      );
+      router.replace("/dashboard");
       router.refresh();
     } catch {
       setMessage("Sign-in service is unavailable. Please try again.");

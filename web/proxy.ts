@@ -31,10 +31,11 @@ export async function proxy(request: NextRequest) {
   const isApi = pathname.startsWith("/api/");
   const isLoginPage = pathname === "/login";
   const isPublicRegistrationPage = pathname === "/register";
+  const isPublicWorkflowPage = pathname === "/approval-pending" || pathname === "/set-password";
   const config = getSupabaseServerConfig();
 
   if (!config) {
-    if (isLoginPage || isPublicRegistrationPage) return NextResponse.next();
+    if (isLoginPage || isPublicRegistrationPage || isPublicWorkflowPage) return NextResponse.next();
     if (isApi) return NextResponse.json({ error: "Access verification is unavailable." }, { status: 503 });
     return NextResponse.redirect(
       new URL("/login?error=configuration", request.url)
@@ -58,19 +59,24 @@ export async function proxy(request: NextRequest) {
   });
 
   const { data, error } = await supabase.auth.getUser();
+  if (isPublicWorkflowPage) return response;
   if (!data.user || error) {
     if (
-  pathname === "/" ||
-  isLoginPage ||
-  isPublicRegistrationPage ||
-  pathname === "/set-password" ||
+      pathname === "/" ||
+      isLoginPage ||
+      isPublicRegistrationPage ||
       pathname === "/reset-password" ||
       pathname === "/auth/callback" ||
       pathname === "/auth/recovery-callback"
     ) {
       return response;
     }
-    if (isApi) return copyCookies(response, NextResponse.json({ error: "Sign in required." }, { status: 401 }));
+    if (isApi) {
+      return copyCookies(response, NextResponse.json(
+        { error: "Sign in required." },
+        { status: 401 }
+      ));
+    }
     return redirectWithCookies(request, response, "/login");
   }
 
@@ -109,7 +115,12 @@ export async function proxy(request: NextRequest) {
   if ("redirect" in decision && typeof decision.redirect === "string") {
     if (decision.redirect.startsWith("/login?")) {
       await supabase.auth.signOut({ scope: "local" });
-      if (isApi) return copyCookies(response, NextResponse.json({ error: "Sign in required." }, { status: 401 }));
+      if (isApi) return copyCookies(response, NextResponse.json(
+        { error: decision.redirect === "/login?error=setup_required"
+          ? "Complete password setup using the approval email."
+          : "Sign in required." },
+        { status: decision.redirect === "/login?error=setup_required" ? 403 : 401 }
+      ));
       return redirectWithCookies(request, response, decision.redirect);
     }
 
@@ -131,7 +142,8 @@ export async function proxy(request: NextRequest) {
     }
     const allowed = access.status === "ok" && (
       requirement ? !requirement.unsupported && hasRight(access, requirement.module) :
-      isUsers ? access.role !== "User" : access.role === "Superadmin"
+      isUsers ? access.role === "Superadmin" || access.role === "Admin" :
+      access.role === "Superadmin"
     );
     if (!allowed) {
       return isApi

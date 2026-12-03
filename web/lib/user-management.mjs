@@ -2,6 +2,7 @@ import {
   findActiveRoleId,
   findAppUserRoleColumn,
 } from "./role-lookup.mjs";
+import { createApprovalNotificationJob } from "./approval-notifications.mjs";
 
 const VALID_STATUSES = new Set([
   "Active",
@@ -13,13 +14,15 @@ const VALID_STATUSES = new Set([
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
 
 export function getVisibleManagedRoles(actorRole) {
-  if (actorRole === "Admin") return ["User"];
-  if (actorRole === "Superadmin") return ["User", "Admin"];
+  if (actorRole === "Superadmin") return ["User", "Admin", "Superadmin"];
+  if (actorRole === "Admin") return ["User", "Admin"];
   return [];
 }
 
 export function canManageRole(actorRole, targetRole) {
-  return getVisibleManagedRoles(actorRole).includes(targetRole);
+  return actorRole === "Superadmin"
+    ? ["User", "Admin", "Superadmin"].includes(targetRole)
+    : actorRole === "Admin" && targetRole === "User";
 }
 
 export function getManagedAccountStatus(account) {
@@ -43,12 +46,13 @@ export function validateUserListQuery(value) {
 
   if (
     search.length > 100 ||
-    !Number.isInteger(page) ||
+    !Number.isSafeInteger(page) ||
     page < 1 ||
     !Number.isInteger(pageSize) ||
     pageSize < 1 ||
     pageSize > 100 ||
-    (role !== null && !["User", "Admin"].includes(role)) ||
+    !Number.isSafeInteger(page * pageSize - 1) ||
+    (role !== null && !["User", "Admin", "Superadmin"].includes(role)) ||
     (status !== null && !VALID_STATUSES.has(status))
   ) {
     return null;
@@ -191,6 +195,8 @@ export async function listManagedUsers(admin, actorRole, rawQuery) {
 
   const visibleRoles = getVisibleManagedRoles(actorRole);
   if (visibleRoles.length === 0) return { status: "forbidden" };
+  if (actorRole === "Admin" && options.status === "Pending") return { status: "forbidden" };
+  if (options.role && !visibleRoles.includes(options.role)) return { status: "forbidden" };
 
   const schema = await getUserSchema(admin);
   if (schema.error) {
@@ -221,9 +227,6 @@ export async function listManagedUsers(admin, actorRole, rawQuery) {
     roleValues = visibleRoles.filter((role) => role === options.role);
   }
 
-  if (options.role && !canManageRole(actorRole, options.role)) {
-    return { status: "forbidden" };
-  }
   if (roleValues.length === 0) {
     return {
       status: "ok",
@@ -249,6 +252,7 @@ export async function listManagedUsers(admin, actorRole, rawQuery) {
     .from("app_user")
     .select(columns.join(", "), { count: "exact" })
     .in(schema.roleColumn, roleValues);
+  if (actorRole === "Admin") query = query.neq("approval_status", "Pending");
   query = filterSearch(query, options.search);
   query = filterStatus(query, options.status, schema.statusColumn);
   if (!query) {
@@ -282,7 +286,8 @@ export async function listManagedUsers(admin, actorRole, rawQuery) {
             : account.role;
         return { account, role };
       })
-      .filter(({ role }) => canManageRole(actorRole, role))
+      .filter(({ role, account }) => visibleRoles.includes(role) &&
+        (actorRole !== "Admin" || account.approval_status !== "Pending"))
       .map(({ account, role }) => ({
         id: String(account.id),
         firstName: account.first_name,
@@ -336,6 +341,7 @@ export async function listPendingUserApprovals(admin) {
     .select(columns.join(", "))
     .eq(schema.roleColumn, userRole)
     .eq("approval_status", "Pending")
+    .not("email_verified_at", "is", null)
     .order("id", { ascending: true });
   if (error) return { status: "unavailable", code: roleErrorCode(error) };
 
@@ -379,19 +385,17 @@ export async function decideUserApproval(admin, targetId, decision) {
     userRole = role.id;
   }
 
-  const values = {
-    approval_status: decision === "approve" ? "Approved" : "Rejected",
-    ...(decision === "approve" && schema.statusColumn
-      ? { [schema.statusColumn]: "Active" }
-      : {}),
-  };
+  if (decision === "approve") {
+    return createApprovalNotificationJob(admin, targetId);
+  }
+
+  const values = { approval_status: "Rejected" };
   let query = admin
     .from("app_user")
     .update(values)
     .eq("id", targetId)
     .eq(schema.roleColumn, userRole)
     .eq("approval_status", "Pending");
-  if (decision === "approve") query = query.not("email_verified_at", "is", null);
   const { data, error } = await query
     .select("id, is_blocked")
     .maybeSingle();
@@ -407,9 +411,22 @@ export async function decideUserApproval(admin, targetId, decision) {
 
 export async function getManageableUser(admin, actorRole, targetId) {
   if (!isAppUserId(targetId)) return { status: "invalid" };
+  if (!["Superadmin", "Admin"].includes(actorRole)) return { status: "forbidden" };
   const schema = await getUserSchema(admin);
   if (schema.error) {
     return { status: "unavailable", code: roleErrorCode(schema.error) };
+  }
+  let adminUserRole;
+  if (actorRole === "Admin") {
+    if (schema.roleColumn === "role_id") {
+      const roleResult = await findActiveRoleId(admin, "User");
+      if (roleResult.error || roleResult.roleId === null) {
+        return { status: "unavailable", code: roleErrorCode(roleResult.error) };
+      }
+      adminUserRole = roleResult.roleId;
+    } else {
+      adminUserRole = "User";
+    }
   }
 
   const accountColumns = [
@@ -420,13 +437,20 @@ export async function getManageableUser(admin, actorRole, targetId) {
     "is_blocked",
     ...(schema.statusColumn ? [schema.statusColumn] : []),
   ];
-  const { data: account, error } = await admin
+  let accountQuery = admin
     .from("app_user")
     .select(accountColumns.join(", "))
-    .eq("id", targetId)
-    .maybeSingle();
+    .eq("id", targetId);
+  if (actorRole === "Admin") {
+    accountQuery = accountQuery.eq(schema.roleColumn, adminUserRole).neq("approval_status", "Pending");
+  }
+  const { data: account, error } = await accountQuery.maybeSingle();
   if (error) return { status: "unavailable", code: roleErrorCode(error) };
   if (!account) return { status: "not_found" };
+  if (actorRole === "Admin" &&
+      (String(account[schema.roleColumn]) !== String(adminUserRole) || account.approval_status === "Pending")) {
+    return { status: "not_found" };
+  }
 
   let role;
   if (schema.roleColumn === "role_id") {
@@ -444,11 +468,6 @@ export async function getManageableUser(admin, actorRole, targetId) {
     role = account.role;
   }
 
-  if (role === "Superadmin") {
-    return actorRole === "Superadmin"
-      ? { status: "protected" }
-      : { status: "forbidden" };
-  }
   if (!canManageRole(actorRole, role)) return { status: "forbidden" };
   return { status: "ok", account, schema, role };
 }
@@ -457,7 +476,8 @@ export async function updateManagedUser(
   admin,
   actorRole,
   targetId,
-  rawChanges
+  rawChanges,
+  actorAuthUserId
 ) {
   if (!isAppUserId(targetId)) return { status: "invalid" };
   const changes = validateUserChanges(rawChanges);
@@ -468,6 +488,8 @@ export async function updateManagedUser(
 
   const target = await getManageableUser(admin, actorRole, targetId);
   if (target.status !== "ok") return target;
+  if (target.role === "Superadmin" && changes.type !== "profile") return { status: "protected" };
+  if (changes.type === "block" && target.role !== "User") return { status: "forbidden" };
 
   if (changes.type === "role") {
     if (
@@ -478,6 +500,26 @@ export async function updateManagedUser(
     ) {
       return { status: "ineligible" };
     }
+    if (target.schema.roleColumn !== "role_id" || !target.schema.statusColumn ||
+        typeof actorAuthUserId !== "string" || !actorAuthUserId) {
+      return { status: "unavailable", code: "role_change_schema_unavailable" };
+    }
+    const { data: actor, error: actorError } = await admin
+      .from("app_user")
+      .select("id")
+      .eq("auth_user_id", actorAuthUserId)
+      .maybeSingle();
+    if (actorError || !actor) {
+      return { status: "unavailable", code: actorError?.code ?? "actor_not_found" };
+    }
+    const { data, error } = await admin.rpc("change_managed_user_role", {
+      p_actor_id: String(actor.id),
+      p_target_user_id: targetId,
+      p_expected_role: target.role,
+      p_new_role: changes.role,
+    });
+    if (error) return { status: "unavailable", code: error.code ?? "role_change_failed" };
+    return data === true ? { status: "ok" } : { status: "conflict" };
   }
 
   let values;
@@ -488,17 +530,6 @@ export async function updateManagedUser(
     };
   } else if (changes.type === "block") {
     values = { is_blocked: changes.isBlocked };
-  } else if (target.schema.roleColumn === "role_id") {
-    const roleResult = await findActiveRoleId(admin, changes.role);
-    if (roleResult.error || roleResult.roleId === null) {
-      return {
-        status: "unavailable",
-        code: roleErrorCode(roleResult.error ?? { code: "active_role_missing" }),
-      };
-    }
-    values = { role_id: roleResult.roleId };
-  } else {
-    values = { role: changes.role };
   }
 
   let query = admin
@@ -506,20 +537,11 @@ export async function updateManagedUser(
     .update(values)
     .eq("id", targetId)
     .eq(target.schema.roleColumn, target.account[target.schema.roleColumn]);
-  if (changes.type === "role") {
-    query = query
-      .eq("approval_status", "Approved")
-      .eq("is_blocked", false);
-    if (target.schema.statusColumn) {
-      query = query.eq(target.schema.statusColumn, "Active");
-    }
-  }
+  if (actorRole === "Admin") query = query.neq("approval_status", "Pending");
   const { data, error } = await query.select("id").maybeSingle();
   if (error) return { status: "unavailable", code: roleErrorCode(error) };
   if (!data) {
-    return changes.type === "role"
-      ? { status: "conflict" }
-      : { status: "not_found" };
+    return { status: "not_found" };
   }
   return { status: "ok" };
 }

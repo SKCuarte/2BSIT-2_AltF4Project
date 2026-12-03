@@ -22,7 +22,7 @@ export function DashboardSidebar({
       name: module.name,
       href: `/dashboard/${module.slug}`,
     })),
-    ...(access.role !== "User"
+    ...(access.role === "Superadmin" || access.role === "Admin"
       ? [{ name: "User Management", href: "/dashboard/users" }]
       : []),
     ...(access.role === "Superadmin"

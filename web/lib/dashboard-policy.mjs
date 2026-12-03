@@ -25,7 +25,7 @@ export function hasRight(access, module, action) {
     return false;
   }
 
-  if (access.role === "Admin" || access.role === "Superadmin") {
+  if (access.role === "Superadmin") {
     return true;
   }
 

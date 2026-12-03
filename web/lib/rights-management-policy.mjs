@@ -1,8 +1,3 @@
-const MANAGEABLE_ROLES = {
-  Admin: ["User"],
-  Superadmin: ["User", "Admin"],
-};
-
 export function getRightsWritePolicyDecision(context) {
   if (
     typeof context !== "object" ||
@@ -13,19 +8,11 @@ export function getRightsWritePolicyDecision(context) {
     return { allowed: false, code: "invalid_policy_context" };
   }
 
-  const manageableRoles = MANAGEABLE_ROLES[context.actorRole];
-
-  if (!manageableRoles) {
-    return { allowed: false, code: "forbidden" };
+  if (
+    (context.actorRole === "Admin" && context.targetRole === "User") ||
+    (context.actorRole === "Superadmin" && ["User", "Admin"].includes(context.targetRole))
+  ) {
+    return { allowed: true };
   }
-
-  if (context.targetRole === "Superadmin") {
-    return { allowed: false, code: "protected" };
-  }
-
-  if (!manageableRoles.includes(context.targetRole)) {
-    return { allowed: false, code: "forbidden" };
-  }
-
-  return { allowed: false, code: "policy_pending" };
+  return { allowed: false, code: "forbidden" };
 }

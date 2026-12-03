@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   getPasswordValidationError,
+  hasRecoveryClaim,
   PASSWORD_RECOVERY_STORAGE_KEY,
 } from "@/lib/password-recovery.mjs";
 import { getSupabaseClient } from "@/lib/supabase";
@@ -26,14 +27,14 @@ export function ResetPasswordForm() {
     async function verifyRecoverySession() {
       try {
         const supabase = getSupabaseClient();
-        const { data, error } = await supabase.auth.getUser();
-        const recoveryUserId = window.sessionStorage.getItem(
-          PASSWORD_RECOVERY_STORAGE_KEY
-        );
+        const { data, error } = await supabase.auth.getSession();
+        const claims = data.session
+          ? await supabase.auth.getClaims(data.session.access_token)
+          : null;
 
         if (active) {
           setRecoveryStatus(
-            !error && data.user && recoveryUserId === data.user.id
+            !error && claims && !claims.error && hasRecoveryClaim(claims.data?.claims)
               ? "ready"
               : "invalid"
           );
@@ -69,31 +70,59 @@ export function ResetPasswordForm() {
     setIsSubmitting(true);
     try {
       const supabase = getSupabaseClient();
-      const { error } = await supabase.auth.updateUser({ password });
-      if (error) {
-        setMessage(
-          "Unable to update your password. Check the password and try again."
-        );
+      const { data, error } = await supabase.auth.getSession();
+      if (error || !data.session) {
+        setRecoveryStatus("invalid");
+        return;
+      }
+      const response = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${data.session.access_token}`,
+        },
+        body: JSON.stringify({ password }),
+      });
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+          setRecoveryStatus("invalid");
+          return;
+        }
+        setMessage(response.status >= 500
+          ? "The update could not be confirmed. Try signing in before retrying."
+          : "Unable to update your password. Check the password and try again.");
         return;
       }
 
-      const { error: signOutError } = await supabase.auth.signOut({
-        scope: "local",
-      });
-      if (signOutError) {
+      setRecoveryStatus("invalid");
+      setPassword("");
+      setConfirmPassword("");
+      try {
+        window.sessionStorage.removeItem(PASSWORD_RECOVERY_STORAGE_KEY);
+      } catch {
+        console.error("Could not clear obsolete recovery state.");
+      }
+      const result = await response.json().catch(() => null);
+      let signOutFailed = false;
+      try {
+        const { error: signOutError } = await supabase.auth.signOut({
+          scope: "local",
+        });
+        signOutFailed = !!signOutError;
+      } catch {
+        signOutFailed = true;
+      }
+      if (signOutFailed && result?.sessionClosed !== true) {
         setMessage(
           "Your password was changed, but the recovery session could not be closed. Sign out and sign in again."
         );
         return;
       }
 
-      window.sessionStorage.removeItem(PASSWORD_RECOVERY_STORAGE_KEY);
-      setPassword("");
-      setConfirmPassword("");
       router.replace("/login?notice=password_reset");
       router.refresh();
     } catch {
-      setMessage("Password reset is temporarily unavailable. Please try again.");
+      setMessage("The update could not be confirmed. Try signing in before retrying.");
     } finally {
       setIsSubmitting(false);
     }
@@ -107,8 +136,7 @@ export function ResetPasswordForm() {
     return (
       <>
         <p className="msg" role="alert">
-          This password reset link is invalid or has expired. Request a new link
-          to continue.
+          {message || "This password reset link is invalid or has expired. Request a new link to continue."}
         </p>
         <p className="auth-alternate">
           <Link href="/forgot-password">Request another reset link</Link>

@@ -50,7 +50,7 @@ export async function loadDashboardAccess(admin, authUserId) {
     console.error("Dashboard rights catalogue is invalid.");
     return { status: "unavailable" };
   }
-  if (role !== "User") return { status: "ok", role, catalogue, grants: [] };
+  if (role === "Superadmin") return { status: "ok", role, catalogue, grants: [] };
 
   const { data: permissions, error: permissionError, count: permissionCount } = await admin.from("user_permission")
     .select("right_id", { count: "exact" }).eq("user_id", account.id).eq("status", "Active");

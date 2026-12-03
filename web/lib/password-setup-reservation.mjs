@@ -18,6 +18,21 @@ export async function withPasswordSetupReservation(admin, authUserId, updatePass
   }
   if (reservation.data !== true) return "ineligible";
 
+  return withClaimedPasswordSetupReservation(
+    admin,
+    authUserId,
+    reservationId,
+    updatePassword
+  );
+}
+
+export async function withClaimedPasswordSetupReservation(
+  admin,
+  authUserId,
+  reservationId,
+  updatePassword
+) {
+  const args = { p_auth_user_id: authUserId, p_reservation_id: reservationId };
   try {
     const result = await updatePassword();
     if (result.error || result.data?.user?.id !== authUserId) {

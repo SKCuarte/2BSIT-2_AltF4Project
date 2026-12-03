@@ -126,26 +126,22 @@ test("incomplete or unavailable catalogue and assignment counts fail closed", as
   );
 });
 
-test("administrators have implicit module rights but cannot use unknown actions", async () => {
-  for (const role of ["Admin", "Superadmin"]) {
-    const admin = mockAdmin({ role });
-    const access = await loadDashboardAccess(admin, "auth-id");
+test("only Superadmins receive implicit rights; Admins require active assignments", async () => {
+  const superadmin = mockAdmin({ role: "Superadmin", permissions: [] });
+  const implicit = await loadDashboardAccess(superadmin, "auth-id");
+  assert.equal(hasRight(implicit, "PRODUCT", "ADD"), true);
+  assert.equal(hasRight(implicit, "PRODUCT", "BOGUS"), false);
+  assert.equal(superadmin.calls.some((call) => call.table === "user_permission"), false);
 
-    for (const entry of MODULES) {
-      assert.equal(hasRight(access, entry.code), true);
-    }
-
-    assert.equal(hasRight(access, "PRODUCT", "ADD"), true);
-    assert.equal(hasRight(access, "PRODUCT", "BOGUS"), false);
-    assert.equal(hasRight(access, "PRODUCT", ""), false);
-    assert.equal(hasRight(access, "PRODUCT", null), false);
-    assert.equal(hasRight(access, "BOGUS"), false);
-
-    assert.equal(
-      admin.calls.some((call) => call.table === "user_permission"),
-      false
-    );
-  }
+  const permissions = [{ right_id: 1 }];
+  const admin = mockAdmin({ role: "Admin", permissions });
+  const granted = await loadDashboardAccess(admin, "auth-id");
+  assert.equal(hasRight(granted, "CUSTOMER", "ADD"), true);
+  assert.equal(hasRight(granted, "CUSTOMER", "EDIT"), false);
+  assert.equal(hasRight(granted, "PRODUCT", "ADD"), false);
+  permissions.length = 0;
+  assert.equal(hasRight(await loadDashboardAccess(admin, "auth-id"), "CUSTOMER"), false);
+  assert.equal((await loadDashboardAccess(mockAdmin({ role: "Admin", failure: "user_permission" }), "auth-id")).status, "unavailable");
 });
 
 test("an explicitly invalid action never becomes a module-level check", async () => {
@@ -419,7 +415,7 @@ test("all missing dashboard tables are reported without fabricating counts", asy
   );
 
   const access = {
-    role: "Admin",
+    role: "Superadmin",
     catalogue: MODULES.map((entry) => ({
       module: entry.code,
       action: "ADD",

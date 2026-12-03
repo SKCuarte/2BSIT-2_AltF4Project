@@ -19,12 +19,14 @@ export default function VerifyEmailPage() {
     // Remove verification tokens from the visible browser URL.
     window.history.replaceState(null, "", window.location.pathname);
 
-    void verifyRegistrationEmail(fragment, (accessToken: string) =>
-      fetch("/api/register/verified", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ accessToken }),
-      })
+    void verifyRegistrationEmail(
+      fragment,
+      (token: { accessToken: string } | { tokenHash: string }) =>
+        fetch("/api/register/verified", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(token),
+        })
     )
       .then((result) => {
         setMessage(

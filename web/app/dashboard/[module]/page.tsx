@@ -13,7 +13,7 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
   if (!entry && slug !== "system-settings") notFound();
   const access = entry ? await requireRight(entry.code) : await getDashboardAccess();
   if (access.status === "unauthenticated") redirect("/login");
-  if (access.status === "password") redirect("/set-password");
+  if (access.status === "password") redirect("/login?error=setup_required");
   if (access.status === "forbidden" || (access.status === "ok" && !entry && access.role !== "Superadmin")) redirect("/no-access");
   if (access.status !== "ok") {
     return <main className="registration-page"><section className="registration-card" role="alert">

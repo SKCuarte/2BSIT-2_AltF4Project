@@ -59,8 +59,12 @@ export default function Home() {
 
       setRequestSubmitted(true);
       if (result.status === "approved") {
-        router.replace(result.needsPassword ? "/set-password" : "/dashboard");
-        router.refresh();
+        setMessage(
+          result.needsPassword
+            ? "Your account is approved. Use the password setup link sent in your approval email."
+            : "Your account is approved. You can sign in."
+        );
+        setMessageType("success");
         return;
       }
       setMessage(
@@ -75,7 +79,7 @@ export default function Home() {
       );
       setMessageType(requestSubmitted ? "neutral" : "error");
     }
-  }, [requestSubmitted, router]);
+  }, [requestSubmitted]);
 
   useEffect(() => {
     const initialCheck = window.setTimeout(() => {
@@ -115,10 +119,8 @@ export default function Home() {
       }
 
       setRequestSubmitted(true);
-      setMessage(
-        "Check your email and open the verification link before an administrator can approve your account."
-      );
-      setMessageType("success");
+      router.replace("/approval-pending");
+      router.refresh();
     } catch {
       setMessage("Registration service is unavailable. Please try again later.");
       setMessageType("error");

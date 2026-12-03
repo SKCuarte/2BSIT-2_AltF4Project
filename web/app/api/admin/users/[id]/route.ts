@@ -1,21 +1,14 @@
-import { createServerClient } from "@supabase/ssr";
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { getAdminProvisioningAccess } from "@/lib/admin-provisioning.mjs";
 import { updateManagedUser } from "@/lib/user-management.mjs";
-import { createSupabaseAdminClient, getSupabaseServerConfig } from "@/lib/supabase-admin";
+import { requireUserManager } from "@/lib/superadmin-route";
 
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const config = getSupabaseServerConfig();
-  if (!config) {
-    console.error("Admin user management configuration is incomplete.");
-    return NextResponse.json(
-      { error: "User management is temporarily unavailable." },
-      { status: 503 }
-    );
+  const authorization = await requireUserManager();
+  if (!authorization.ok) {
+    return NextResponse.json({ error: authorization.error }, { status: authorization.status });
   }
 
   let body: unknown;
@@ -25,42 +18,10 @@ export async function PATCH(
     return NextResponse.json({ error: "Invalid user changes." }, { status: 400 });
   }
 
-  const cookieStore = await cookies();
-  const supabase = createServerClient(config.url, config.anonKey, {
-    cookies: {
-      getAll: () => cookieStore.getAll(),
-      setAll: (cookiesToSet) => {
-        cookiesToSet.forEach(({ name, value, options }) => {
-          cookieStore.set(name, value, options);
-        });
-      },
-    },
-  });
-  const { data: authData, error: authError } = await supabase.auth.getUser();
-  if (authError || !authData.user) {
-    return NextResponse.json(
-      { error: "Sign in with an approved Admin or Superadmin account." },
-      { status: 401 }
-    );
-  }
-
-  const admin = createSupabaseAdminClient();
-  const access = await getAdminProvisioningAccess(admin, authData.user);
-  if (access.status === "unavailable") {
-    return NextResponse.json(
-      { error: "Unable to verify administrator access. Please try again." },
-      { status: 503 }
-    );
-  }
-  if (access.status !== "allowed") {
-    return NextResponse.json(
-      { error: "Only an approved, active Admin or Superadmin may manage users." },
-      { status: 403 }
-    );
-  }
-
   const { id } = await params;
-  const result = await updateManagedUser(admin, access.roleName, id, body);
+  const result = await updateManagedUser(
+    authorization.admin, authorization.role, id, body, authorization.user.id
+  );
   if (result.status === "invalid") {
     return NextResponse.json(
       {

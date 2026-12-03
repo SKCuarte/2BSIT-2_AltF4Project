@@ -27,8 +27,8 @@ export function getAuthenticatedRedirect(pathname, profile, appMetadata) {
   if (issue) return { redirect: `/login?error=${issue}` };
 
   if (mustChangePassword) {
-    if (pathname === "/set-password") return { allow: true };
-    return { redirect: "/set-password" };
+    if (pathname === "/set-password" || pathname === "/approval-pending") return { allow: true };
+    return { redirect: "/login?error=setup_required" };
   }
 
   if (

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { withPasswordSetupReservation } from "./password-setup-reservation.mjs";
+import {
+  withClaimedPasswordSetupReservation,
+  withPasswordSetupReservation,
+} from "./password-setup-reservation.mjs";
 
 test("password update runs only between successful reservation and release", async () => {
   const calls = [];
@@ -52,6 +55,23 @@ test("uncertain Auth outcomes retain the reservation", async () => {
     assert.equal(result, "uncertain");
     assert.deepEqual(calls, ["reserve_password_setup"]);
   }
+});
+
+test("claimed approval token reservation remains held after an uncertain Auth update", async () => {
+  let released = false;
+  const result = await withClaimedPasswordSetupReservation(
+    {
+      rpc: async (name) => {
+        if (name === "release_password_setup") released = true;
+        return { data: true, error: null };
+      },
+    },
+    "auth-user",
+    "reservation-id",
+    async () => { throw new Error("network outcome unknown"); }
+  );
+  assert.equal(result, "uncertain");
+  assert.equal(released, false);
 });
 
 test("a failed release is not reported as successful setup", async () => {

@@ -11,14 +11,14 @@ export default async function UserManagementPage() {
   await connection();
   const access = await getDashboardAccess();
   if (access.status === "unauthenticated") redirect("/login");
-  if (access.status === "password") redirect("/set-password");
+  if (access.status === "password") redirect("/login?error=setup_required");
   if (access.status === "forbidden") redirect("/no-access");
   if (access.status !== "ok") {
     return <main className="registration-page"><section className="registration-card" role="alert">
       <h1>User Management unavailable</h1><p>Unable to verify administrator access. Try again later.</p>
     </section></main>;
   }
-  if (access.role === "User") redirect("/no-access");
+  if (access.role !== "Superadmin" && access.role !== "Admin") redirect("/no-access");
   return (
     <main className="um-page">
       <DashboardSidebar access={access} active="/dashboard/users" />

@@ -205,7 +205,7 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
     const action = newRole === "Admin" ? "promote" : "demote";
     if (
       !window.confirm(
-        `Are you sure you want to ${action} ${user.firstName} ${user.lastName} to ${newRole}?`
+        `Are you sure you want to ${action} ${user.firstName} ${user.lastName} to ${newRole}? Active rights will be revoked.`
       )
     ) {
       return;
@@ -250,7 +250,7 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
           <p className="sub">
             {actorRole === "Admin"
               ? "Manage regular User accounts."
-              : "Manage User and Admin accounts."}
+              : "Manage accounts and rights."}
           </p>
         </div>
         <button className="pri" onClick={() => setModal({ type: "add" })} type="button">
@@ -276,7 +276,6 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
             value={search}
           />
         </label>
-        {actorRole === "Superadmin" && (
           <label>
             <span>Role</span>
             <select
@@ -289,9 +288,9 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
               <option value="">All manageable roles</option>
               <option value="User">User</option>
               <option value="Admin">Admin</option>
+              {actorRole === "Superadmin" && <option value="Superadmin">Superadmin</option>}
             </select>
           </label>
-        )}
         <label>
           <span>Status</span>
           <select
@@ -303,7 +302,7 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
           >
             <option value="">All statuses</option>
             <option value="Active">Active</option>
-            <option value="Pending">Pending</option>
+            {actorRole === "Superadmin" && <option value="Pending">Pending</option>}
             <option value="Rejected">Rejected</option>
             <option value="Blocked">Blocked</option>
             <option value="Inactive">Inactive</option>
@@ -337,6 +336,7 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
                   <td>{user.role}</td>
                   <td><span className={`um-status um-status-${user.status.toLowerCase()}`}>{user.status}</span></td>
                   <td className="um-actions">
+                    {actorRole === "Admin" && user.role !== "User" ? "—" : <>
                     <button
                       aria-label={`Edit ${user.firstName} ${user.lastName}`}
                       className="um-action um-action-edit"
@@ -346,10 +346,10 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
                     >
                       Edit
                     </button>
-                    <button
+                    {(user.role === "User" || (actorRole === "Superadmin" && user.role === "Admin")) && user.status === "Active" && <button
                       aria-label={`Manage rights for ${user.firstName} ${user.lastName}`}
                       className="um-action um-action-edit"
-                      disabled={savingId === user.id || user.role === "Superadmin"}
+                      disabled={savingId === user.id}
                       onClick={() => {
                         setErrorMessage("");
                         setNotice("");
@@ -358,7 +358,7 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
                       type="button"
                     >
                       Rights
-                    </button>
+                    </button>}
 
                     {actorRole === "Superadmin" &&
                       user.role !== "Superadmin" &&
@@ -373,7 +373,7 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
                         {user.role === "User" ? "Promote to Admin" : "Demote to User"}
                       </button>
                     )}
-                    <button
+                    {user.role === "User" && <button
                       aria-label={`${user.status === "Blocked" ? "Unblock" : "Block"} ${user.firstName} ${user.lastName}`}
                       className={`um-action ${user.status === "Blocked" ? "um-action-unblock" : "um-action-block"}`}
                       disabled={savingId === user.id}
@@ -381,7 +381,8 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
                       type="button"
                     >
                       {user.status === "Blocked" ? "Unblock" : "Block"}
-                    </button>
+                    </button>}
+                    </>}
                   </td>
                 </tr>
               ))
@@ -448,6 +449,7 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
             </header>
             {modal.type === "add" ? (
               <AdminUserProvisioningForm
+                actorRole={actorRole}
                 onCreated={() => setRefreshKey((value) => value + 1)}
               />
             ) : modal.type === "edit" ? (
