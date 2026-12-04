@@ -107,6 +107,9 @@ FROM generate_series(1, 20000) AS series(n);
 ANALYZE public."CUSTOMER";
 ANALYZE public."PRODUCT";
 
+-- Probe the trigram access paths explicitly; filtered listing plans below use the normal planner.
+SET LOCAL enable_seqscan = off;
+
 SELECT 'Customer name substring index plan' AS benchmark_case;
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
 SELECT customer_id, customer_name
@@ -130,6 +133,8 @@ EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
 SELECT product_id, product_name
 FROM public."PRODUCT"
 WHERE product_id ILIKE '%P-001%';
+
+SET LOCAL enable_seqscan = on;
 
 SELECT 'Customer status and terms listing plan' AS benchmark_case;
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
