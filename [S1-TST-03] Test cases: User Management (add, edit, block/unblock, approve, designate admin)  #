@@ -36,6 +36,16 @@ Result at commit `e5677a1fcf9ada8c2e44c6b18cdc61bcb8f8ac15`: `tests 78`, `pass 7
 
 The 78 passing tests include mocked coverage for user provisioning, name/block-change validation, approval decisions, promotion/demotion eligibility, and Admin/Superadmin visibility. They establish behavior of the tested helpers, not successful interaction with the UI, API, or database.
 
+### Focused retest — 2026-12-04
+
+At local checkout `67986b53b24d763de8bf99c635261a6792d8e61`, with an uncommitted test-only change adding direct unblock coverage, run from `web/`:
+
+```powershell
+node --test lib/user-management.test.mjs lib/admin-provisioning.test.mjs
+```
+
+Result: **33 passed, 0 failed**. This focused mocked-unit result is not a browser, live API, or database result.
+
 Relevant implementation and verification files:
 
 - [User Management UI](web/components/user-management.tsx)
@@ -57,7 +67,7 @@ The verification SQL is referenced as source evidence only; it was **not execute
 | UM-ADD-01 — Admin adds a User | Approved, active, unblocked `ADM-01`; unique test email. | Sign in as `ADM-01`; open User Management → Add User; submit valid names and email; inspect the created profile. | A single User is created as Pending and requires first-login password setup. | **Unit pass:** mocked provisioning tests cover creating a Pending User and first-login password setup. No UI/API request or database row was created. |
 | UM-EDIT-01 — Edit first and last name | `ADM-01`; eligible `USR-01`. | Open Edit for `USR-01`; change both names and save; verify after refresh. Confirm email and role are not editable in this dialog. | First and last name persist; email and role remain unchanged. | **Unit pass (validation only):** tests cover bounded name changes and reject other edit payloads. UI/API persistence was not run. The UI explicitly says email and role cannot be changed here. |
 | UM-BLOCK-01 — Block a User | `ADM-01`; active, unblocked `USR-01`. | Select Block; confirm; then inspect status and sign-in behavior. | Account becomes blocked; permission rows are preserved; sign-in follows the blocked-account policy. | **Unit pass (update only):** mocked tests cover an authorized block update. Sign-in behavior and persisted permission rows were not checked. |
-| UM-UNBLOCK-01 — Unblock a User | `ADM-01`; blocked `USR-01`. | Select Unblock; confirm; refresh and inspect status and permissions. | Account becomes unblocked and prior permissions remain. | **Not run end to end.** The UI sends an explicit `isBlocked: false` update. The test run did not include a direct unblock execution or database check. |
+| UM-UNBLOCK-01 — Unblock a User | `ADM-01`; blocked `USR-01`. | Select Unblock; confirm; refresh and inspect status and permissions. | Account becomes unblocked and prior permissions remain. | **Unit pass (mocked helper):** the focused retest verifies an authorized unblock writes `is_blocked: false`. UI/API persistence and permission retention were not checked. |
 | UM-APPROVE-01 — Pending to Approved | `SA-01`; target User is Pending. | Open the approval panel; approve the target; inspect status and access after refresh/sign-in. | Status becomes Approved and account status/access follows the approval policy. | **Unit pass (mocked helper):** approval tests cover a Pending User becoming Approved and Active. The approval UI/API was not exercised. |
 | UM-REJECT-01 — Pending to Rejected | `SA-01`; target User is Pending. | Open the approval panel; reject the target; inspect status and access after refresh/sign-in. | Status becomes Rejected and the account does not become Active. | **Unit pass (mocked helper):** rejection tests cover a Pending User remaining inactive. The approval UI/API was not exercised. |
 | UM-ROLE-PROMOTE-01 — Promote User to Admin | `SA-01`; target is an approved, active, unblocked User. | Use Promote to Admin; confirm; verify persisted role and authorization. | Superadmin promotion changes the role to Admin. | **Unit pass (mocked helper):** eligible promotion is covered. No live role change was executed. |
