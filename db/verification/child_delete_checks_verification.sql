@@ -55,8 +55,8 @@ BEGIN
         product_id, product_name, unit, status, stamp
     )
     VALUES
-        ('P-997', 'Price History Delete Verification', 'pcs', 'Inactive', 'VERIFICATION'),
-        ('P-998', 'Sales Detail Delete Verification', 'pcs', 'Inactive', 'VERIFICATION');
+        ('P-997', 'Price History Verify', 'pcs', 'Inactive', 'VERIFICATION'),
+        ('P-998', 'Sales Detail Verify', 'pcs', 'Inactive', 'VERIFICATION');
 
     INSERT INTO public."SALES" (sale_id, status, stamp)
     VALUES ('T-998', 'Inactive', 'VERIFICATION');
