@@ -112,12 +112,12 @@ Expected: psql reports `CREATE ROLE`, `CREATE DATABASE`, and `GRANT`; `\password
    distinguish projects. These settings are safeguards, not proof that a target
    is non-production; verify the DEV project independently before running the
    command. `db:reset` has different guards.
-   Expected: all twenty migrations are reported as applied and recorded in `public.schema_migrations`, in filename order.
+   Expected: all twenty-two migrations are reported as applied and recorded in `public.schema_migrations`, in filename order.
 4. Confirm migration status:
    ```text
    npm run db:status
    ```
-   Expected: all twenty migrations are `APPLIED`, in this order:
+   Expected: all twenty-two migrations are `APPLIED`, in this order:
    ```text
    001_hope_base_structure.sql
    002_hope_sample_data.sql
@@ -139,6 +139,9 @@ Expected: psql reports `CREATE ROLE`, `CREATE DATABASE`, and `GRANT`; `\password
    018_approval_setup_redemption_recovery.sql
    019_restrict_permission_targets_to_users.sql
    020_admin_rights_and_role_transition.sql
+   021_admin_implicit_effective_rights.sql
+   022_superadmin_role_transitions.sql
+   023_secure_role_editing.sql
    ```
 5. Run repeatable seed scripts:
    ```text

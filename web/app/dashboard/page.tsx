@@ -37,10 +37,10 @@ export default async function DashboardPage() {
             <h2 id="quick-actions">Quick Actions</h2>
             <div className="dashboard-tiles">
               {MODULES.map((module, index) => {
-                const allowed = hasRight(access, module.code);
+                const allowed = access.role === "Admin" || hasRight(access, module.code);
                 const content = <><strong>{module.name}</strong>
-                  {allowed && module.stat && <span>{module.stat}: {stats[index]}</span>}
-                  <small>{allowed ? "Open module" : "No access"}</small></>;
+                  {allowed && access.role !== "Admin" && module.stat && <span>{module.stat}: {stats[index]}</span>}
+                  <small>{access.role === "Admin" ? "Not yet available" : allowed ? "Open module" : "No access"}</small></>;
                 return allowed
                   ? <Link className="dashboard-tile" key={module.code} href={`/dashboard/${module.slug}`}>{content}</Link>
                   : <div className="dashboard-tile dashboard-tile-disabled" key={module.code} aria-disabled="true">{content}</div>;

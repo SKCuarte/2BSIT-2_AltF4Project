@@ -26,7 +26,7 @@ export async function PATCH(
     return NextResponse.json(
       {
         error:
-          "Only valid name changes, block-status changes, or User/Admin role changes are allowed.",
+          "Only valid name changes, block-status changes, or authorized role changes are allowed.",
       },
       { status: 400 }
     );
@@ -41,7 +41,7 @@ export async function PATCH(
     return NextResponse.json(
       {
         error:
-          "Superadmin accounts cannot be blocked, demoted, disabled, or deleted through User Management.",
+          "This change was blocked by Superadmin account protection. At least one eligible Superadmin must remain.",
       },
       { status: 409 }
     );

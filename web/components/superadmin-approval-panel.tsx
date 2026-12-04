@@ -95,7 +95,8 @@ function isErrorResponse(value: unknown): value is { error: string } {
   );
 }
 
-export function SuperadminApprovalPanel() {
+export function SuperadminApprovalPanel({ actorRole }: { actorRole: "Admin" | "Superadmin" }) {
+  const canManageNotifications = actorRole === "Superadmin";
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
   const [refreshKey, setRefreshKey] = useState(0);
   const [savingId, setSavingId] = useState("");
@@ -166,11 +167,11 @@ export function SuperadminApprovalPanel() {
     }
 
     void loadApprovals();
-    void loadNotifications();
+    if (canManageNotifications) void loadNotifications();
     return () => {
       cancelled = true;
     };
-  }, [refreshKey]);
+  }, [refreshKey, canManageNotifications]);
 
   async function decide(approval: PendingApproval, action: "approve" | "reject") {
     const name = `${approval.firstName} ${approval.lastName}`.trim();
@@ -214,7 +215,7 @@ export function SuperadminApprovalPanel() {
         result.notificationStatus !== "sent"
       ) {
         setNotice(
-          `${name} was approved${approval.isBlocked ? " but remains blocked" : ""}, but the approval email is pending delivery. A Superadmin can retry it below.`
+          `${name} was approved${approval.isBlocked ? " but remains blocked" : ""}, but the approval email is pending delivery. A Superadmin can retry it${canManageNotifications ? " below" : ""}.`
         );
       }
       setRefreshKey((value) => value + 1);
@@ -264,8 +265,7 @@ export function SuperadminApprovalPanel() {
     <section className="um-approvals" aria-labelledby="um-approvals-title">
       <header className="um-approval-heading">
         <div>
-          <p className="um-eyebrow">SUPERADMIN</p>
-          <h2 id="um-approvals-title">Registration approvals</h2>
+          <h2 id="um-approvals-title">Pending approvals</h2>
           <p className="sub">
             Review pending registrations before they can use the system.
           </p>
@@ -278,7 +278,58 @@ export function SuperadminApprovalPanel() {
       {notice && <p className="um-notice" role="status">{notice}</p>}
       {errorMessage && <p className="msg" role="alert">{errorMessage}</p>}
 
-      <div className="um-approval-notifications">
+      {loading ? (
+        <p className="um-approval-state" role="status">Loading pending registrations…</p>
+      ) : errorMessage ? (
+        <p className="um-approval-state">Pending registrations are unavailable.</p>
+      ) : approvals.length === 0 ? (
+        <p className="um-approval-state">There are no pending registrations.</p>
+      ) : (
+        <div className="um-table-wrap">
+        <table className="um-table um-approval-table">
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Email</th>
+              <th scope="col">Role</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+          {approvals.map((approval) => {
+            const name = `${approval.firstName} ${approval.lastName}`.trim();
+            return (
+              <tr key={approval.id}>
+                <td>{name || "Unnamed account"}</td>
+                <td>{approval.email}</td>
+                <td>{approval.role}{approval.isBlocked ? " · Blocked" : ""}</td>
+                <td className="um-approval-actions">
+                  <button
+                    className="um-approval-button um-approve"
+                    disabled={savingId === approval.id}
+                    onClick={() => void decide(approval, "approve")}
+                    type="button"
+                  >
+                    {savingId === approval.id ? "Updating…" : "Approve"}
+                  </button>
+                  <button
+                    className="um-approval-button um-reject"
+                    disabled={savingId === approval.id}
+                    onClick={() => void decide(approval, "reject")}
+                    type="button"
+                  >
+                    Reject / Decline
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
+          </tbody>
+        </table>
+        </div>
+      )}
+
+      {canManageNotifications && <div className="um-approval-notifications">
         <h3>Approval email delivery</h3>
         {notificationError ? (
           <p className="msg" role="alert">{notificationError}</p>
@@ -318,65 +369,14 @@ export function SuperadminApprovalPanel() {
                     type="button"
                   >
                     {retryingEventId === notification.eventId
-                      ? "Retrying…"
-                      : "Retry email"}
+                      ? "Retrying…" : "Retry email"}
                   </button>
                 </li>
               );
             })}
           </ul>
         )}
-      </div>
-
-      {loading ? (
-        <p className="um-approval-state" role="status">Loading pending registrations…</p>
-      ) : errorMessage ? (
-        <p className="um-approval-state">Pending registrations are unavailable.</p>
-      ) : approvals.length === 0 ? (
-        <p className="um-approval-state">There are no pending registrations.</p>
-      ) : (
-        <ol className="um-approval-list">
-          {approvals.map((approval) => {
-            const name = `${approval.firstName} ${approval.lastName}`.trim();
-            return (
-              <li className="um-approval-card" key={approval.id}>
-                <div className="um-approval-card-status">
-                  <strong>Approval Status</strong>
-                  <span className="um-status um-status-pending">Pending</span>
-                </div>
-                <div className="um-approval-card-main">
-                  <div>
-                    <h3>{name || "Unnamed account"}</h3>
-                    <p>{approval.email}</p>
-                  </div>
-                  <span className="um-approval-role">
-                    Role: {approval.role}
-                    {approval.isBlocked ? " · Blocked" : ""}
-                  </span>
-                </div>
-                <div className="um-approval-actions">
-                  <button
-                    className="um-approval-button um-approve"
-                    disabled={savingId === approval.id}
-                    onClick={() => void decide(approval, "approve")}
-                    type="button"
-                  >
-                    {savingId === approval.id ? "Updating…" : "Approve"}
-                  </button>
-                  <button
-                    className="um-approval-button um-reject"
-                    disabled={savingId === approval.id}
-                    onClick={() => void decide(approval, "reject")}
-                    type="button"
-                  >
-                    Reject / Decline
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      )}
+      </div>}
     </section>
   );
 }

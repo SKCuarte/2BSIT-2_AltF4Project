@@ -1,8 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
-import { MODULES } from "@/lib/dashboard-policy.mjs";
-import { getDashboardAccess, requireRight } from "@/lib/require-right";
+import { hasRight, MODULES } from "@/lib/dashboard-policy.mjs";
+import { getDashboardAccess } from "@/lib/require-right";
 
 export const instant = false;
 
@@ -11,10 +11,11 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
   const { module: slug } = await params;
   const entry = MODULES.find((item) => item.slug === slug);
   if (!entry && slug !== "system-settings") notFound();
-  const access = entry ? await requireRight(entry.code) : await getDashboardAccess();
+  const access = await getDashboardAccess();
   if (access.status === "unauthenticated") redirect("/login");
   if (access.status === "password") redirect("/login?error=setup_required");
-  if (access.status === "forbidden" || (access.status === "ok" && !entry && access.role !== "Superadmin")) redirect("/no-access");
+  if (access.status === "forbidden" || (access.status === "ok" &&
+      (entry ? !hasRight(access, entry.code) && access.role !== "Admin" : access.role !== "Superadmin"))) redirect("/no-access");
   if (access.status !== "ok") {
     return <main className="registration-page"><section className="registration-card" role="alert">
       <h1>Module unavailable</h1><p>Unable to verify your access. Please try again later.</p>

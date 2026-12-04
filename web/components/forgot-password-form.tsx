@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 import { getPasswordResetRequestErrorMessage } from "@/lib/password-reset-errors.mjs";
 import { getSupabaseClient } from "@/lib/supabase";
 
-export function ForgotPasswordForm() {
+export function ForgotPasswordForm({ onSignIn }: { onSignIn?: () => void }) {
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [isSuccess, setIsSuccess] = useState(false);
@@ -70,7 +70,10 @@ export function ForgotPasswordForm() {
         {message}
       </p>
       <p className="auth-alternate">
-        Remember your password? <Link href="/login">Sign in</Link>
+        Remember your password?{" "}
+        {onSignIn
+          ? <button className="auth-alternate-link" type="button" onClick={onSignIn}>Sign in</button>
+          : <Link href="/login">Sign in</Link>}
       </p>
     </form>
   );

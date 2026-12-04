@@ -3,10 +3,13 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 ## Dashboard authorization
 
 The dashboard reads the active role and grants from the database on the server.
-Only Superadmins receive active module rights implicitly; Admins and Users need
-an active explicit right to open a module. Admins
-and Superadmins can open User Management; only Superadmins can open System
-Settings or view Pending users. Dashboard counts are queried only for accessible modules.
+Eligible Admins and Superadmins receive active catalogue rights implicitly;
+Users require active explicit grants. During Sprint 1 all module entries are
+visible to Admins, but business modules show only unavailable placeholders and
+their data is denied by server authorization. Admins and Superadmins can open
+User Management and decide verified pending User registrations. Only
+Superadmins can open System Settings or monitor and retry approval emails.
+Dashboard counts are queried only for accessible modules, never for Admins.
 If a count is unavailable, the server log identifies its module, HTTP status and
 error code. Check the target development database's schema and permissions without
 sharing credentials; a null count is not treated as zero.
@@ -95,11 +98,21 @@ and fails closed if active catalogue or assignment results are incomplete.
 These changes have not been benchmarked against a real Supabase project.
 
 Rights Management allows eligible Admins to manage eligible Users and eligible
-Superadmins to manage eligible Users and Admins. Superadmin targets are denied.
-The guarded write and role-change RPCs require migrations 019 and 020; writes
-fail closed until 020 is deployed. Role changes revoke active grants in the
+Superadmins to manage eligible Users and Admins. Superadmins can view eligible
+Superadmin targets' implicit rights read-only; writes remain forbidden.
+The Edit User form displays email and status read-only; existing status actions
+remain separate. Eligible role changes use the protected RPC. When a role and
+name are changed together, the name is saved first in a separate request; a
+later role failure is reported as a partial update. Superadmin role transitions
+require migrations 022 and 023; Admins can only confirm the User role through
+the migration 023 RPC and cannot change elevated accounts. The guarded write and
+role-change RPCs require migrations 019 and 020; writes fail closed until 020 is
+deployed. Role changes revoke active grants in the
 same transaction, retaining inactive permission rows and their latest stamps.
-Migration 020 has not been database-tested and requires DBA review. The catalogue lacks a classification for
+Migration 021 aligns the database effective-rights view with Admin implicit
+rights; it does not enforce the temporary Sprint 1 business-data restriction.
+Migrations 020 through 023 require DBA review and database verification. The
+catalogue lacks a classification for
 Superadmin-only rights, so review future catalogue additions before enabling them.
 
 ### Registration email verification
@@ -107,7 +120,7 @@ Superadmin-only rights, so review future catalogue additions before enabling the
 Manual and administrator-created registrations remain Pending until Supabase
 verifies the invitation email.
 No registration claim is issued to the browser submitting the address. The email
-owner must open the invitation before a Superadmin can approve the request.
+owner must open the invitation before an Admin or Superadmin can approve the request.
 Configure and test these prerequisites in an authorized Development environment:
 
 - Apply the reviewed `011_require_verified_registration_email.sql` migration
@@ -136,9 +149,10 @@ Configure and test these prerequisites in an authorized Development environment:
 The callback posts the one-time token to the server for Supabase Auth
 verification. A matching Pending profile is marked verified before a new
 HttpOnly registration claim is issued; email verification never changes
-`approval_status`. Only verified Pending registrations appear in the
-Superadmin approval queue, and the approval operation independently rejects
-unverified profiles. Do not copy tokens or service-role keys into logs,
+`approval_status`. Only verified Pending User registrations appear in the
+administrator approval queue, and approval and rejection independently reject
+unverified profiles. Approval email delivery monitoring and retries remain
+Superadmin-only. Do not copy tokens or service-role keys into logs,
 screenshots, templates, or client configuration. Google registrations must have
 an Auth-confirmed email. This does not resolve the separate
 password-setup/eligibility race without the separately prepared reservation

@@ -100,7 +100,7 @@ export function validateUserChanges(value) {
   if (
     keys.length === 1 &&
     keys[0] === "role" &&
-    (value.role === "User" || value.role === "Admin")
+    (value.role === "User" || value.role === "Admin" || value.role === "Superadmin")
   ) {
     return { type: "role", role: value.role };
   }
@@ -395,7 +395,8 @@ export async function decideUserApproval(admin, targetId, decision) {
     .update(values)
     .eq("id", targetId)
     .eq(schema.roleColumn, userRole)
-    .eq("approval_status", "Pending");
+    .eq("approval_status", "Pending")
+    .not("email_verified_at", "is", null);
   const { data, error } = await query
     .select("id, is_blocked")
     .maybeSingle();
@@ -482,13 +483,15 @@ export async function updateManagedUser(
   if (!isAppUserId(targetId)) return { status: "invalid" };
   const changes = validateUserChanges(rawChanges);
   if (!changes) return { status: "invalid" };
-  if (changes.type === "role" && actorRole !== "Superadmin") {
+  if (changes.type === "role" &&
+      actorRole !== "Superadmin" &&
+      !(actorRole === "Admin" && changes.role === "User")) {
     return { status: "forbidden" };
   }
 
   const target = await getManageableUser(admin, actorRole, targetId);
   if (target.status !== "ok") return target;
-  if (target.role === "Superadmin" && changes.type !== "profile") return { status: "protected" };
+  if (target.role === "Superadmin" && changes.type === "block") return { status: "protected" };
   if (changes.type === "block" && target.role !== "User") return { status: "forbidden" };
 
   if (changes.type === "role") {
@@ -518,7 +521,11 @@ export async function updateManagedUser(
       p_expected_role: target.role,
       p_new_role: changes.role,
     });
-    if (error) return { status: "unavailable", code: error.code ?? "role_change_failed" };
+    if (error) {
+      if (target.role === "Superadmin" && error.code === "23001") return { status: "protected" };
+      if (error.code === "42501") return { status: "forbidden" };
+      return { status: "unavailable", code: error.code ?? "role_change_failed" };
+    }
     return data === true ? { status: "ok" } : { status: "conflict" };
   }
 

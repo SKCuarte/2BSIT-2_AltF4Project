@@ -111,7 +111,7 @@ function registrationPageHarness(
       replace: (path) => redirects.push(path), refresh() {},
     }) },
   };
-  const filename = fileURLToPath(new URL("../app/register/page.tsx", import.meta.url));
+  const filename = fileURLToPath(new URL("../components/registration-form.tsx", import.meta.url));
   const js = ts.transpileModule(readFileSync(filename, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
     fileName: filename,
@@ -133,7 +133,7 @@ function registrationPageHarness(
     (name) => Object.hasOwn(imports, name) ? imports[name] : require(name),
     loaded, loaded.exports, window, fetch
   );
-  const render = () => { hookIndex = 0; effects.length = 0; return loaded.exports.default(); };
+  const render = () => { hookIndex = 0; effects.length = 0; return loaded.exports.RegistrationForm({}); };
   return { render, effects, redirects, requests };
 }
 

@@ -3,7 +3,7 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { loadDashboardAccess } from "@/lib/dashboard-access.mjs";
-import { hasRight } from "@/lib/dashboard-policy.mjs";
+import { canAccessModuleData } from "@/lib/dashboard-policy.mjs";
 import { createSupabaseAdminClient, getSupabaseServerConfig } from "@/lib/supabase-admin";
 
 export async function getDashboardAccess() {
@@ -31,5 +31,5 @@ export async function getDashboardAccess() {
 export async function requireRight(module: string, action?: string) {
   const access = await getDashboardAccess();
   if (access.status !== "ok") return access;
-  return hasRight(access, module, action) ? access : { status: "forbidden" as const };
+  return canAccessModuleData(access, module, action) ? access : { status: "forbidden" as const };
 }

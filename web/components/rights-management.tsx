@@ -81,7 +81,14 @@ function getErrorMessage(value: unknown): string {
   return "Unable to save permissions. Please try again.";
 }
 
-type RightsManagementProps = { userId: string; name: string };
+type RightsManagementProps = {
+  userId: string;
+  email: string;
+  role: string;
+  readOnly?: boolean;
+  implicitAdmin?: boolean;
+  onCancel: () => void;
+};
 
 export function RightsManagement(props: RightsManagementProps) {
   return <RightsManagementForUser key={props.userId} {...props} />;
@@ -89,7 +96,11 @@ export function RightsManagement(props: RightsManagementProps) {
 
 function RightsManagementForUser({
   userId,
-  name,
+  email,
+  role,
+  readOnly = false,
+  implicitAdmin = false,
+  onCancel,
 }: RightsManagementProps) {
   const [loadState, setLoadState] = useState<LoadState>({
     userId: "",
@@ -202,7 +213,6 @@ function RightsManagementForUser({
       module.rights.map((right) => right.id)
     ) ?? [];
 
-  const assignedCount = assigned.size;
   const selectedCount = selected.size;
 
   const hasDraftChanges =
@@ -226,7 +236,7 @@ function RightsManagementForUser({
   }
 
   async function saveRights() {
-    if (!hasDraftChanges || saving) return;
+    if (readOnly || !hasDraftChanges || saving) return;
 
     setSaving(true);
     setSaveMessage("");
@@ -294,13 +304,7 @@ function RightsManagementForUser({
 
   return (
     <div className="um-rights-content">
-      <p>
-        Permissions for <strong>{name}</strong>.
-      </p>
-
-      <p className="sub">
-        Select the rights you want to assign to this user, then save your changes.
-      </p>
+      <p className="sub um-rights-user">{role} &middot; {email}</p>
 
       {currentLoad?.status === "error" ? (
         <p className="msg" role="alert">
@@ -313,7 +317,23 @@ function RightsManagementForUser({
           No active modules or rights are available.
         </p>
       ) : (
-        modules.map((module) => {
+        <>
+        <div className="um-rights-summary">
+          <strong role="status">{selectedCount} of {allRightIds.length} selected</strong>
+          {!readOnly && <div className="um-rights-controls">
+            <button className="ghost sm" disabled={saving} onClick={() => setSelectedRights(allRightIds, true)} type="button">Select all</button>
+            <button className="ghost sm" disabled={saving} onClick={() => setSelectedRights(allRightIds, false)} type="button">Clear all</button>
+          </div>}
+        </div>
+        <p className="sub um-rights-description">
+          {readOnly
+            ? "Superadmin rights are granted implicitly and cannot be edited."
+            : implicitAdmin
+            ? "Admins have all active rights implicitly. These selections manage explicit grants, not their current effective rights."
+            : "Newly approved accounts start with no rights. Assign only the permissions needed for the user's work."}
+        </p>
+        <div className="um-rights-grid">
+        {modules.map((module) => {
           const moduleSelection = getModuleSelectionState(
             module.rights.map((right) => right.id),
             selected
@@ -323,16 +343,15 @@ function RightsManagementForUser({
             <fieldset
               className="um-rights-module"
               key={module.id}
-              disabled={saving}
+              disabled={saving || readOnly}
             >
-              <legend>{module.name}</legend>
-
-              <div className="um-rights-controls">
+              <legend className="sr-only">{module.name}</legend>
+              <div className="um-rights-module-heading">
                 <label>
                   <input
                     type="checkbox"
                     checked={moduleSelection.checked}
-                    disabled={module.rights.length === 0}
+                    disabled={readOnly || module.rights.length === 0}
                     ref={(element) => {
                       if (element) {
                         element.indeterminate =
@@ -346,36 +365,28 @@ function RightsManagementForUser({
                       )
                     }
                   />
-                  Select {module.name}
+                  {module.name}
                 </label>
-
-                <button
-                  className="ghost sm"
-                  disabled={module.rights.length === 0}
-                  onClick={() =>
-                    setSelectedRights(
-                      module.rights.map((right) => right.id),
-                      true
-                    )
-                  }
-                  type="button"
-                >
-                  All
-                </button>
-
-                <button
-                  className="ghost sm"
-                  disabled={module.rights.length === 0}
-                  onClick={() =>
-                    setSelectedRights(
-                      module.rights.map((right) => right.id),
-                      false
-                    )
-                  }
-                  type="button"
-                >
-                  None
-                </button>
+                {!readOnly && <div className="um-rights-controls">
+                  <button
+                    aria-label={`Select all ${module.name} rights`}
+                    className="ghost sm"
+                    disabled={module.rights.length === 0}
+                    onClick={() => setSelectedRights(module.rights.map((right) => right.id), true)}
+                    type="button"
+                  >
+                    All
+                  </button>
+                  <button
+                    aria-label={`Clear all ${module.name} rights`}
+                    className="ghost sm"
+                    disabled={module.rights.length === 0}
+                    onClick={() => setSelectedRights(module.rights.map((right) => right.id), false)}
+                    type="button"
+                  >
+                    None
+                  </button>
+                </div>}
               </div>
 
               <div className="um-rights-list">
@@ -397,45 +408,18 @@ function RightsManagementForUser({
               </div>
             </fieldset>
           );
-        })
+        })}
+        </div>
+        </>
       )}
 
       {modules && allRightIds.length > 0 && (
         <>
-          <div className="um-rights-controls">
-            <span role="status">
-              {selectedCount} of {allRightIds.length} selected |{" "}
-              {assignedCount} currently assigned
-            </span>
-
-            <button
-              className="ghost sm"
-              disabled={saving}
-              onClick={() =>
-                setSelectedRights(allRightIds, true)
-              }
-              type="button"
-            >
-              All rights
-            </button>
-
-            <button
-              className="ghost sm"
-              disabled={saving}
-              onClick={() =>
-                setSelectedRights(allRightIds, false)
-              }
-              type="button"
-            >
-              No rights
-            </button>
-          </div>
-
-          <p className="sub" role="status">
+          {!readOnly && <p className="sr-only" role="status">
             {hasDraftChanges
               ? "Draft selection changed. It has not been saved."
               : "Showing the user's currently assigned rights."}
-          </p>
+          </p>}
 
           {saveMessage && (
             <p
@@ -447,14 +431,17 @@ function RightsManagementForUser({
             </p>
           )}
 
-          <button
+          <div className="um-rights-actions">
+          {!readOnly && <button
             className="pri"
             disabled={!hasDraftChanges || saving}
             onClick={saveRights}
             type="button"
           >
             {saving ? "Saving..." : "Save rights"}
-          </button>
+          </button>}
+          <button className="ghost" disabled={saving} onClick={onCancel} type="button">Cancel</button>
+          </div>
         </>
       )}
     </div>

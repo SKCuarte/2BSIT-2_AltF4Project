@@ -61,7 +61,8 @@ a:focus-visible {
   outline-offset: 3px;
 }
 
-.registration-page {
+.registration-page,
+.home-auth-dialog {
   color-scheme: dark;
   --bg: #10191e;
   --surface: #18252c;
@@ -75,6 +76,9 @@ a:focus-visible {
   --on-accent: #ffffff;
   --sun: #f2a541;
   --danger: #c0392b;
+}
+
+.registration-page {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -224,10 +228,17 @@ a:focus-visible {
   font-size: 0.9rem;
 }
 
-.auth-alternate a {
+.auth-alternate a,
+.auth-alternate-link {
   color: var(--accent);
   font-weight: 600;
   text-decoration: underline;
+}
+
+.auth-alternate-link {
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
 .registration-card label {
@@ -714,9 +725,7 @@ a.dashboard-tile:hover {
 }
 
 .um-approval-heading,
-.um-approval-card-status,
-.um-approval-card-main,
-.um-approval-actions {
+.um-approval-card-main {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -725,10 +734,6 @@ a.dashboard-tile:hover {
 
 .um-approval-heading {
   margin-bottom: 20px;
-}
-
-.um-approval-heading .um-eyebrow {
-  color: var(--accent);
 }
 
 .um-approval-heading h2 {
@@ -765,13 +770,6 @@ a.dashboard-tile:hover {
   border-radius: 12px;
 }
 
-.um-approval-card-status {
-  justify-content: flex-start;
-  margin-bottom: 12px;
-  color: var(--muted);
-  font-size: 0.88rem;
-}
-
 .um-approval-card-main {
   align-items: flex-start;
 }
@@ -787,14 +785,20 @@ a.dashboard-tile:hover {
   overflow-wrap: anywhere;
 }
 
-.um-approval-role {
-  color: var(--muted);
+.um-approval-actions {
   white-space: nowrap;
 }
 
-.um-approval-actions {
-  justify-content: flex-start;
-  margin-top: 14px;
+.um-approval-actions button + button {
+  margin-left: 8px;
+}
+
+.um-approval-table {
+  min-width: 640px;
+}
+
+.um-approval-notifications {
+  margin-top: 24px;
 }
 
 .um-approval-button {
@@ -872,11 +876,37 @@ a.dashboard-tile:hover {
   opacity: 0.9;
 }
 
+.um-directory {
+  padding: clamp(18px, 3vw, 28px);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.um-directory-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+
+.um-directory-heading h2 {
+  margin: 0;
+  font-size: clamp(1.25rem, 2.5vw, 1.65rem);
+}
+
+.um-directory-heading .sub {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
 .um-filters {
   display: flex;
+  flex: 0 1 560px;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 14px;
-  margin-bottom: 18px;
 }
 
 .um-filters label,
@@ -887,11 +917,12 @@ a.dashboard-tile:hover {
 }
 
 .um-filters label {
-  min-width: min(100%, 220px);
+  min-width: 0;
+  flex: 0 1 150px;
 }
 
 .um-filters label:first-child {
-  flex: 1;
+  flex: 1 1 190px;
 }
 
 .um-filters label span,
@@ -902,13 +933,20 @@ a.dashboard-tile:hover {
 
 .um-filters input,
 .um-filters select,
-.um-edit-form input {
+.um-edit-form input,
+.um-edit-form select,
+.um-modal .auth-form select {
   min-height: 42px;
   padding: 8px 11px;
   border: 1px solid var(--border);
   border-radius: 9px;
   background: var(--surface);
   color: var(--text);
+}
+
+.um-filters input,
+.um-filters select {
+  width: 100%;
 }
 
 .um-table-wrap {
@@ -1023,11 +1061,6 @@ a.dashboard-tile:hover {
   color: #17613a;
 }
 
-.um-action-role {
-  border-color: #7059a5;
-  color: #604990;
-}
-
 .um-pagination {
   margin-top: 16px;
   color: var(--muted);
@@ -1074,8 +1107,38 @@ a.dashboard-tile:hover {
   box-shadow: 0 24px 70px rgb(0 0 0 / 35%);
 }
 
+.um-modal-rights {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 694px);
+  height: min(700px, calc(100dvh - 40px));
+  overflow: hidden;
+}
+
+.um-modal .ghost {
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.um-modal .ghost:hover:not(:disabled) {
+  background: var(--soft);
+}
+
 .um-modal-heading {
   margin-bottom: 18px;
+}
+
+.um-modal-rights .um-modal-heading {
+  margin-bottom: 14px;
+}
+
+.um-modal-rights h2 {
+  font-size: 1.25rem;
 }
 
 .um-modal .dashboard-card {
@@ -1084,6 +1147,13 @@ a.dashboard-tile:hover {
 
 .um-modal .admin-created-account {
   margin: 0;
+}
+
+.um-modal .um-add-form select {
+  width: 100%;
+  min-height: 46px;
+  margin-bottom: 17px;
+  padding: 10px 12px;
 }
 
 .um-edit-form .sub {
@@ -1096,10 +1166,71 @@ a.dashboard-tile:hover {
 }
 
 .um-rights-module {
-  margin: 16px 0;
-  padding: 12px;
+  flex: 0 0 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
+}
+
+.um-rights-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+.um-rights-user {
+  margin-top: -14px;
+}
+
+.um-rights-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 0 6px;
+}
+
+.um-rights-description {
+  margin: 0 0 10px;
+}
+
+.um-rights-grid {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  gap: 12px;
+  padding-right: 8px;
+}
+
+.um-rights-module-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 650;
+}
+
+.um-rights-module-heading .ghost {
+  min-height: 28px;
+  padding: 4px 10px;
+}
+
+.um-rights-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.um-rights-actions .pri {
+  flex: 1;
 }
 
 .um-rights-controls {
@@ -1111,14 +1242,25 @@ a.dashboard-tile:hover {
 
 .um-rights-list {
   display: grid;
-  gap: 8px;
-  margin-top: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  margin-top: 8px;
 }
 
 .um-rights-content label {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.um-rights-content input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+
+@media (max-width: 600px) {
+  .um-rights-list {
+    grid-template-columns: 1fr;
+  }
 }
 
 .sr-only {
@@ -1133,11 +1275,12 @@ a.dashboard-tile:hover {
 
 @media (max-width: 700px) {
   .um-page {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .um-sidebar {
     position: static;
+    min-width: 0;
     height: auto;
   }
 
@@ -1178,9 +1321,18 @@ a.dashboard-tile:hover {
     gap: 10px;
   }
 
-  .um-approval-actions {
-    align-items: stretch;
+  .um-directory-heading {
     flex-direction: column;
+  }
+
+  .um-filters {
+    width: 100%;
+    flex-basis: auto;
+    justify-content: flex-start;
+  }
+
+  .um-filters label {
+    flex: 1 1 150px;
   }
 
   .um-heading,
@@ -1469,6 +1621,54 @@ a.dashboard-tile:hover {
   color: #71818b;
   text-align: center;
   font-size: 0.85rem;
+}
+
+.home-auth-dialog {
+  position: fixed;
+  top: 50%;
+  right: auto;
+  bottom: auto;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(460px, calc(100% - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--text);
+}
+
+.home-auth-dialog::backdrop {
+  background: rgb(16 34 46 / 45%);
+  backdrop-filter: blur(7px);
+}
+
+.home-auth-dialog .registration-card {
+  width: 100%;
+  margin: 0;
+}
+
+.home-auth-close {
+  position: absolute;
+  z-index: 1;
+  top: 14px;
+  right: 16px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.home-auth-close:hover {
+  background: var(--soft);
 }
 
 @media (max-width: 700px) {

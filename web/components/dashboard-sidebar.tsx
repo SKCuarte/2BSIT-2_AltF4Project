@@ -18,14 +18,14 @@ export function DashboardSidebar({
 }) {
   const links = [
     { name: "Dashboard", href: "/dashboard" },
-    ...MODULES.filter((module) => hasRight(access, module.code)).map((module) => ({
+    ...MODULES.filter((module) => access.role === "Admin" || hasRight(access, module.code)).map((module) => ({
       name: module.name,
       href: `/dashboard/${module.slug}`,
     })),
     ...(access.role === "Superadmin" || access.role === "Admin"
       ? [{ name: "User Management", href: "/dashboard/users" }]
       : []),
-    ...(access.role === "Superadmin"
+    ...(access.role === "Superadmin" || access.role === "Admin"
       ? [{ name: "System Settings", href: "/dashboard/system-settings" }]
       : []),
   ];

@@ -283,10 +283,10 @@ BEGIN
     SELECT COUNT(*) INTO effective_count
     FROM public.v_user_effective_rights
     WHERE user_id = test_admin_id AND granted;
-    IF effective_count <> 0 OR EXISTS (
+    IF effective_count <> 36 OR EXISTS (
         SELECT 1 FROM public.user_permission WHERE user_id = test_admin_id
     ) THEN
-        RAISE EXCEPTION 'Approved Admin without explicit grants must not receive effective rights';
+        RAISE EXCEPTION 'Approved Admin must receive all 36 rights implicitly without grants';
     END IF;
 
     UPDATE public.app_user SET approval_status = 'Pending' WHERE id = test_admin_id;
@@ -297,7 +297,11 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'Pending Admin must not receive effective rights';
     END IF;
-    UPDATE public.app_user SET role_id = superadmin_role_id WHERE id = test_admin_id;
+    UPDATE public.app_user SET approval_status = 'Approved' WHERE id = test_admin_id;
+    IF NOT public.change_managed_user_role(test_superadmin_id, test_admin_id, 'Admin', 'Superadmin') THEN
+        RAISE EXCEPTION 'Superadmin promotion failed before pending eligibility test';
+    END IF;
+    UPDATE public.app_user SET approval_status = 'Pending' WHERE id = test_admin_id;
     SELECT COUNT(*) INTO effective_count
     FROM public.v_user_effective_rights WHERE user_id = test_admin_id;
     IF effective_count <> 36 OR EXISTS (
@@ -305,8 +309,18 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'Pending Superadmin must not receive effective rights';
     END IF;
-    UPDATE public.app_user SET role_id = admin_role_id, approval_status = 'Approved'
-    WHERE id = test_admin_id;
+    UPDATE public.app_user SET approval_status = 'Approved' WHERE id = test_admin_id;
+    IF NOT public.change_managed_user_role(test_superadmin_id, test_admin_id, 'Superadmin', 'Admin') THEN
+        RAISE EXCEPTION 'Superadmin demotion failed after pending eligibility test';
+    END IF;
+    UPDATE public.app_user SET is_blocked = TRUE WHERE id = test_admin_id;
+    IF EXISTS (
+        SELECT 1 FROM public.v_user_effective_rights
+        WHERE user_id = test_admin_id AND granted
+    ) THEN
+        RAISE EXCEPTION 'Blocked Admin must not receive implicit rights';
+    END IF;
+    UPDATE public.app_user SET is_blocked = FALSE WHERE id = test_admin_id;
 
     denied := FALSE;
     BEGIN
@@ -349,18 +363,19 @@ BEGIN
     );
     SELECT COUNT(*) INTO effective_count
     FROM public.v_user_effective_rights WHERE user_id = test_admin_id AND granted;
-    IF effective_count <> 1 THEN
-        RAISE EXCEPTION 'Admin must receive only explicitly granted rights';
+    IF effective_count <> 36 THEN
+        RAISE EXCEPTION 'Admin must retain implicit rights after an explicit grant';
     END IF;
     PERFORM public.manage_user_permissions_managed_roles(
         test_superadmin_id, test_admin_id, ARRAY[]::BIGINT[]
     );
-    IF EXISTS (SELECT 1 FROM public.v_user_effective_rights WHERE user_id = test_admin_id AND granted)
+    IF (SELECT COUNT(*) FROM public.v_user_effective_rights
+        WHERE user_id = test_admin_id AND granted) <> 36
         OR NOT EXISTS (
             SELECT 1 FROM public.user_permission
             WHERE user_id = test_admin_id AND right_id = test_right_id AND status = 'Inactive'
         ) THEN
-        RAISE EXCEPTION 'Revoking an Admin grant must remove effective access and retain its row';
+        RAISE EXCEPTION 'Revoking an Admin grant must retain its row and implicit access';
     END IF;
 
     denied := FALSE;
@@ -443,6 +458,9 @@ BEGIN
     IF EXISTS (SELECT 1 FROM public.v_user_effective_rights WHERE user_id = test_user_id AND granted) THEN
         RAISE EXCEPTION 'Pending User with an active historical grant must not have effective access';
     END IF;
+    IF public.change_managed_user_role(test_superadmin_id, test_user_id, 'User', 'User') THEN
+        RAISE EXCEPTION 'Pending User unexpectedly passed role confirmation';
+    END IF;
     UPDATE public.app_user SET approval_status = 'Approved' WHERE id = test_user_id;
 
     PERFORM public.manage_user_permissions_managed_roles(
@@ -484,6 +502,40 @@ BEGIN
         RAISE EXCEPTION 'Expected an inactive historical grant before role changes';
     END IF;
 
+    IF NOT public.change_managed_user_role(test_grantor_id, test_user_id, 'User', 'User') THEN
+        RAISE EXCEPTION 'Eligible Admin could not confirm an eligible User role';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM public.user_permission
+        WHERE user_id = test_user_id AND right_id = test_right_id AND status = 'Active'
+    ) THEN
+        RAISE EXCEPTION 'Confirming the User role unexpectedly changed rights';
+    END IF;
+    IF NOT public.change_managed_user_role(test_superadmin_id, test_user_id, 'User', 'User') THEN
+        RAISE EXCEPTION 'Superadmin could not confirm an eligible User role';
+    END IF;
+    denied := FALSE;
+    BEGIN
+        PERFORM public.change_managed_user_role(test_user_id, test_user_id, 'User', 'User');
+    EXCEPTION WHEN insufficient_privilege THEN
+        denied := TRUE;
+    END;
+    IF NOT denied THEN
+        RAISE EXCEPTION 'User unexpectedly confirmed a role';
+    END IF;
+    denied := FALSE;
+    BEGIN
+        PERFORM public.change_managed_user_role(test_grantor_id, test_admin_id, 'Admin', 'User');
+    EXCEPTION WHEN insufficient_privilege THEN
+        denied := TRUE;
+    END;
+    IF NOT denied THEN
+        RAISE EXCEPTION 'Admin unexpectedly demoted an Admin';
+    END IF;
+    IF public.change_managed_user_role(test_grantor_id, test_admin_id, 'User', 'User') THEN
+        RAISE EXCEPTION 'Admin unexpectedly confirmed an Admin as a User';
+    END IF;
+
     denied := FALSE;
     BEGIN
         PERFORM public.change_managed_user_role(test_grantor_id, test_user_id, 'User', 'Admin');
@@ -503,6 +555,15 @@ BEGIN
     IF NOT denied THEN
         RAISE EXCEPTION 'Direct unauthorized managed role change unexpectedly succeeded';
     END IF;
+    denied := FALSE;
+    BEGIN
+        PERFORM public.change_managed_user_role(test_grantor_id, test_user_id, 'User', 'Superadmin');
+    EXCEPTION WHEN insufficient_privilege THEN
+        denied := TRUE;
+    END;
+    IF NOT denied THEN
+        RAISE EXCEPTION 'Admin unexpectedly promoted a User to Superadmin';
+    END IF;
     IF public.change_managed_user_role(test_superadmin_id, test_user_id, 'Admin', 'User') THEN
         RAISE EXCEPTION 'Stale expected role unexpectedly changed the target';
     END IF;
@@ -520,8 +581,30 @@ BEGIN
     IF public.change_managed_user_role(test_superadmin_id, test_user_id, 'User', 'Admin') THEN
         RAISE EXCEPTION 'Blocked target unexpectedly changed role';
     END IF;
+    IF public.change_managed_user_role(test_grantor_id, test_user_id, 'User', 'User') THEN
+        RAISE EXCEPTION 'Blocked target unexpectedly passed Admin role confirmation';
+    END IF;
     UPDATE public.app_user SET is_blocked = FALSE WHERE id = test_user_id;
+    UPDATE public.app_user SET status = 'Inactive' WHERE id = test_user_id;
+    IF public.change_managed_user_role(test_superadmin_id, test_user_id, 'User', 'Admin') THEN
+        RAISE EXCEPTION 'Inactive target unexpectedly changed role';
+    END IF;
+    UPDATE public.app_user SET status = 'Active' WHERE id = test_user_id;
+    UPDATE public.app_user SET approval_status = 'Rejected' WHERE id = test_user_id;
+    IF public.change_managed_user_role(test_superadmin_id, test_user_id, 'User', 'Admin') THEN
+        RAISE EXCEPTION 'Rejected target unexpectedly changed role';
+    END IF;
+    UPDATE public.app_user SET approval_status = 'Approved' WHERE id = test_user_id;
     UPDATE public.app_user SET is_blocked = TRUE WHERE id = test_grantor_id;
+    denied := FALSE;
+    BEGIN
+        PERFORM public.change_managed_user_role(test_grantor_id, test_user_id, 'User', 'User');
+    EXCEPTION WHEN insufficient_privilege THEN
+        denied := TRUE;
+    END;
+    IF NOT denied THEN
+        RAISE EXCEPTION 'Blocked Admin unexpectedly confirmed a role';
+    END IF;
     denied := FALSE;
     BEGIN
         PERFORM public.manage_user_permissions_managed_roles(
@@ -572,14 +655,14 @@ BEGIN
           AND permission.granted_by = original_grantor
           AND permission.granted_at = original_granted_at
           AND permission.stamp LIKE 'DELETED verify.superadmin@example.invalid %'
-    ) OR EXISTS (
-        SELECT 1 FROM public.v_user_effective_rights WHERE user_id = test_user_id AND granted
-    ) OR NOT EXISTS (
+    ) OR (SELECT COUNT(*) FROM public.v_user_effective_rights
+          WHERE user_id = test_user_id AND granted) <> 36
+      OR NOT EXISTS (
         SELECT 1 FROM public.user_permission
         WHERE user_id = test_user_id AND right_id = second_right_id
           AND status = 'Inactive' AND stamp = inactive_stamp
     ) THEN
-        RAISE EXCEPTION 'Promotion must revoke active grants, retain inactive history, and deny implicit Admin rights';
+        RAISE EXCEPTION 'Promotion must revoke active grants, retain inactive history, and grant implicit Admin rights';
     END IF;
 
     PERFORM public.manage_user_permissions_managed_roles(
@@ -610,6 +693,30 @@ BEGIN
               AND status = 'Inactive' AND stamp = inactive_stamp
         ) THEN
         RAISE EXCEPTION 'Demotion must revoke active grants while retaining their history';
+    END IF;
+    PERFORM public.manage_user_permissions_managed_roles(
+        test_superadmin_id, test_user_id, ARRAY[test_right_id]
+    );
+    IF NOT public.change_managed_user_role(test_superadmin_id, test_user_id, 'User', 'Superadmin') THEN
+        RAISE EXCEPTION 'Superadmin could not promote eligible User to Superadmin';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM public.user_permission
+        WHERE user_id = test_user_id AND status = 'Active'
+    ) OR (SELECT COUNT(*) FROM public.v_user_effective_rights
+          WHERE user_id = test_user_id AND granted) <> 36 THEN
+        RAISE EXCEPTION 'Superadmin promotion must revoke explicit grants and grant implicit rights';
+    END IF;
+    IF NOT public.change_managed_user_role(test_superadmin_id, test_user_id, 'Superadmin', 'User') THEN
+        RAISE EXCEPTION 'Superadmin could not demote another Superadmin';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM public.v_user_effective_rights WHERE user_id = test_user_id AND granted
+    ) OR NOT EXISTS (
+        SELECT 1 FROM public.user_permission
+        WHERE user_id = test_user_id AND right_id = test_right_id AND status = 'Inactive'
+    ) THEN
+        RAISE EXCEPTION 'Superadmin demotion must not restore revoked grants';
     END IF;
     PERFORM public.manage_user_permissions_managed_roles(
         test_superadmin_id, test_user_id, ARRAY[test_right_id]
@@ -701,6 +808,7 @@ BEGIN
     SELECT id INTO sa_role FROM public.role WHERE name = 'Superadmin';
     SELECT id INTO admin_role FROM public.role WHERE name = 'Admin';
     SELECT id INTO sa_id FROM public.app_user WHERE email = 'verify.superadmin@example.invalid';
+    PERFORM set_config('app.user_id', sa_id::TEXT, TRUE);
 
     FOREACH attempt IN ARRAY ARRAY[
         'demote', 'block', 'inactivate', 'reject', 'truncate', 'deactivate_role'
@@ -734,6 +842,7 @@ BEGIN
     RETURNING id INTO second_id;
 
     UPDATE public.app_user SET role_id = admin_role WHERE id = sa_id;
+    PERFORM set_config('app.user_id', second_id::TEXT, TRUE);
     UPDATE public.app_user SET role_id = sa_role WHERE id = sa_id;
     UPDATE public.app_user SET is_blocked = TRUE WHERE id = sa_id;
 

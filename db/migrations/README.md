@@ -21,8 +21,8 @@ access requirements and investigate uncertain provenance: an old User grant
 cannot be identified reliably from the current row alone. Obtain an authorized
 decision for each grant, then plan and verify any necessary changes using the
 guarded permission RPC. Do not automatically retain or revoke grants. Review
-the risk of both unintended access from active grants and lost access for
-Admins without explicit grants. Record the approved plan and rollback approach
+the effect of active grants on transitions and on any consumers of the
+effective-rights view. Record the approved plan and rollback approach
 before applying changes. No reconciliation is performed by migration 020.
 
 Permission revocation retains the row and its most recent grantor/time, but
@@ -198,34 +198,41 @@ module and action rights before using `service_role`. Apply this migration
 before exposing the dashboard; it intentionally disables any direct Supabase
 client access to those tables.
 
-The Admin implicit-rights behavior in migration 010 is superseded by migrations
-015 and 016, and no longer matches the dashboard policy. Historical context:
+Historical context: the Admin implicit-rights behavior in migration 010 was
+superseded by migrations 015 and 016.
 `010_admin_implicit_effective_rights.sql` aligned the effective-rights view with
 the dashboard: approved, active Admins and Superadmins have all active rights
 implicitly; Users require active permission grants. Approval remains required
-and blocked accounts must still be denied separately by the server. This Admin
-policy requires Project Owner approval; do not treat its implementation as
-approval. It conflicts with per-right restrictions for Admins and must be
-resolved before deployment. The reported Student Guide interpretation gives
-Admins operational module rights and User Management, but reserves
-Superadmin-only actions and accounts for Superadmins. The 010 view grants
-Admins every active catalogue right without classifying future additions; it
-must not be used to authorize Superadmin-only actions. The grant/revoke policy
-still requires separate approval. `005` and `010` select the same view columns in
-the same order from the same source expressions, but this does not establish
-compatibility with an existing deployment's view: inspect its column names,
-types and order before applying `010`.
+and blocked accounts must still be denied separately by the server.
 
-Task 8 remains blocked on recorded Project Owner decisions for both migration
-`010` and the grant/revoke model. No `manage_user_permissions` proposal is
-selected or confirmed against the live database: this repository's migration
-`003` uses BIGINT account IDs, `app_user.role_id`, and the `app.user_id` trigger
-context, while the available drafts target differing schemas. Confirm the
-actual DEV schema with the DB Admin before selecting or superseding a proposal.
-Do not install an RPC or apply these migrations to a shared DEV/Team database
-until the approvals and schema verification are recorded. The GitHub Actions
-PostgreSQL service is disposable CI only; its results do not prove the live
-Supabase schema or privileges.
+`021_admin_implicit_effective_rights.sql` restores implicit active catalogue
+rights for eligible Admins while retaining the eligibility checks from 016.
+It changes the effective-rights view, not the permission history, RPC write
+policy, or Sprint 1 restriction on Admin business-module data. That restriction
+must be enforced by application authorization; migration 009 restricts direct
+API-role table access. Implicit catalogue rights must not authorize
+Superadmin-only actions, and future rights require review.
+
+`022_superadmin_role_transitions.sql` extends the guarded role RPC to eligible
+Superadmin promotions and demotions. It requires the enabled 008 last-Superadmin
+guard and the 020 role-change trigger and RPC. All role transitions revoke
+active explicit grants in the same transaction, retain inactive history, and
+require an eligible Superadmin actor and READ COMMITTED isolation. Demotion of
+the last eligible Superadmin remains blocked by 008.
+
+`023_secure_role_editing.sql` permits an eligible Admin to confirm the User role
+only for an eligible User; it does not permit an Admin to demote elevated
+accounts. It rechecks actor and target under locks, locks the role catalogue
+rows, and rejects eligibility-reducing last-Superadmin guard operations outside
+READ COMMITTED. It also permits an eligible Superadmin to revoke unexpected
+active explicit grants on a Superadmin target, without permitting new grants.
+
+Migrations 020 through 023 have not been verified against the shared DEV database.
+Before deployment, a DBA must review schema, existing view compatibility,
+privileges, dependent consumers, grant history, and recovery procedures. The
+runner applies all pending files in order in separate transactions. Do not apply
+them to a shared database until approvals and schema verification are recorded.
+Disposable CI results do not prove live Supabase schema or privileges.
 
 Run
 `db/verification/user_management_verification.sql` only in a disposable local
@@ -241,6 +248,13 @@ The script writes synthetic fixtures in a transaction; rollback does not undo
 identity-sequence advances. Use a disposable database, never a shared one. Its
 last-Superadmin assertions require no pre-existing eligible Superadmin, which
 the script checks before creating fixtures.
+
+`db/verification/role_change_concurrency.js` is run last in disposable CI. It
+starts two concurrent self-demotions while the last-Superadmin advisory lock is
+held, verifies exactly one succeeds and one is rejected, and checks that
+non-READ-COMMITTED role changes fail closed. It requires a local database named
+with `_dev` or `_development`, and retains its two synthetic role fixtures so
+the test can be safely repeated; do not run it against a shared database.
 
 The script checks database view behavior and database privileges; it does not
 establish that `hasRight` agrees with the view or verify live Supabase API

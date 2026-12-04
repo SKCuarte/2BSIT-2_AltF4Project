@@ -86,7 +86,7 @@ test("loads grouped rights and only active assignments for the selected user", a
 });
 
 test("rejects unmanageable targets before querying the catalogue", async () => {
-  for (const [actor, role, status] of [["Admin", "Admin", "not_found"], ["Admin", "Superadmin", "not_found"], ["Superadmin", "Superadmin", "forbidden"], ["User", "User", "forbidden"]]) {
+  for (const [actor, role, status] of [["Admin", "Admin", "not_found"], ["Admin", "Superadmin", "not_found"], ["User", "User", "forbidden"]]) {
     const admin = mockAdmin(targetResponses(role, actor));
     assert.equal((await loadManagedUserRights(admin, actor, userId)).status, status);
     assert.equal(admin.calls.some((call) => call.table === "module"), false);
@@ -94,6 +94,19 @@ test("rejects unmanageable targets before querying the catalogue", async () => {
   const admin = mockAdmin([]);
   assert.equal((await loadManagedUserRights(admin, "Admin", "invalid")).status, "invalid");
   assert.equal(admin.calls.length, 0);
+});
+
+test("Superadmin can view another eligible Superadmin's implicit rights without assignments", async () => {
+  const { modules, rights } = catalogue();
+  const admin = mockAdmin([
+    ...targetResponses("Superadmin"), { data: modules, error: null },
+    { data: rights, error: null },
+  ]);
+  const result = await loadManagedUserRights(admin, "Superadmin", userId);
+  assert.equal(result.status, "ok");
+  assert.equal(result.modules.flatMap((module) => module.rights).length, 36);
+  assert.ok(result.modules.flatMap((module) => module.rights).every((right) => right.assigned));
+  assert.equal(admin.calls.some((call) => call.table === "user_permission"), false);
 });
 
 test("reads assignments beyond the first page when duplicate rows exist", async () => {

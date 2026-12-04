@@ -203,7 +203,10 @@ test("edit accepts only bounded names or an explicit block toggle", () => {
     type: "role",
     role: "Admin",
   });
-  assert.equal(validateUserChanges({ role: "Superadmin" }), null);
+  assert.deepEqual(validateUserChanges({ role: "Superadmin" }), {
+    type: "role",
+    role: "Superadmin",
+  });
 });
 
 test("Admin and User cannot query pending users", async () => {
@@ -410,6 +413,24 @@ test("rejecting a pending User does not make the account active", async () => {
   });
   const updateCall = admin.calls.find((call) => call.update);
   assert.deepEqual(updateCall.update, { approval_status: "Rejected" });
+  assert.deepEqual(updateCall.filters, [
+    ["eq", "id", "789"],
+    ["eq", "role_id", 3],
+    ["eq", "approval_status", "Pending"],
+    ["not", "email_verified_at", "is", null],
+  ]);
+});
+
+test("rejecting an unverified or no longer pending registration returns a conflict", async () => {
+  const admin = createAdminMock([
+    ...canonicalSchemaResponses(),
+    { data: { id: 3 }, error: null },
+    { data: null, error: null },
+  ]);
+  assert.deepEqual(await decideUserApproval(admin, "789", "reject"), { status: "conflict" });
+  assert.ok(admin.calls.find((call) => call.update).filters.some(
+    (filter) => filter[0] === "not" && filter[1] === "email_verified_at"
+  ));
 });
 
 test("an unverified registration cannot be approved and remains pending", async () => {
@@ -491,6 +512,8 @@ test("Superadmin can demote an active approved Admin to User", async () => {
 test("role changes fail closed when the transactional RPC fails or the target changed", async () => {
   for (const [response, expected] of [
     [{ data: null, error: { code: "PGRST202" } }, { status: "unavailable", code: "PGRST202" }],
+    [{ data: null, error: { code: "22023" } }, { status: "unavailable", code: "22023" }],
+    [{ data: null, error: { code: "42501" } }, { status: "forbidden" }],
     [{ data: false, error: null }, { status: "conflict" }],
   ]) {
     const admin = createAdminMock([
@@ -504,7 +527,7 @@ test("role changes fail closed when the transactional RPC fails or the target ch
       response,
     ]);
     assert.deepEqual(
-      await updateManagedUser(admin, "Superadmin", "789", { role: "Admin" }, "actor-auth"),
+      await updateManagedUser(admin, "Superadmin", "789", { role: "Superadmin" }, "actor-auth"),
       expected
     );
     assert.equal(admin.calls.some((call) => call.update), false);
@@ -521,29 +544,91 @@ test("Admin cannot promote a User to Admin", async () => {
   assert.equal(admin.calls.length, 0);
 });
 
-test("Superadmin cannot promote a pending or blocked account", async () => {
-  const admin = createAdminMock([
-    ...canonicalSchemaResponses(),
-    {
-      data: {
-        id: 789,
-        role_id: 3,
-        auth_user_id: "auth-user",
-        approval_status: "Pending",
-        is_blocked: false,
-        status: "Active",
-      },
-      error: null,
-    },
-    { data: { name: "User" }, error: null },
-  ]);
+test("Admin can only confirm the User role for an eligible User through the guarded RPC", async () => {
+  for (const [response, expected] of [
+    [{ data: true, error: null }, { status: "ok" }],
+    [{ data: false, error: null }, { status: "conflict" }],
+    [{ data: null, error: { code: "42501" } }, { status: "forbidden" }],
+  ]) {
+    const admin = createAdminMock([
+      ...canonicalSchemaResponses(),
+      { data: { id: 3 }, error: null },
+      { data: {
+        id: 789, role_id: 3, approval_status: "Approved", is_blocked: false, status: "Active",
+      }, error: null },
+      { data: { name: "User" }, error: null },
+      { data: { id: 2 }, error: null },
+      response,
+    ]);
+    assert.deepEqual(
+      await updateManagedUser(admin, "Admin", "789", { role: "User" }, "actor-auth"),
+      expected
+    );
+    assert.deepEqual(admin.calls.find((call) => call.rpc).args, {
+      p_actor_id: "2", p_target_user_id: "789", p_expected_role: "User", p_new_role: "User",
+    });
+    assert.equal(admin.calls.some((call) => call.update), false);
+  }
+});
 
-  const result = await updateManagedUser(admin, "Superadmin", "789", {
-    role: "Admin",
-  });
+test("Admin cannot assign User to an Admin or Superadmin or an ineligible User", async () => {
+  for (const roleId of [1, 2]) {
+    const admin = createAdminMock([
+      ...canonicalSchemaResponses(),
+      { data: { id: 3 }, error: null },
+      { data: { id: 789, role_id: roleId, approval_status: "Approved" }, error: null },
+    ]);
+    assert.deepEqual(
+      await updateManagedUser(admin, "Admin", "789", { role: "User" }, "actor-auth"),
+      { status: "not_found" }
+    );
+    assert.equal(admin.calls.some((call) => call.rpc || call.update), false);
+  }
+  for (const changes of [{ is_blocked: true }, { status: "Inactive" }, { approval_status: "Rejected" }]) {
+    const admin = createAdminMock([
+      ...canonicalSchemaResponses(),
+      { data: { id: 3 }, error: null },
+      { data: {
+        id: 789, role_id: 3, approval_status: "Approved", is_blocked: false, status: "Active",
+        ...changes,
+      }, error: null },
+      { data: { name: "User" }, error: null },
+    ]);
+    assert.deepEqual(
+      await updateManagedUser(admin, "Admin", "789", { role: "User" }, "actor-auth"),
+      { status: "ineligible" }
+    );
+    assert.equal(admin.calls.some((call) => call.rpc || call.update), false);
+  }
+});
 
-  assert.deepEqual(result, { status: "ineligible" });
-  assert.equal(admin.calls.some((call) => call.update), false);
+test("non-manager cannot submit a role change", async () => {
+  const admin = createAdminMock([]);
+  assert.deepEqual(
+    await updateManagedUser(admin, "User", "789", { role: "User" }, "actor-auth"),
+    { status: "forbidden" }
+  );
+  assert.equal(admin.calls.length, 0);
+});
+
+test("Superadmin cannot promote a pending, blocked or inactive account", async () => {
+  for (const changes of [
+    { approval_status: "Pending" }, { is_blocked: true }, { status: "Inactive" },
+  ]) {
+    const admin = createAdminMock([
+      ...canonicalSchemaResponses(),
+      { data: {
+        id: 789, role_id: 3, auth_user_id: "auth-user",
+        approval_status: "Approved", is_blocked: false, status: "Active",
+        ...changes,
+      }, error: null },
+      { data: { name: "User" }, error: null },
+    ]);
+    assert.deepEqual(await updateManagedUser(admin, "Superadmin", "789", {
+      role: "Superadmin",
+    }, "actor-auth"), { status: "ineligible" });
+    assert.equal(admin.calls.some((call) => call.rpc || call.update), false);
+  }
 });
 
 test("text-role schema lists accounts using created_at without a role table", async () => {
@@ -660,29 +745,53 @@ test("Superadmin can edit another Superadmin's name without changing its role", 
   });
 });
 
-test("Superadmin cannot demote a Superadmin account", async () => {
+test("Superadmin role changes use the guarded transactional RPC", async () => {
+  for (const [source, destination] of [
+    ["User", "Superadmin"], ["Admin", "Superadmin"], ["Superadmin", "User"], ["Superadmin", "Admin"],
+  ]) {
+    const admin = createAdminMock([
+      ...canonicalSchemaResponses(),
+      { data: {
+        id: 789, role_id: 2, auth_user_id: "target-auth",
+        approval_status: "Approved", is_blocked: false, status: "Active",
+      }, error: null },
+      { data: { name: source }, error: null },
+      { data: { id: 1 }, error: null },
+      { data: true, error: null },
+    ]);
+    assert.deepEqual(await updateManagedUser(admin, "Superadmin", "789", {
+      role: destination,
+    }, "actor-auth"), { status: "ok" });
+    assert.deepEqual(admin.calls.find((call) => call.rpc).args, {
+      p_actor_id: "1", p_target_user_id: "789", p_expected_role: source, p_new_role: destination,
+    });
+    assert.equal(admin.calls.some((call) => call.update), false);
+  }
+});
+
+test("last Superadmin protection is surfaced without direct updates", async () => {
   const admin = createAdminMock([
     ...canonicalSchemaResponses(),
-    {
-      data: {
-        id: 1,
-        role_id: 1,
-        auth_user_id: "auth-superadmin",
-        approval_status: "Approved",
-        is_blocked: false,
-        status: "Active",
-      },
-      error: null,
-    },
+    { data: {
+      id: 1, role_id: 1, auth_user_id: "auth-superadmin",
+      approval_status: "Approved", is_blocked: false, status: "Active",
+    }, error: null },
     { data: { name: "Superadmin" }, error: null },
+    { data: { id: 1 }, error: null },
+    { data: null, error: { code: "23001" } },
   ]);
-
-  const result = await updateManagedUser(admin, "Superadmin", "1", {
+  assert.deepEqual(await updateManagedUser(admin, "Superadmin", "1", {
     role: "User",
-  });
-
-  assert.deepEqual(result, { status: "protected" });
+  }, "auth-superadmin"), { status: "protected" });
   assert.equal(admin.calls.some((call) => call.update), false);
+});
+
+test("Admin cannot assign the Superadmin role", async () => {
+  const admin = createAdminMock([]);
+  assert.deepEqual(await updateManagedUser(admin, "Admin", "789", {
+    role: "Superadmin",
+  }, "actor-auth"), { status: "forbidden" });
+  assert.equal(admin.calls.length, 0);
 });
 
 test("approving a pending User accepts a UUID app_user ID", async () => {

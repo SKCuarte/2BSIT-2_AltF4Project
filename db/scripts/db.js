@@ -65,7 +65,12 @@ function databaseConfig(overrides = {}) {
     database: required('DB_NAME'),
     user: required('DB_USER'),
     password: required('DB_PASSWORD'),
-    ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: true } : undefined,
+    ssl: process.env.DB_SSL === 'true'
+      ? {
+          ca: require('node:fs').readFileSync(path.join(root, 'supabase-dev-ca.crt'), 'utf8'),
+          rejectUnauthorized: true,
+        }
+      : undefined,
     connectionTimeoutMillis: 10000,
     ...overrides,
   };

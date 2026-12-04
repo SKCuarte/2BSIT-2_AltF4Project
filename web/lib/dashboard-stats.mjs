@@ -1,8 +1,8 @@
-import { hasRight, MODULES } from "./dashboard-policy.mjs";
+import { canAccessModuleData, MODULES } from "./dashboard-policy.mjs";
 
 export async function loadDashboardStats(admin, access) {
   return Promise.all(MODULES.map(async (entry) => {
-    if (!entry.table || !hasRight(access, entry.code)) return null;
+    if (!entry.table || !canAccessModuleData(access, entry.code)) return null;
 
     const { count, error, status } = await admin.from(entry.table)
       .select("*", { count: "exact" })

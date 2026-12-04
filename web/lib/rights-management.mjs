@@ -26,7 +26,8 @@ function validId(value) {
 export async function loadManagedUserRights(admin, actorRole, targetId) {
   const target = await getManageableUser(admin, actorRole, targetId);
   if (target.status !== "ok") return target;
-  if (!getRightsWritePolicyDecision({ actorRole, targetRole: target.role }).allowed) {
+  const implicitSuperadmin = actorRole === "Superadmin" && target.role === "Superadmin";
+  if (!implicitSuperadmin && !getRightsWritePolicyDecision({ actorRole, targetRole: target.role }).allowed) {
     return { status: "forbidden" };
   }
   if (target.account.approval_status !== "Approved" || target.account.is_blocked !== false ||
@@ -117,7 +118,7 @@ export async function loadManagedUserRights(admin, actorRole, targetId) {
 
   const assigned = new Set();
 
-  if (activeRights.length > 0) {
+  if (activeRights.length > 0 && !implicitSuperadmin) {
     let offset = 0;
     let assignmentCount = null;
 
@@ -196,7 +197,7 @@ export async function loadManagedUserRights(admin, actorRole, targetId) {
           id: String(right.id),
           code: right.code,
           label: right.label,
-          assigned: assigned.has(String(right.id)),
+          assigned: implicitSuperadmin || assigned.has(String(right.id)),
         })),
     })),
   };

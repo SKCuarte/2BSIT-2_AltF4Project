@@ -51,7 +51,10 @@ function isErrorResponse(value: unknown): value is { error: string } {
   );
 }
 
-export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin" }) {
+export function UserManagement({ actorRole, children }: {
+  actorRole: "Admin" | "Superadmin";
+  children?: React.ReactNode;
+}) {
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -65,6 +68,7 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
   const [modal, setModal] = useState<ModalState>(null);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [editRole, setEditRole] = useState<ManagedUser["role"]>("User");
   const [savingId, setSavingId] = useState("");
 
   useEffect(() => {
@@ -131,6 +135,7 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
   function openEdit(user: ManagedUser) {
     setFirstName(user.firstName);
     setLastName(user.lastName);
+    setEditRole(user.role);
     setErrorMessage("");
     setModal({ type: "edit", user });
   }
@@ -138,29 +143,70 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
   async function saveUser(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!modal || modal.type !== "edit") return;
+    const roleChanged = editRole !== modal.user.role;
+    if (roleChanged && !window.confirm(
+      `Change ${modal.user.firstName} ${modal.user.lastName} to ${editRole}? Active rights will be revoked.`
+    )) return;
+    const updatedFirstName = firstName.trim();
+    const updatedLastName = lastName.trim();
+    const nameChanged = updatedFirstName !== modal.user.firstName || updatedLastName !== modal.user.lastName;
     setSavingId(modal.user.id);
     setErrorMessage("");
     setNotice("");
+    let nameSaved = false;
+    let roleAttempted = false;
     try {
-      const response = await fetch(`/api/admin/users/${encodeURIComponent(modal.user.id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ firstName, lastName }),
-      });
-      const result: unknown = await response.json();
-      if (!response.ok) {
-        setErrorMessage(
-          isErrorResponse(result)
-            ? result.error
-            : "Unable to save the user. Please try again."
-        );
-        return;
+      if (nameChanged) {
+        const response = await fetch(`/api/admin/users/${encodeURIComponent(modal.user.id)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ firstName: updatedFirstName, lastName: updatedLastName }),
+        });
+        const result: unknown = await response.json();
+        if (!response.ok) {
+          setErrorMessage(isErrorResponse(result) ? result.error : "Unable to save the name.");
+          return;
+        }
+        if (typeof result !== "object" || result === null || !("ok" in result) || result.ok !== true) {
+          setErrorMessage("The name update could not be confirmed; refresh and check before retrying. No role change was sent.");
+          return;
+        }
+        nameSaved = true;
+        setModal((current) => current?.type === "edit" && current.user.id === modal.user.id
+          ? { ...current, user: { ...current.user, firstName: updatedFirstName, lastName: updatedLastName } }
+          : current);
+        setUsers((current) => current.map((user) => user.id === modal.user.id
+          ? { ...user, firstName: updatedFirstName, lastName: updatedLastName } : user));
+      }
+      if (roleChanged) {
+        roleAttempted = true;
+        const roleResponse = await fetch(`/api/admin/users/${encodeURIComponent(modal.user.id)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ role: editRole }),
+        });
+        const roleResult: unknown = await roleResponse.json();
+        if (!roleResponse.ok) {
+          const message = isErrorResponse(roleResult) ? roleResult.error : "Unable to change the role.";
+          const prefix = nameSaved ? "Name saved, but the role was not changed. " : "";
+          setErrorMessage(roleResponse.status >= 500
+            ? `${nameSaved ? "Name saved. " : ""}${message} The role update could not be confirmed; refresh and check before retrying.`
+            : `${prefix}${message}`);
+          return;
+        }
+        if (typeof roleResult !== "object" || roleResult === null ||
+            !("ok" in roleResult) || roleResult.ok !== true) {
+          setErrorMessage(`${nameSaved ? "Name saved. " : ""}The role update could not be confirmed; refresh and check before retrying.`);
+          return;
+        }
       }
       setModal(null);
       setNotice("User details updated.");
       setRefreshKey((value) => value + 1);
     } catch {
-      setErrorMessage("Unable to save the user. Please try again.");
+      setErrorMessage(roleAttempted
+        ? `${nameSaved ? "Name saved. " : ""}The role update could not be confirmed. Refresh and check the account before retrying.`
+        : "The name update could not be confirmed. Refresh and check the account before retrying.");
     } finally {
       setSavingId("");
     }
@@ -200,70 +246,35 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
     }
   }
 
-  async function toggleAdminRole(user: ManagedUser) {
-    const newRole = user.role === "User" ? "Admin" : "User";
-    const action = newRole === "Admin" ? "promote" : "demote";
-    if (
-      !window.confirm(
-        `Are you sure you want to ${action} ${user.firstName} ${user.lastName} to ${newRole}? Active rights will be revoked.`
-      )
-    ) {
-      return;
-    }
-
-    setSavingId(user.id);
-    setErrorMessage("");
-    setNotice("");
-    try {
-      const response = await fetch(`/api/admin/users/${encodeURIComponent(user.id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role: newRole }),
-      });
-      const result: unknown = await response.json();
-      if (!response.ok) {
-        setErrorMessage(
-          isErrorResponse(result)
-            ? result.error
-            : `Unable to ${action} this account. Please try again.`
-        );
-        return;
-      }
-
-      setNotice(`${user.firstName} ${user.lastName} is now a ${newRole}.`);
-      setRefreshKey((value) => value + 1);
-    } catch {
-      setErrorMessage(`Unable to ${action} this account. Please try again.`);
-    } finally {
-      setSavingId("");
-    }
-  }
-
   const pageCount = Math.max(1, Math.ceil(total / 25));
 
   return (
     <section className="user-management" aria-labelledby="users-title">
       <header className="um-heading">
         <div>
-          <p className="um-eyebrow">HOPE, INC. ERP</p>
-          <h2 id="users-title">Manage accounts</h2>
-          <p className="sub">
-            {actorRole === "Admin"
-              ? "Manage regular User accounts."
-              : "Manage accounts and rights."}
-          </p>
+          <p className="um-eyebrow">ADMINISTRATION</p>
+          <h2 id="users-title">User Management</h2>
         </div>
         <button className="pri" onClick={() => setModal({ type: "add" })} type="button">
           Add User
         </button>
       </header>
 
-      {notice && <p className="um-notice" role="status">{notice}</p>}
-      {errorMessage && <p className="msg" role="alert">{errorMessage}</p>}
+      {children}
 
+      <section className="um-directory" aria-labelledby="um-directory-title">
+      <div className="um-directory-heading">
+        <div>
+          <h2 id="um-directory-title">User directory</h2>
+          <p className="sub">
+            {actorRole === "Admin"
+              ? "Manage regular User accounts."
+              : "Manage accounts and rights."}
+          </p>
+        </div>
       <div className="um-filters">
         <label>
-          <span>Search users</span>
+          <span className="sr-only">Search users</span>
           <input
             autoComplete="off"
             maxLength={100}
@@ -277,7 +288,7 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
           />
         </label>
           <label>
-            <span>Role</span>
+            <span className="sr-only">Role</span>
             <select
               onChange={(event) => {
                 setRole(event.target.value);
@@ -285,14 +296,14 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
               }}
               value={role}
             >
-              <option value="">All manageable roles</option>
+              <option value="">All</option>
               <option value="User">User</option>
               <option value="Admin">Admin</option>
               {actorRole === "Superadmin" && <option value="Superadmin">Superadmin</option>}
             </select>
           </label>
         <label>
-          <span>Status</span>
+          <span className="sr-only">Status</span>
           <select
             onChange={(event) => {
               setStatus(event.target.value);
@@ -300,7 +311,7 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
             }}
             value={status}
           >
-            <option value="">All statuses</option>
+            <option value="">All</option>
             <option value="Active">Active</option>
             {actorRole === "Superadmin" && <option value="Pending">Pending</option>}
             <option value="Rejected">Rejected</option>
@@ -309,6 +320,10 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
           </select>
         </label>
       </div>
+      </div>
+
+      {notice && <p className="um-notice" role="status">{notice}</p>}
+      {errorMessage && <p className="msg" role="alert">{errorMessage}</p>}
 
       <div className="um-table-wrap">
         <table className="um-table">
@@ -337,16 +352,16 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
                   <td><span className={`um-status um-status-${user.status.toLowerCase()}`}>{user.status}</span></td>
                   <td className="um-actions">
                     {actorRole === "Admin" && user.role !== "User" ? "—" : <>
-                    <button
-                      aria-label={`Edit ${user.firstName} ${user.lastName}`}
-                      className="um-action um-action-edit"
+                    {user.role === "User" && <button
+                      aria-label={`${user.status === "Blocked" ? "Unblock" : "Block"} ${user.firstName} ${user.lastName}`}
+                      className={`um-action ${user.status === "Blocked" ? "um-action-unblock" : "um-action-block"}`}
                       disabled={savingId === user.id}
-                      onClick={() => openEdit(user)}
+                      onClick={() => void toggleBlocked(user)}
                       type="button"
                     >
-                      Edit
-                    </button>
-                    {(user.role === "User" || (actorRole === "Superadmin" && user.role === "Admin")) && user.status === "Active" && <button
+                      {user.status === "Blocked" ? "Unblock" : "Block"}
+                    </button>}
+                    {(user.role === "User" || actorRole === "Superadmin") && user.status === "Active" && <button
                       aria-label={`Manage rights for ${user.firstName} ${user.lastName}`}
                       className="um-action um-action-edit"
                       disabled={savingId === user.id}
@@ -360,28 +375,15 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
                       Rights
                     </button>}
 
-                    {actorRole === "Superadmin" &&
-                      user.role !== "Superadmin" &&
-                      user.status === "Active" && (
-                      <button
-                        aria-label={`${user.role === "User" ? "Promote" : "Demote"} ${user.firstName} ${user.lastName} ${user.role === "User" ? "to Admin" : "to User"}`}
-                        className="um-action um-action-role"
-                        disabled={savingId === user.id}
-                        onClick={() => void toggleAdminRole(user)}
-                        type="button"
-                      >
-                        {user.role === "User" ? "Promote to Admin" : "Demote to User"}
-                      </button>
-                    )}
-                    {user.role === "User" && <button
-                      aria-label={`${user.status === "Blocked" ? "Unblock" : "Block"} ${user.firstName} ${user.lastName}`}
-                      className={`um-action ${user.status === "Blocked" ? "um-action-unblock" : "um-action-block"}`}
+                    <button
+                      aria-label={`Edit ${user.firstName} ${user.lastName}`}
+                      className="um-action um-action-edit"
                       disabled={savingId === user.id}
-                      onClick={() => void toggleBlocked(user)}
+                      onClick={() => openEdit(user)}
                       type="button"
                     >
-                      {user.status === "Blocked" ? "Unblock" : "Block"}
-                    </button>}
+                      Edit
+                    </button>
                     </>}
                   </td>
                 </tr>
@@ -413,6 +415,7 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
           </button>
         </div>
       </footer>
+      </section>
 
       {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Preserve full-page navigation. */}
       <a className="um-back-link" href="/dashboard">Back to dashboard</a>
@@ -427,7 +430,7 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
           <section
             aria-labelledby="um-modal-title"
             aria-modal="true"
-            className="um-modal"
+            className={`um-modal${modal.type === "rights" ? " um-modal-rights" : ""}`}
             role="dialog"
           >
             <header className="um-modal-heading">
@@ -436,7 +439,7 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
                   ? "Add User"
                   : modal.type === "edit"
                     ? "Edit User"
-                    : "Manage Rights"}
+                    : `Rights: ${`${modal.user.firstName} ${modal.user.lastName}`.trim()}`}
               </h2>
               <button
                 aria-label="Close"
@@ -454,18 +457,6 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
               />
             ) : modal.type === "edit" ? (
               <form className="um-edit-form" onSubmit={saveUser}>
-                <p className="sub">
-                  Email and role cannot be changed here. Account status is managed separately.
-                </p>
-                <label htmlFor="um-first-name">First Name</label>
-                <input
-                  autoComplete="given-name"
-                  id="um-first-name"
-                  maxLength={100}
-                  onChange={(event) => setFirstName(event.target.value)}
-                  required
-                  value={firstName}
-                />
                 <label htmlFor="um-last-name">Last Name</label>
                 <input
                   autoComplete="family-name"
@@ -475,6 +466,38 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
                   required
                   value={lastName}
                 />
+                <label htmlFor="um-first-name">First Name</label>
+                <input
+                  autoComplete="given-name"
+                  id="um-first-name"
+                  maxLength={100}
+                  onChange={(event) => setFirstName(event.target.value)}
+                  required
+                  value={firstName}
+                />
+                <label htmlFor="um-email">Email</label>
+                <input id="um-email" type="email" value={modal.user.email} readOnly />
+                <label htmlFor="um-edit-role">Role</label>
+                <select
+                  id="um-edit-role"
+                  value={editRole}
+                  disabled={modal.user.status !== "Active"}
+                  onChange={(event) => {
+                    if (event.target.value === "User" || event.target.value === "Admin" || event.target.value === "Superadmin") {
+                      setEditRole(event.target.value);
+                    }
+                  }}
+                >
+                  <option value="User">User</option>
+                  {actorRole === "Superadmin" && <>
+                    <option value="Admin">Admin</option>
+                    <option value="Superadmin">Superadmin</option>
+                  </>}
+                </select>
+                <label htmlFor="um-edit-status">Status</label>
+                <input id="um-edit-status" value={modal.user.status} readOnly />
+                <p className="sub">Email is read-only. Manage account status using the existing actions.</p>
+                {errorMessage && <p className="msg" role="alert">{errorMessage}</p>}
                 <button className="pri" disabled={savingId === modal.user.id} type="submit">
                   {savingId === modal.user.id ? "Saving…" : "Save changes"}
                 </button>
@@ -482,7 +505,11 @@ export function UserManagement({ actorRole }: { actorRole: "Admin" | "Superadmin
             ) : (
               <RightsManagement
                 userId={modal.user.id}
-                name={`${modal.user.firstName} ${modal.user.lastName}`.trim()}
+                email={modal.user.email}
+                role={modal.user.role}
+                readOnly={modal.user.role === "Superadmin"}
+                implicitAdmin={modal.user.role === "Admin"}
+                onCancel={() => setModal(null)}
               />
             )}
           </section>

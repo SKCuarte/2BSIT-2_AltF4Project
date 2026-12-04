@@ -25,7 +25,7 @@ export function hasRight(access, module, action) {
     return false;
   }
 
-  if (access.role === "Superadmin") {
+  if (access.role === "Superadmin" || access.role === "Admin") {
     return true;
   }
 
@@ -33,6 +33,10 @@ export function hasRight(access, module, action) {
     right.module === module &&
     (action === undefined || right.action === action)
   );
+}
+
+export function canAccessModuleData(access, module, action) {
+  return access.role !== "Admin" && hasRight(access, module, action);
 }
 
 export function routeRequirement(pathname, method) {

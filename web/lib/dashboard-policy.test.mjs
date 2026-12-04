@@ -1,9 +1,10 @@
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { createClient } from "@supabase/supabase-js";
 import { loadDashboardAccess } from "./dashboard-access.mjs";
-import { hasRight, MODULES, routeRequirement } from "./dashboard-policy.mjs";
+import { canAccessModuleData, hasRight, MODULES, routeRequirement } from "./dashboard-policy.mjs";
 import { loadDashboardStats } from "./dashboard-stats.mjs";
 
 function mockAdmin({
@@ -126,22 +127,22 @@ test("incomplete or unavailable catalogue and assignment counts fail closed", as
   );
 });
 
-test("only Superadmins receive implicit rights; Admins require active assignments", async () => {
-  const superadmin = mockAdmin({ role: "Superadmin", permissions: [] });
-  const implicit = await loadDashboardAccess(superadmin, "auth-id");
-  assert.equal(hasRight(implicit, "PRODUCT", "ADD"), true);
-  assert.equal(hasRight(implicit, "PRODUCT", "BOGUS"), false);
-  assert.equal(superadmin.calls.some((call) => call.table === "user_permission"), false);
-
-  const permissions = [{ right_id: 1 }];
-  const admin = mockAdmin({ role: "Admin", permissions });
-  const granted = await loadDashboardAccess(admin, "auth-id");
-  assert.equal(hasRight(granted, "CUSTOMER", "ADD"), true);
-  assert.equal(hasRight(granted, "CUSTOMER", "EDIT"), false);
-  assert.equal(hasRight(granted, "PRODUCT", "ADD"), false);
-  permissions.length = 0;
-  assert.equal(hasRight(await loadDashboardAccess(admin, "auth-id"), "CUSTOMER"), false);
-  assert.equal((await loadDashboardAccess(mockAdmin({ role: "Admin", failure: "user_permission" }), "auth-id")).status, "unavailable");
+test("Admin and Superadmin receive the 36 existing active checklist rights implicitly", async () => {
+  const migration = readFileSync(new URL("../../db/migrations/003_user_management.sql", import.meta.url), "utf8");
+  const entries = [...migration.matchAll(/\('([A-Z_]+)', '([A-Z]+)', '([A-Z_]+)', '[^']+', \d+\)/g)];
+  assert.equal(entries.length, 36);
+  const modules = MODULES.map((entry, index) => ({ id: index + 1, code: entry.code }));
+  const rights = entries.map(([, , code, action], index) => ({
+    id: index + 1, module_id: modules.find((module) => module.code === code).id, action,
+  }));
+  for (const role of ["Admin", "Superadmin"]) {
+    const admin = mockAdmin({ role, modules, rights, permissions: [] });
+    const access = await loadDashboardAccess(admin, "auth-id");
+    assert.equal(access.status, "ok");
+    for (const [, , module, action] of entries) assert.equal(hasRight(access, module, action), true);
+    assert.equal(hasRight(access, "PRODUCT", "BOGUS"), false);
+    assert.equal(admin.calls.some((call) => call.table === "user_permission"), false);
+  }
 });
 
 test("an explicitly invalid action never becomes a module-level check", async () => {
@@ -197,7 +198,17 @@ test("all roles reject inactive modules and modules without active rights", asyn
     await loadDashboardStats(admin, access);
 
     // Correct live Supabase table name is lowercase.
-    assert.deepEqual(queried, ["customer"]);
+    assert.deepEqual(queried, role === "Admin" ? [] : ["customer"]);
+  }
+});
+
+test("Admin module data is unavailable without reading business records", async () => {
+  const access = await loadDashboardAccess(mockAdmin({ role: "Admin" }), "auth-id");
+  const admin = { from() { throw new Error("Admin must not query business records"); } };
+  assert.deepEqual(await loadDashboardStats(admin, access), [null, null, null, null, null]);
+  for (const entry of MODULES) {
+    assert.equal(canAccessModuleData(access, entry.code), false);
+    assert.equal(canAccessModuleData(access, entry.code, "ADD"), false);
   }
 });
 

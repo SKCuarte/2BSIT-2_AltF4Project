@@ -72,6 +72,9 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 018_approval_setup_redemption_recovery.sql'
           echo "$status" | grep -Fx 'PENDING 019_restrict_permission_targets_to_users.sql'
           echo "$status" | grep -Fx 'PENDING 020_admin_rights_and_role_transition.sql'
+          echo "$status" | grep -Fx 'PENDING 021_admin_implicit_effective_rights.sql'
+          echo "$status" | grep -Fx 'PENDING 022_superadmin_role_transitions.sql'
+          echo "$status" | grep -Fx 'PENDING 023_secure_role_editing.sql'
       - name: Apply migrations
         run: npm run db:migrate
       - name: Confirm applied migration status
@@ -98,6 +101,9 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 018_approval_setup_redemption_recovery.sql'
           echo "$status" | grep -Fx 'APPLIED 019_restrict_permission_targets_to_users.sql'
           echo "$status" | grep -Fx 'APPLIED 020_admin_rights_and_role_transition.sql'
+          echo "$status" | grep -Fx 'APPLIED 021_admin_implicit_effective_rights.sql'
+          echo "$status" | grep -Fx 'APPLIED 022_superadmin_role_transitions.sql'
+          echo "$status" | grep -Fx 'APPLIED 023_secure_role_editing.sql'
       - name: Verify HOPE fixtures and constraints
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
       - name: Verify user-management schema and permissions
@@ -126,3 +132,5 @@ jobs:
           uuid_user_id_type="$(psql -h localhost -U postgres -d hope_uuid_test -At -c "SELECT udt_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'password_reset_token' AND column_name = 'user_id'")"
           printf '%s\n' "$uuid_user_id_type"
           echo "$uuid_user_id_type" | grep -Fx 'uuid'
+      - name: Verify concurrent Superadmin role changes
+        run: node db/verification/role_change_concurrency.js

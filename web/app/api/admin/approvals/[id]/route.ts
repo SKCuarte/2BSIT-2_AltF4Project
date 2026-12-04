@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { dispatchApprovalNotification } from "@/lib/approval-notifications.mjs";
 import { decideUserApproval } from "@/lib/user-management.mjs";
-import { requireSuperadmin } from "@/lib/superadmin-route";
+import { requireUserManager } from "@/lib/superadmin-route";
 
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const authorization = await requireSuperadmin();
+  const authorization = await requireUserManager();
   if (!authorization.ok) {
     return NextResponse.json(
       { error: authorization.error },

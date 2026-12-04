@@ -21,7 +21,10 @@ const noticeMessages: Record<string, string> = {
   password_reset: "Password reset successfully. Sign in with your new password.",
 };
 
-export function LoginForm() {
+export function LoginForm({ onRegister, onForgotPassword }: {
+  onRegister?: () => void;
+  onForgotPassword?: () => void;
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialError = errorMessages[searchParams.get("error") ?? ""];
@@ -92,7 +95,9 @@ export function LoginForm() {
       />
 
       <p className="auth-alternate auth-forgot-password">
-        <Link href="/forgot-password">Forgot Password?</Link>
+        {onForgotPassword
+          ? <button className="auth-alternate-link" type="button" onClick={onForgotPassword}>Forgot Password?</button>
+          : <Link href="/forgot-password">Forgot Password?</Link>}
       </p>
 
       <button className="pri full" type="submit" disabled={isSubmitting}>
@@ -107,7 +112,10 @@ export function LoginForm() {
         {message}
       </p>
       <p className="auth-alternate">
-        Need an account? <Link href="/register">Register</Link>
+        Need an account?{" "}
+        {onRegister
+          ? <button className="auth-alternate-link" type="button" onClick={onRegister}>Register</button>
+          : <Link href="/register">Register</Link>}
       </p>
     </form>
   );

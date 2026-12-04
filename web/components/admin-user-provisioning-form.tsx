@@ -91,9 +91,7 @@ export function AdminUserProvisioningForm({
   return (
     <section aria-labelledby="create-user-title">
       <h2 id="create-user-title">Create a user account</h2>
-      <p className="sub">{actorRole === "Superadmin"
-        ? "New accounts are regular Users and remain pending approval until a Superadmin approves them."
-        : "Submit a new regular User account."}</p>
+      <p className="sub">New accounts are regular Users and remain pending approval.</p>
       {submitted ? (
         <div className="admin-created-account" role="status">
           <p>Account request submitted.</p>
@@ -119,7 +117,7 @@ export function AdminUserProvisioningForm({
           </button>
         </div>
       ) : (
-        <form className="auth-form" onSubmit={handleSubmit}>
+        <form className="auth-form um-add-form" onSubmit={handleSubmit}>
           <label htmlFor="new-user-first-name">First name</label>
           <input
             autoComplete="given-name"
@@ -148,6 +146,10 @@ export function AdminUserProvisioningForm({
             type="email"
             value={email}
           />
+          <label htmlFor="new-user-role">Role</label>
+          <select id="new-user-role" defaultValue="User">
+            <option value="User">User</option>
+          </select>
           <button className="pri full" disabled={isSubmitting} type="submit">
             {isSubmitting ? "Creating account..." : "Create account"}
           </button>

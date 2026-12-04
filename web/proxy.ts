@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedRedirect } from "@/lib/auth-policy.mjs";
 import { loadDashboardAccess } from "@/lib/dashboard-access.mjs";
-import { hasRight, routeRequirement } from "@/lib/dashboard-policy.mjs";
+import { canAccessModuleData, hasRight, routeRequirement } from "@/lib/dashboard-policy.mjs";
 import {
   createSupabaseAdminClient,
   getSupabaseServerConfig,
@@ -141,7 +141,8 @@ export async function proxy(request: NextRequest) {
         : new NextResponse("Unable to verify your access. Please try again.", { status: 503 });
     }
     const allowed = access.status === "ok" && (
-      requirement ? !requirement.unsupported && hasRight(access, requirement.module) :
+      requirement ? !requirement.unsupported &&
+        (isApi ? canAccessModuleData(access, requirement.module) : hasRight(access, requirement.module)) :
       isUsers ? access.role === "Superadmin" || access.role === "Admin" :
       access.role === "Superadmin"
     );

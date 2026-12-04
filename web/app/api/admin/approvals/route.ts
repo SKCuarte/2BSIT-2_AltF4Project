@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { listPendingUserApprovals } from "@/lib/user-management.mjs";
-import { requireSuperadmin } from "@/lib/superadmin-route";
+import { requireUserManager } from "@/lib/superadmin-route";
 
 export async function GET() {
-  const authorization = await requireSuperadmin();
+  const authorization = await requireUserManager();
   if (!authorization.ok) {
     return NextResponse.json(
       { error: authorization.error },
