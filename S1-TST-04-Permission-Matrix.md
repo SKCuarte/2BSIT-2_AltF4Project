@@ -2,11 +2,11 @@
 
 ## Result summary
 
-**Automated unit tests: Pass (78/78). Browser, HTTP integration, and database matrix: Not run.**
+**Narrowed scope: documentation, source review, and the automated unit suite only.** At PR head `2491c5a79cba70d71a24e72706b7b469df89679a`, `npm.cmd test` passed **78/78**. Browser, authenticated HTTP, test-account permission-matrix, and database checks were not run.
 
-The original report claimed that a standard User could see User Management and that `GET /api/admin/users` returned 200. It did not include a tested commit, screenshots, request/response logs, or account states. At the PR base commit, the dashboard conditionally hides the User Management link, `/dashboard/users` redirects users without approved Admin/Superadmin access, and the API returns 403 to a signed-in account without that access. The earlier bug claims are therefore removed as unsupported and contradicted by the checked source; the runtime behavior has **not** been reverified.
+The original report claimed that a standard User could see User Management and that `GET /api/admin/users` returned 200. It did not include a tested commit, screenshots, request/response logs, or account states. Source review indicates guards for the dashboard link, `/dashboard/users`, and `/api/admin/users`, but their runtime behavior has **not** been reverified. The earlier bug claims are removed as unconfirmed.
 
-The database contains 36 seeded rights across five modules. The matrix below specifies the expected effective-rights result for every right. It is not evidence that the corresponding business screens or API actions work: this branch has no Customer, Product, HR, Sales, or Reports screens/endpoints, and rights changes cannot currently be saved because policy approval is pending.
+The 36-row matrix below is an expected-policy reference, not a set of executed tests. This branch has no Customer, Product, HR, Sales, or Reports screens/endpoints, and rights changes cannot currently be saved because policy approval is pending. This PR's narrowed scope does not claim a live role-by-right matrix.
 
 ## Tested revision and environment
 
@@ -14,19 +14,19 @@ The database contains 36 seeded rights across five modules. The matrix below spe
 | --- | --- |
 | Repository | `SKCuarte/2BSIT-2_AltF4Project` |
 | PR branch | `S1-TST-04]-Permission-matrix-tests-(superadmin/admin/user-x-each-right)-using-test-accounts-#35` |
-| Commit tested | `0986e1d6b59e4e44fee94ba485b4ccd6289115ec` |
+| Commit tested | `2491c5a79cba70d71a24e72706b7b469df89679a` |
 | Base revision | `main` at `1b561e06287209b039cb62d4489c8a6d605e4669` |
-| Execution date | 2026-12-01 |
+| Execution date | 2026-12-05 |
 | Runtime | Windows; Node.js `v24.22.1` |
-| Automated command | From `web/`: `npm test` |
+| Automated command | From `web/`: `npm.cmd test` |
 | Automated result | **78 passed, 0 failed** (`node --test lib/*.test.mjs`) |
-| Browser / URL | No browser test run. `web/package.json` starts Next.js with `next dev` and no port override; the default is `http://localhost:3000`. Port 3000 was not tested. |
+| Browser / URL | No browser test run; no test account was used. |
 | Database | PostgreSQL verification was not run; `psql` is unavailable in this environment. |
-| Screenshots / HTTP transcripts | None are present. No live response status or response body is claimed below. |
+| Screenshots / HTTP transcripts | None; no live response status or body is claimed below. |
 
-## Test identities and setup
+## Deferred test identities and setup
 
-Use an isolated development/test Supabase project only. The labels below are fixture names, not real email addresses or credentials.
+These are synthetic fixture labels for possible follow-up testing; no accounts were provisioned or used for this PR's narrowed test scope. Use an isolated development/test Supabase project only if live checks are later approved.
 
 | Fixture label | Role and required state | Purpose |
 | --- | --- | --- |
@@ -88,7 +88,7 @@ The `UI/API surface` column is intentionally explicit: these seeded rights have 
 
 **Catalogue counts:** Customer 3, Product 6, Human Resources 13, Sales 7, Reports 7; **36 total**. To execute the DB portion, query `public.v_user_effective_rights` for each fixture and compare every active `right_code` with the expected grant state above. For Admin/User, verify both an active assignment and a missing/Inactive assignment for each code. The verification SQL asserts the catalogue totals and that Superadmin receives 36 implicit rights, but it does not execute this full three-role-by-36-right assignment matrix.
 
-## UI guardrail cases
+## Deferred UI guardrail cases (not run)
 
 | ID / scenario | Preconditions and steps | Expected result | Actual result / evidence |
 | --- | --- | --- | --- |
@@ -97,9 +97,9 @@ The `UI/API surface` column is intentionally explicit: these seeded rights have 
 | UI-03 — Rights dialog | Open rights management for a permitted target as Admin and Superadmin; attempt to change a selection and save. | Catalogue and assignments load for an eligible target. Draft controls update locally; Save remains disabled and no permission mutation occurs while policy is pending. | **Not run in browser.** [Rights Management component](web/components/rights-management.tsx) disables Save; POST returns 409 `policy_pending`. |
 | UI-04 — Module menus/actions | Inspect Customer, Product, Human Resources, Sales, and Reports pages and action controls. | Each implemented menu/action is visible only when the corresponding right is granted; otherwise hidden or disabled. | **Not applicable / blocked:** these module pages and action controls are not present in the current `web/app` tree. Do not report UI passes for seeded catalogue labels. |
 
-## API verification plan and source-defined responses
+## Deferred API cases (expected results only; not run)
 
-All statuses/bodies below are the response branches defined in this commit's route handlers; they are **expected results, not observed HTTP transcripts**. For every applicable endpoint, repeat with no session, an expired session, a signed-in `USR-01`, `ADM-01`, and `SA-01`. Record the actual status and redacted JSON body when executed.
+Statuses and bodies below are **source-defined expectations, not observed HTTP transcripts**. They are retained as a follow-up checklist; none were exercised over HTTP for this PR.
 
 | Endpoint / request | Role or condition | Expected status and redacted response | Actual result |
 | --- | --- | --- | --- |
@@ -133,4 +133,4 @@ The SQL script [user_management_verification.sql](db/verification/user_managemen
 
 ## Conclusion
 
-The two original “Critical” failures are removed because the report supplied no reproducible evidence and the checked source implements both UI and API guards. Source inspection and 78 passing unit tests are not a substitute for browser/API execution. The 36-row matrix is complete as an expected policy matrix, but module UI/API checks and live effective-rights results remain unexecuted; permission writes are intentionally blocked pending policy approval. Update this report with sanitized screenshots, exact HTTP transcripts, and SQL output after running against the stated disposable test environment. Do not use production accounts or include credentials, cookies, tokens, or real personal email addresses.
+This PR documents the 36 expected rights and reports the automated unit suite at the exact PR head. Its execution scope is limited to that suite and source review; it does not claim browser, authenticated API, live account-matrix, or database results. The earlier guardrail failures remain unconfirmed, module-specific screens/APIs are unavailable, and rights writes are blocked pending policy approval. Please confirm with the reviewer that this narrowed, documentation-focused scope satisfies Issue #35 before treating the PR as ready to merge. Do not use production accounts or include credentials, cookies, tokens, or real personal email addresses.
