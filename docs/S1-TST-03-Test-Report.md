@@ -38,7 +38,7 @@ The 78 passing tests include mocked coverage for user provisioning, name/block-c
 
 ### Focused retest — 2026-12-04
 
-At PR commit `e83739b1f3189f2e74c4e1a8d16039a093df65cf`, which includes the unblock test, run from `web/`:
+At PR commit `2ded34747abb6a7ee9e9b4c60d769d6162e017bd`, which includes the unblock test, run from `web/`:
 
 ```powershell
 node --test lib/user-management.test.mjs lib/admin-provisioning.test.mjs
