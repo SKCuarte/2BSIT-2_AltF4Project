@@ -89,7 +89,8 @@ The workflow checks that all five secrets are configured before starting Playwri
 | Revision tested | Local uncommitted working tree based on PR commit `203a78d1bcc813c02630b399e394c315b89c8303` |
 | Smoke command | `npm run test:e2e` from `web/` |
 | Smoke result | **1 passed, 1 skipped, 0 failed** in 4.2 seconds; `SMOKE-AUTH-01` skipped because no test credentials were configured locally. |
+| Manual verification | User reported that login and Dashboard navigation work. This was not a Playwright run and does not verify the dedicated test account or CI flow. |
 | Framework update | Next.js and `eslint-config-next` are pinned to `16.4.6`; the lockfile is synchronized. |
-| CI result | Workflow run `47416667651` failed at the secrets check because at least one required Actions secret is missing. Playwright did not run in CI. Configure all five secrets and rerun the workflow. |
+| CI result | Latest workflow run `47417329868` failed at the secrets check because at least one required Actions secret is missing. Playwright did not run in CI. Configure all five secrets and rerun the workflow. |
 
 This local run does not demonstrate successful authentication. Do not mark the authenticated test complete or merge until a committed revision passes both smoke cases in CI with the dedicated non-production test account.
