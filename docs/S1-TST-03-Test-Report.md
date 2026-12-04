@@ -38,7 +38,7 @@ The 78 passing tests include mocked coverage for user provisioning, name/block-c
 
 ### Focused retest — 2026-12-04
 
-At local checkout `67986b53b24d763de8bf99c635261a6792d8e61`, with an uncommitted test-only change adding direct unblock coverage, run from `web/`:
+At PR commit `e83739b1f3189f2e74c4e1a8d16039a093df65cf`, which includes the unblock test, run from `web/`:
 
 ```powershell
 node --test lib/user-management.test.mjs lib/admin-provisioning.test.mjs
@@ -48,15 +48,15 @@ Result: **33 passed, 0 failed**. This focused mocked-unit result is not a browse
 
 Relevant implementation and verification files:
 
-- [User Management UI](web/components/user-management.tsx)
-- [Superadmin approval panel](web/components/superadmin-approval-panel.tsx)
-- [Approval decision API](web/app/api/admin/approvals/%5Bid%5D/route.ts)
-- [User update API](web/app/api/admin/users/%5Bid%5D/route.ts)
-- [User Management unit tests](web/lib/user-management.test.mjs)
-- [Admin provisioning unit tests](web/lib/admin-provisioning.test.mjs)
-- [Database verification SQL](db/verification/user_management_verification.sql)
+- [User Management UI](../web/components/user-management.tsx)
+- [Superadmin approval panel](../web/components/superadmin-approval-panel.tsx)
+- [Approval decision API](../web/app/api/admin/approvals/%5Bid%5D/route.ts)
+- [User update API](../web/app/api/admin/users/%5Bid%5D/route.ts)
+- [User Management unit tests](../web/lib/user-management.test.mjs)
+- [Admin provisioning unit tests](../web/lib/admin-provisioning.test.mjs)
+- [Database verification SQL](../db/verification/user_management_verification.sql)
 
-The verification SQL is referenced as source evidence only; it was **not executed**. Its last-active-Superadmin guard block attempts `demote`, `block`, `inactivate`, `reject`, `delete`, `truncate`, and `deactivate_role`, and raises an exception unless each attempt is rejected with `restrict_violation`. It also checks that, with two Superadmins, one can be demoted, blocked, and deleted while the remaining Superadmin stays protected. These are SQL assertions, not observed database results. The script does not verify the wording of a user-facing error message.
+The verification SQL is referenced as source evidence only; it was **not executed**. Its last-active-Superadmin guard block checks demote, block, and delete attempts (among other guard cases) for rejection with `restrict_violation`. These are SQL assertions, not observed database results. The script does not verify the wording of a user-facing error message.
 
 ## Test cases
 
@@ -79,7 +79,7 @@ The verification SQL is referenced as source evidence only; it was **not execute
 
 ## Guardrail 2 — last-Superadmin protection
 
-For each attempted action, the expected result is rejection with the last active Superadmin unchanged. The SQL assertions below are present in `db/verification/user_management_verification.sql`; they were **not executed** in this test run.
+For each attempted action, the expected result is rejection with the last active Superadmin unchanged. The SQL assertions below are present in `../db/verification/user_management_verification.sql`; they were **not executed** in this test run.
 
 | ID / attempted action | Preconditions and roles | Reproducible steps | Expected result | Actual result and status |
 | --- | --- | --- | --- | --- |
