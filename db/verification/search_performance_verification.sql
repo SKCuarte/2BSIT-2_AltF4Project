@@ -118,7 +118,7 @@ WHERE customer_name ILIKE '%Acme%';
 
 SELECT 'Customer ID substring index plan' AS benchmark_case;
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
-SELECT customer_id, customer_name
+SELECT customer_address
 FROM public."CUSTOMER"
 WHERE customer_id ILIKE '%C-001%';
 
