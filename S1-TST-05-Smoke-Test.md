@@ -2,23 +2,23 @@
 
 ## Scope
 
-The Playwright suite contains two browser smoke cases:
+The Playwright suite is intentionally limited to two browser smoke cases:
 
 1. The login page renders the sign-in heading, email and password fields, and Sign in button.
 2. An approved test account can sign in and reach the Dashboard.
 
-The authenticated case is skipped if its test email/password are not configured. A skipped case is not a successful authentication test.
+No registration, password recovery, logout, user-management, or role/permission behavior is covered. The authenticated case is skipped if its test email/password are not configured; a skipped case is not a successful authentication test.
 
 ## Tested environment
 
 | Item | Recorded value |
 | --- | --- |
 | Branch | `S1-TST-05]-Automated-smoke-test-login-and-main-page` |
-| Base commit | `3ee0c06aee9f6b28fd9f5b3ee1f6b2cfb29ca0aa`; tested with the local changes described below |
+| Base commit | `203a78d1bcc813c02630b399e394c315b89c8303`; tested with the local changes described below |
 | Runtime | Windows; Node.js `v24.22.1` |
 | Framework | Next.js and `eslint-config-next` `16.4.6` |
 | Browser | Chromium downloaded by Playwright |
-| Server | Local `next dev` at `http://127.0.0.1:3000` |
+| Server | Playwright-managed `next dev` at `http://127.0.0.1:4173` |
 
 ## Requirements
 
@@ -50,14 +50,14 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The Playwright config starts `next dev` on `http://127.0.0.1:3000`. To run only one case:
+The Playwright config starts its own `next dev` server on `http://127.0.0.1:4173` and does not reuse an existing server. To run only one case:
 
 ```powershell
 npx playwright test --grep "login page renders"
 npx playwright test --grep "approved test account"
 ```
 
-The second command requires `SMOKE_TEST_EMAIL`, `SMOKE_TEST_PASSWORD`, and all three Supabase variables. If the test credentials are absent, Playwright reports that case as skipped. Configure a test-only identity before treating the authenticated smoke case as covered.
+The second command requires `SMOKE_TEST_EMAIL`, `SMOKE_TEST_PASSWORD`, and all three Supabase variables. If the test-account credentials are absent, Playwright reports that case as skipped; that is not a successful authenticated run.
 
 ## Test cases
 
@@ -80,15 +80,16 @@ Configure these repository Actions secrets to run the authenticated case in CI:
 - `SMOKE_TEST_EMAIL`
 - `SMOKE_TEST_PASSWORD`
 
-Without `SMOKE_TEST_EMAIL` and `SMOKE_TEST_PASSWORD`, CI still runs the login-page smoke test and reports the authenticated test as **skipped**. A green workflow in that configuration does not prove successful authentication. Use only a dedicated test account in a non-production Supabase project.
+The workflow checks that all five secrets are configured before starting Playwright and fails with a clear error if any are missing. Thus a green CI run cannot result from skipping the authenticated test because credentials were absent. Forked pull requests do not receive repository secrets and will fail this check; run the workflow on a trusted branch after configuring dedicated non-production test credentials.
 
 ## Execution record
 
 | Item | Result |
 | --- | --- |
-| Branch and revision | PR branch at `3ee0c06aee9f6b28fd9f5b3ee1f6b2cfb29ca0aa`, tested with the uncommitted changes in this PR worktree |
+| Revision tested | Local uncommitted working tree based on PR commit `203a78d1bcc813c02630b399e394c315b89c8303` |
 | Smoke command | `npm run test:e2e` from `web/` |
-| Smoke result | **1 passed, 1 skipped, 0 failed** in 21.8 seconds. `SMOKE-AUTH-01` skipped because no credentials were configured. |
-| Unit command/result | `npm test` from `web/`: **78 passed, 0 failed** |
-| Framework update | Next.js and `eslint-config-next` were updated from `16.4.3` to `16.4.6` after `16.4.3` stopped the build with `SecurityFatalError`. |
-| CI result | Workflow added; hosted CI has not yet run. Configure the five listed Actions secrets to run the authenticated case. |
+| Smoke result | **1 passed, 1 skipped, 0 failed** in 4.2 seconds; `SMOKE-AUTH-01` skipped because no test credentials were configured locally. |
+| Framework update | Next.js and `eslint-config-next` are pinned to `16.4.6`; the lockfile is synchronized. |
+| CI result | Hosted CI has not run on these changes. Before the workflow runs Playwright, all five repository Actions secrets must be configured; otherwise it fails explicitly. |
+
+This local run does not demonstrate successful authentication. Do not mark the authenticated test complete or merge until a committed revision passes both smoke cases in CI with the dedicated non-production test account.

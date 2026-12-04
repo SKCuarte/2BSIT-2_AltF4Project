@@ -1,0 +1,61 @@
+name: Web smoke tests
+
+on:
+  pull_request:
+    paths:
+      - "web/**"
+      - ".github/workflows/playwright-smoke.yml"
+      - "S1-TST-05-Smoke-Test.md"
+  push:
+    branches:
+      - main
+    paths:
+      - "web/**"
+      - ".github/workflows/playwright-smoke.yml"
+      - "S1-TST-05-Smoke-Test.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Verify authenticated smoke-test secrets
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SMOKE_TEST_EMAIL: ${{ secrets.SMOKE_TEST_EMAIL }}
+          SMOKE_TEST_PASSWORD: ${{ secrets.SMOKE_TEST_PASSWORD }}
+        run: |
+          if [ -z "$NEXT_PUBLIC_SUPABASE_URL" ] ||
+             [ -z "$NEXT_PUBLIC_SUPABASE_ANON_KEY" ] ||
+             [ -z "$SUPABASE_SERVICE_ROLE_KEY" ] ||
+             [ -z "$SMOKE_TEST_EMAIL" ] ||
+             [ -z "$SMOKE_TEST_PASSWORD" ]; then
+            echo "::error::Configure all five dedicated test-project and test-account secrets before running authenticated smoke tests."
+            exit 1
+          fi
+      - name: Run smoke tests
+        run: npm run test:e2e
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SMOKE_TEST_EMAIL: ${{ secrets.SMOKE_TEST_EMAIL }}
+          SMOKE_TEST_PASSWORD: ${{ secrets.SMOKE_TEST_PASSWORD }}
