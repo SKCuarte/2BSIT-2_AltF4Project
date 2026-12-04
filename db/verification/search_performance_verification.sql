@@ -94,7 +94,7 @@ SELECT
     'X' || lpad(series.n::TEXT, 5, '0'),
     'Benchmark Product ' || series.n::TEXT,
     CASE series.n % 5
-        WHEN 0 THEN 'pc'
+        WHEN 0 THEN 'pcs'
         WHEN 1 THEN 'ea'
         WHEN 2 THEN 'mtr'
         WHEN 3 THEN 'pkg'
@@ -106,6 +106,30 @@ FROM generate_series(1, 20000) AS series(n);
 
 ANALYZE public."CUSTOMER";
 ANALYZE public."PRODUCT";
+
+SELECT 'Customer name substring index plan' AS benchmark_case;
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
+SELECT customer_id, customer_name
+FROM public."CUSTOMER"
+WHERE customer_name ILIKE '%Acme%';
+
+SELECT 'Customer ID substring index plan' AS benchmark_case;
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
+SELECT customer_id, customer_name
+FROM public."CUSTOMER"
+WHERE customer_id ILIKE '%C-001%';
+
+SELECT 'Product name substring index plan' AS benchmark_case;
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
+SELECT product_id, product_name
+FROM public."PRODUCT"
+WHERE product_name ILIKE '%Widget%';
+
+SELECT 'Product ID substring index plan' AS benchmark_case;
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
+SELECT product_id, product_name
+FROM public."PRODUCT"
+WHERE product_id ILIKE '%P-001%';
 
 SELECT 'Customer status and terms listing plan' AS benchmark_case;
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)

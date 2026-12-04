@@ -24,22 +24,22 @@ BEGIN
 
     EXECUTE format(
         'CREATE INDEX IF NOT EXISTS idx_customer_search_name_trgm
-         ON public."CUSTOMER" USING GIN (customer_name %I.gin_trgm_ops)',
+         ON public."CUSTOMER" USING GIN ((customer_name::TEXT) %I.gin_trgm_ops)',
         trigram_schema
     );
     EXECUTE format(
         'CREATE INDEX IF NOT EXISTS idx_customer_search_id_trgm
-         ON public."CUSTOMER" USING GIN (customer_id %I.gin_trgm_ops)',
+         ON public."CUSTOMER" USING GIN ((customer_id::TEXT) %I.gin_trgm_ops)',
         trigram_schema
     );
     EXECUTE format(
         'CREATE INDEX IF NOT EXISTS idx_product_search_name_trgm
-         ON public."PRODUCT" USING GIN (product_name %I.gin_trgm_ops)',
+         ON public."PRODUCT" USING GIN ((product_name::TEXT) %I.gin_trgm_ops)',
         trigram_schema
     );
     EXECUTE format(
         'CREATE INDEX IF NOT EXISTS idx_product_search_id_trgm
-         ON public."PRODUCT" USING GIN (product_id %I.gin_trgm_ops)',
+         ON public."PRODUCT" USING GIN ((product_id::TEXT) %I.gin_trgm_ops)',
         trigram_schema
     );
 END;
