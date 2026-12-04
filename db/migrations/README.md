@@ -14,8 +14,9 @@ The current assignments across the Sprint 2 database PRs are:
 | #122 | `011` | Customer payment-term and Product unit constraints |
 | #115 | `016`–`017` | Active Customer and Product views |
 | #121 | `018` | Product price as-of function (already merged) |
+| #89 | `019` | Customer and Product search performance indexes |
 
-Migration `012` is currently unassigned. On a fresh database, migrations are applied by filename order: `009`, `010`, `011`, `013`–`018`. Migration `018` is already merged and must not be renumbered. A database that has already applied `018` can apply the new, pending `011` forward; it will not rerun or alter `018`. Merge #107 before #115 because the active Customer view depends on the final effective-rights policy. Sync affected branches with `main` and rerun CI after each integration.
+Migration `012` is currently unassigned. On a fresh database, migrations are applied by filename order: `009`, `010`, `011`, `013`–`019`. Migration `018` is already merged and must not be renumbered. A database that has already applied `018` can apply the new, pending `011` forward; it will not rerun or alter `018`. Merge #107 before #115 because the active Customer view depends on the final effective-rights policy. Sync affected branches with `main` and rerun CI after each integration.
 
 Never change or remove an applied migration. Add a new numbered migration instead. Do not put `BEGIN` or `COMMIT` inside migration files; the runner owns the transaction. Audit logging objects are excluded here and reserved for Task 6.
 
