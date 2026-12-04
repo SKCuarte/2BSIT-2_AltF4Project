@@ -624,3 +624,24 @@ test("blocking a User with a BIGINT ID updates is_blocked after authorization", 
     ["eq", "role_id", 3],
   ]);
 });
+
+test("unblocking a User with a BIGINT ID updates is_blocked after authorization", async () => {
+  const admin = createAdminMock([
+    ...canonicalSchemaResponses(),
+    { data: { id: 789, role_id: 3, auth_user_id: "auth-user" }, error: null },
+    { data: { name: "User" }, error: null },
+    { data: { id: 789 }, error: null },
+  ]);
+
+  const result = await updateManagedUser(admin, "Admin", "789", {
+    isBlocked: false,
+  });
+
+  assert.equal(result.status, "ok");
+  const updateCall = admin.calls.find((call) => call.update);
+  assert.deepEqual(updateCall.update, { is_blocked: false });
+  assert.deepEqual(updateCall.filters, [
+    ["eq", "id", "789"],
+    ["eq", "role_id", 3],
+  ]);
+});
