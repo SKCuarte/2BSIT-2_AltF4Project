@@ -3,8 +3,9 @@ import { findActiveRoleName, findAuthorizationAccount } from "./role-lookup.mjs"
 /**
  * @returns {Promise<{status: "unavailable" | "forbidden"} | {
  *   status: "ok", role: "User" | "Admin" | "Superadmin",
- *   catalogue: {id: string, module: string, action: string}[],
- *   grants: {id: string, module: string, action: string}[]
+ *   firstName: string | null, lastName: string | null,
+ *   catalogue: {id: string, module: string, action: string, label: string}[],
+ *   grants: {id: string, module: string, action: string, label: string}[]
  * }>}
  */
 export async function loadDashboardAccess(admin, authUserId) {
@@ -30,7 +31,8 @@ export async function loadDashboardAccess(admin, authUserId) {
   const [{ data: rights, error: rightsError, count: rightsCount },
     { data: modules, error: modulesError, count: modulesCount }] =
     await Promise.all([
-      admin.from("rights").select("id, module_id, action", { count: "exact" }).eq("status", "Active"),
+      admin.from("rights").select("id, module_id, action, label, sort_order", { count: "exact" })
+        .eq("status", "Active").order("sort_order"),
       admin.from("module").select("id, code", { count: "exact" }).eq("status", "Active"),
     ]);
   if (rightsError || modulesError || !Array.isArray(rights) || !Array.isArray(modules) ||
@@ -45,12 +47,20 @@ export async function loadDashboardAccess(admin, authUserId) {
     id: String(right.id),
     module: activeModules.get(String(right.module_id)),
     action: right.action,
+    label: right.label,
   }));
-  if (catalogue.some((right) => !right.module || typeof right.action !== "string")) {
+  if (catalogue.some((right) => !right.module ||
+      typeof right.action !== "string" ||
+      typeof right.label !== "string" ||
+      !right.label.trim())) {
     console.error("Dashboard rights catalogue is invalid.");
     return { status: "unavailable" };
   }
-  if (role === "Superadmin" || role === "Admin") return { status: "ok", role, catalogue, grants: [] };
+  const firstName = typeof account.first_name === "string" ? account.first_name : null;
+  const lastName = typeof account.last_name === "string" ? account.last_name : null;
+  if (role === "Superadmin" || role === "Admin") {
+    return { status: "ok", role, firstName, lastName, catalogue, grants: [] };
+  }
 
   const { data: permissions, error: permissionError, count: permissionCount } = await admin.from("user_permission")
     .select("right_id", { count: "exact" }).eq("user_id", account.id).eq("status", "Active");
@@ -61,5 +71,12 @@ export async function loadDashboardAccess(admin, authUserId) {
     return { status: "unavailable" };
   }
   const assigned = new Set(permissions.map((item) => String(item.right_id)));
-  return { status: "ok", role, catalogue, grants: catalogue.filter((right) => assigned.has(right.id)) };
+  return {
+    status: "ok",
+    role,
+    firstName,
+    lastName,
+    catalogue,
+    grants: catalogue.filter((right) => assigned.has(right.id)),
+  };
 }

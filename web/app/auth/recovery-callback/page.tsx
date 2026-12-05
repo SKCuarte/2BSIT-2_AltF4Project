@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { hasRecoveryClaim } from "@/lib/password-recovery.mjs";
 import { getSupabaseClient } from "@/lib/supabase";
+import { LandingPage } from "@/components/landing-page";
 
 type CallbackState =
   | { status: "loading"; message: string }
@@ -95,26 +96,28 @@ export default function PasswordRecoveryCallbackPage() {
   }, []);
 
   return (
-    <main className="registration-page">
-      <section
-        className="registration-card"
-        aria-labelledby="recovery-callback-title"
-        aria-live="polite"
-      >
-        <h1 id="recovery-callback-title">
-          {callbackState.status === "error"
-            ? "Password reset could not be verified"
-            : "Verifying your reset link"}
-        </h1>
-        <p className={callbackState.status === "error" ? "msg" : "oauth-status"}>
-          {callbackState.message}
-        </p>
-        {callbackState.status === "error" && (
-          <Link className="callback-link" href="/forgot-password">
-            Request another reset link
-          </Link>
-        )}
-      </section>
-    </main>
+    <LandingPage
+      lockedLabelledBy="recovery-callback-title"
+      lockedContent={
+        <section
+          className="registration-card"
+          aria-live="polite"
+        >
+          <h1 id="recovery-callback-title">
+            {callbackState.status === "error"
+              ? "Password reset could not be verified"
+              : "Verifying your reset link"}
+          </h1>
+          <p className={callbackState.status === "error" ? "msg" : "oauth-status"}>
+            {callbackState.message}
+          </p>
+          {callbackState.status === "error" && (
+            <Link className="callback-link" href="/forgot-password">
+              Request another reset link
+            </Link>
+          )}
+        </section>
+      }
+    />
   );
 }

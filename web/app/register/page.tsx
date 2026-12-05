@@ -1,5 +1,5 @@
-import { RegistrationForm } from "@/components/registration-form";
+import { LandingPage } from "@/components/landing-page";
 
 export default function RegisterPage() {
-  return <RegistrationForm />;
+  return <LandingPage initialAuthMode="register" />;
 }

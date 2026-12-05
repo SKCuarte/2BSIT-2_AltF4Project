@@ -32,6 +32,29 @@ export async function proxy(request: NextRequest) {
   const isLoginPage = pathname === "/login";
   const isPublicRegistrationPage = pathname === "/register";
   const isPublicWorkflowPage = pathname === "/approval-pending" || pathname === "/set-password";
+  const startupId = process.env.NODE_ENV === "development"
+    ? request.headers.get("x-hope-dev-startup")
+    : null;
+  if (
+    pathname === "/" &&
+    (request.method === "GET" || request.method === "HEAD") &&
+    startupId &&
+    request.cookies.get("hope-dev-startup")?.value !== startupId
+  ) {
+    // The first landing visit must not refresh or sign out an existing session.
+    const response = NextResponse.next({ request });
+    response.headers.set("Cache-Control", "no-store");
+    if (request.method === "GET" && request.headers.get("x-hope-dev-prefetch") !== "1") {
+      response.cookies.set("hope-dev-startup", startupId, {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        secure: request.nextUrl.protocol === "https:",
+        maxAge: 60 * 60 * 24 * 365,
+      });
+    }
+    return response;
+  }
   const config = getSupabaseServerConfig();
 
   if (!config) {

@@ -2,17 +2,28 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { createClient } from "@supabase/supabase-js";
 import { loadDashboardAccess } from "./dashboard-access.mjs";
-import { canAccessModuleData, hasRight, MODULES, routeRequirement } from "./dashboard-policy.mjs";
-import { loadDashboardStats } from "./dashboard-stats.mjs";
+import {
+  canAccessModuleData,
+  getEffectiveModuleRights,
+  hasRight,
+  MODULES,
+  routeRequirement,
+} from "./dashboard-policy.mjs";
 
 function mockAdmin({
   role = "User", account = {}, permissions = [{ right_id: 1 }], failure,
   counts = {},
   modules = MODULES.map((entry, index) => ({ id: index + 1, code: entry.code })),
-  rights = MODULES.map((entry, index) => ({ id: index + 1, module_id: index + 1, action: "ADD" }))
-    .concat({ id: 6, module_id: 1, action: "EDIT" }),
+  rights = MODULES.map((entry, index) => ({
+    id: index + 1,
+    module_id: index + 1,
+    action: "ADD",
+    label: `Add ${entry.name}`,
+    sort_order: 1,
+  })).concat({
+    id: 6, module_id: 1, action: "EDIT", label: "Edit Customer", sort_order: 2,
+  }),
 } = {}) {
   const calls = [];
   const responses = {
@@ -28,11 +39,13 @@ function mockAdmin({
     from(table) {
       const filters = [];
       let columns;
-      calls.push({ table, filters });
+      const call = { table, filters, columns: undefined };
+      calls.push(call);
 
       const query = {
         select(value) {
           columns = value;
+          call.columns = value;
           return query;
         },
         limit() {
@@ -40,6 +53,9 @@ function mockAdmin({
         },
         eq(column, value) {
           filters.push([column, value]);
+          return query;
+        },
+        order() {
           return query;
         },
         maybeSingle() {
@@ -93,6 +109,32 @@ test("regular users receive only their active assigned module and action rights"
   );
 });
 
+test("dashboard access returns the current stored profile name for every role", async () => {
+  for (const role of ["User", "Admin", "Superadmin"]) {
+    const storedName = {
+      first_name: `${role} First`,
+      last_name: "Account",
+    };
+    const admin = mockAdmin({ role, account: storedName });
+    const access = await loadDashboardAccess(admin, "auth-id");
+    assert.ok(admin.calls[0].columns.includes("first_name, last_name"));
+    assert.equal(access.status, "ok");
+    assert.equal(access.firstName, storedName.first_name);
+    assert.equal(access.lastName, storedName.last_name);
+
+    const updatedAccess = await loadDashboardAccess(
+      mockAdmin({
+        role,
+        account: { first_name: "Updated", last_name: "Name" },
+      }),
+      "auth-id"
+    );
+    assert.equal(updatedAccess.status, "ok");
+    assert.equal(updatedAccess.firstName, "Updated");
+    assert.equal(updatedAccess.lastName, "Name");
+  }
+});
+
 test("revoked rights are absent on the next dashboard access load", async () => {
   const permissions = [{ right_id: 1 }];
   const admin = mockAdmin({ permissions });
@@ -129,11 +171,15 @@ test("incomplete or unavailable catalogue and assignment counts fail closed", as
 
 test("Admin and Superadmin receive the 36 existing active checklist rights implicitly", async () => {
   const migration = readFileSync(new URL("../../db/migrations/003_user_management.sql", import.meta.url), "utf8");
-  const entries = [...migration.matchAll(/\('([A-Z_]+)', '([A-Z]+)', '([A-Z_]+)', '[^']+', \d+\)/g)];
+  const entries = [...migration.matchAll(/\('([A-Z_]+)', '([A-Z]+)', '([A-Z_]+)', '([^']+)', (\d+)\)/g)];
   assert.equal(entries.length, 36);
   const modules = MODULES.map((entry, index) => ({ id: index + 1, code: entry.code }));
-  const rights = entries.map(([, , code, action], index) => ({
-    id: index + 1, module_id: modules.find((module) => module.code === code).id, action,
+  const rights = entries.map(([, , code, action, label, sortOrder], index) => ({
+    id: index + 1,
+    module_id: modules.find((module) => module.code === code).id,
+    action,
+    label,
+    sort_order: Number(sortOrder),
   }));
   for (const role of ["Admin", "Superadmin"]) {
     const admin = mockAdmin({ role, modules, rights, permissions: [] });
@@ -162,8 +208,8 @@ test("all roles reject inactive modules and modules without active rights", asyn
   ];
 
   const rights = [
-    { id: 1, module_id: 1, action: "ADD" },
-    { id: 3, module_id: 3, action: "ADD" },
+    { id: 1, module_id: 1, action: "ADD", label: "Add Customer", sort_order: 1 },
+    { id: 3, module_id: 3, action: "ADD", label: "Add inactive module right", sort_order: 1 },
   ];
 
   for (const role of ["User", "Admin", "Superadmin"]) {
@@ -177,35 +223,37 @@ test("all roles reject inactive modules and modules without active rights", asyn
     assert.equal(hasRight(access, "PRODUCT"), false);
     assert.equal(hasRight(access, "HR"), false);
     assert.equal(hasRight(access, "HR", "ADD"), false);
-
-    const queried = [];
-
-    const admin = {
-      from(table) {
-        queried.push(table);
-
-        return {
-          select: () => ({
-            eq: () => ({
-              limit: () =>
-                Promise.resolve({ count: 1, error: null }),
-            }),
-          }),
-        };
-      },
-    };
-
-    await loadDashboardStats(admin, access);
-
-    // Correct live Supabase table name is lowercase.
-    assert.deepEqual(queried, role === "Admin" ? [] : ["customer"]);
   }
+});
+
+test("module permissions display active user assignments and implicit role rights dynamically", async () => {
+  const userAccess = await loadDashboardAccess(mockAdmin({
+    permissions: [{ right_id: 1 }, { right_id: 6 }],
+  }), "auth-id");
+  assert.deepEqual(
+    getEffectiveModuleRights(userAccess, "CUSTOMER").map((right) => right.label),
+    ["Add Customers", "Edit Customer"]
+  );
+  assert.deepEqual(getEffectiveModuleRights(userAccess, "PRODUCT"), []);
+
+  const adminAccess = await loadDashboardAccess(mockAdmin({ role: "Admin", permissions: [] }), "auth-id");
+  assert.deepEqual(
+    getEffectiveModuleRights(adminAccess, "CUSTOMER").map((right) => right.label),
+    ["Add Customers", "Edit Customer"]
+  );
+  assert.deepEqual(getEffectiveModuleRights(adminAccess, "unknown"), []);
+});
+
+test("every placeholder module has a description derived from its existing purpose", () => {
+  assert.equal(
+    MODULES.find((module) => module.code === "SALES").description,
+    "Sales transactions and sales detail operations."
+  );
+  assert.ok(MODULES.every((module) => typeof module.description === "string" && module.description.length > 0));
 });
 
 test("Admin module data is unavailable without reading business records", async () => {
   const access = await loadDashboardAccess(mockAdmin({ role: "Admin" }), "auth-id");
-  const admin = { from() { throw new Error("Admin must not query business records"); } };
-  assert.deepEqual(await loadDashboardStats(admin, access), [null, null, null, null, null]);
   for (const entry of MODULES) {
     assert.equal(canAccessModuleData(access, entry.code), false);
     assert.equal(canAccessModuleData(access, entry.code, "ADD"), false);
@@ -263,207 +311,10 @@ test("module routes guard reads and reject unmapped nested routes and writes", (
   assert.equal(routeRequirement("/api/admin/users", "GET"), null);
 });
 
-test("counts active records only for permitted modules and exposes query failures", async () => {
-  const calls = [];
-
-  const admin = {
-    from(table) {
-      calls.push({ table });
-
-      return {
-        select(columns, options) {
-          calls.at(-1).options = options;
-
-          return {
-            eq(column, value) {
-              calls.at(-1).filter = [column, value];
-
-              return {
-                limit: () =>
-                  Promise.resolve(
-                    table === "product"
-                      ? {
-                          count: null,
-                          error: { code: "failure" },
-                          status: 403,
-                        }
-                      : {
-                          count: 12,
-                          error: null,
-                          status: 200,
-                        }
-                  ),
-              };
-            },
-          };
-        },
-      };
-    },
-  };
-
-  const access = {
-    role: "User",
-    catalogue: [
-      { module: "CUSTOMER" },
-      { module: "PRODUCT" },
-    ],
-    grants: [
-      { module: "CUSTOMER" },
-      { module: "PRODUCT" },
-    ],
-  };
-
-  assert.deepEqual(
-    await loadDashboardStats(admin, access),
-    ["12", "Unavailable", null, null, null]
-  );
-
-  assert.deepEqual(
-    calls.map((call) => call.table),
-    ["customer", "product"]
-  );
-
-  assert.deepEqual(calls[0].filter, ["is_deleted", false]);
-  assert.deepEqual(calls[0].options, { count: "exact" });
-});
-
-test("count requests return no rows and retain PostgREST error codes", async (t) => {
-  const requests = [];
-  const errors = t.mock.method(console, "error", () => {});
-
-  const admin = createClient(
-    "https://example.invalid",
-    "mock-key",
-    {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-      global: {
-        fetch: async (url, options) => {
-          requests.push({
-            url: new URL(url),
-            method: options.method,
-          });
-
-          if (requests.length === 1) {
-            return new Response("[]", {
-              status: 200,
-              headers: { "content-range": "*/12" },
-            });
-          }
-
-          return new Response(
-            JSON.stringify({
-              code: "PGRST205",
-              message: "Table not found",
-            }),
-            { status: 404 }
-          );
-        },
-      },
-    }
-  );
-
-  const access = {
-    role: "User",
-    catalogue: [
-      { module: "CUSTOMER" },
-      { module: "PRODUCT" },
-    ],
-    grants: [
-      { module: "CUSTOMER" },
-      { module: "PRODUCT" },
-    ],
-  };
-
-  assert.deepEqual(
-    await loadDashboardStats(admin, access),
-    ["12", "Unavailable", null, null, null]
-  );
-
-  for (const request of requests) {
-    assert.equal(request.method, "GET");
-    assert.equal(request.url.searchParams.get("limit"), "0");
-    assert.equal(
-      request.url.searchParams.get("is_deleted"),
-      "eq.false"
-    );
-  }
-
-  assert.match(
-    errors.mock.calls[0].arguments[0],
-    /module=PRODUCT status=404 code=PGRST205 count=null/
-  );
-});
-
-test("all missing dashboard tables are reported without fabricating counts", async (t) => {
-  const paths = [];
-  const errors = t.mock.method(console, "error", () => {});
-
-  const admin = createClient(
-    "https://example.invalid",
-    "mock-key",
-    {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-      global: {
-        fetch: async (url) => {
-          paths.push(new URL(url).pathname);
-
-          return new Response(
-            JSON.stringify({
-              code: "PGRST205",
-              message: "Table not found",
-            }),
-            { status: 404 }
-          );
-        },
-      },
-    }
-  );
-
-  const access = {
-    role: "Superadmin",
-    catalogue: MODULES.map((entry) => ({
-      module: entry.code,
-      action: "ADD",
-    })),
-    grants: [],
-  };
-
-  assert.deepEqual(
-    await loadDashboardStats(admin, access),
-    [
-      "Unavailable",
-      "Unavailable",
-      "Unavailable",
-      "Unavailable",
-      null,
-    ]
-  );
-
-  // Expected paths now match the lowercase live database tables.
-  assert.deepEqual(paths, [
-    "/rest/v1/customer",
-    "/rest/v1/product",
-    "/rest/v1/employee",
-    "/rest/v1/sales",
-  ]);
-
-  assert.equal(errors.mock.calls.length, 4);
-
-  for (const [index, module] of [
-    "CUSTOMER",
-    "PRODUCT",
-    "HR",
-    "SALES",
-  ].entries()) {
-    assert.match(
-      errors.mock.calls[index].arguments[0],
-      new RegExp(`module=${module} status=404 code=PGRST205`)
-    );
+test("Sprint 1 business modules are placeholders with no business-table binding", () => {
+  assert.deepEqual(MODULES.map((entry) => entry.code), ["CUSTOMER", "PRODUCT", "HR", "SALES", "REPORTS"]);
+  for (const entry of MODULES) {
+    assert.equal(Object.hasOwn(entry, "table"), false, entry.code);
+    assert.equal(Object.hasOwn(entry, "stat"), false, entry.code);
   }
 });

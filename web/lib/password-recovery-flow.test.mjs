@@ -5,6 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import * as authPolicy from "./auth-policy.mjs";
+import { deriveApprovalSetupToken } from "./approval-notifications.mjs";
 import * as recovery from "./password-recovery.mjs";
 
 const require = createRequire(import.meta.url);
@@ -13,6 +14,44 @@ const claims = {
   aud: "authenticated", role: "authenticated",
   amr: [{ method: "recovery", timestamp: 1 }],
 };
+
+function PasswordVisibilityToggle({ inputId, visible, onToggle, disabled }) {
+  return {
+    type: "button",
+    props: {
+      type: "button",
+      "aria-controls": inputId,
+      "aria-label": visible ? "Hide password" : "Show password",
+      "aria-pressed": visible,
+      disabled,
+      onClick: onToggle,
+    },
+  };
+}
+
+function findByName(node, name) {
+  if (!node || typeof node !== "object") return null;
+  if (node.props?.name === name) return node;
+  const children = node.props?.children;
+  for (const child of Array.isArray(children) ? children : [children]) {
+    const found = findByName(child, name);
+    if (found) return found;
+  }
+  return null;
+}
+
+function findToggle(node, inputId) {
+  if (!node || typeof node !== "object") return null;
+  if (node.type === PasswordVisibilityToggle && node.props?.inputId === inputId) {
+    return node.type(node.props);
+  }
+  const children = node.props?.children;
+  for (const child of Array.isArray(children) ? children : [children]) {
+    const found = findToggle(child, inputId);
+    if (found) return found;
+  }
+  return null;
+}
 
 function load(path, imports, globals = {}) {
   const filename = fileURLToPath(new URL(path, import.meta.url));
@@ -107,6 +146,18 @@ test("reset endpoint rejects missing, non-recovery, forged and wrong-issuer sess
   }
 });
 
+test("approval setup links are not accepted as password recovery sessions", async () => {
+  const approvalToken = deriveApprovalSetupToken(
+    "371ce88b-35f6-4bbc-a174-e6c29cfedd44",
+    0,
+    "test-approval-secret-for-unit-tests"
+  );
+  const harness = routeHarness({ claimError: new Error("not a recovery JWT") });
+  const response = await harness.post(`Bearer ${approvalToken}`);
+  assert.equal(response.status, 403);
+  assert.deepEqual(harness.calls, []);
+});
+
 test("recovery cannot bypass approval or first-time password setup", async () => {
   for (const options of [
     { profile: { status: "Active", approval_status: "Pending", is_blocked: false } },
@@ -199,6 +250,7 @@ function callbackHarness(search, hash = "", options = {}) {
   const jsx = (type, props) => ({ type, props });
   const imports = {
     react, "react/jsx-runtime": { jsx, jsxs: jsx }, "next/link": { default: "a" },
+    "@/components/landing-page": { LandingPage: () => null },
     "@/lib/password-recovery.mjs": recovery,
     "@/lib/supabase": { getSupabaseClient: () => ({ auth }) },
   };
@@ -256,6 +308,7 @@ function formHarness(statuses) {
     react, "react/jsx-runtime": { jsx, jsxs: jsx }, "next/link": { default: "a" },
     "next/navigation": { useRouter: () => ({ replace: (target) => calls.push(target), refresh() {} }) },
     "@/lib/password-recovery.mjs": recovery,
+    "@/components/password-visibility-toggle": { PasswordVisibilityToggle },
     "@/lib/supabase": { getSupabaseClient: () => ({ auth }) },
   };
   const fetch = async () => {
@@ -280,10 +333,10 @@ test("failed password update remains retryable; success clears recovery UI and s
   harness.effect();
   await new Promise((resolve) => setImmediate(resolve));
   let form = harness.render();
-  form.props.children.find((child) => child.props?.name === "newPassword")
+  findByName(form, "newPassword")
     .props.onChange({ target: { value: "valid-password" } });
   form = harness.render();
-  form.props.children.find((child) => child.props?.name === "confirmPassword")
+  findByName(form, "confirmPassword")
     .props.onChange({ target: { value: "valid-password" } });
   form = harness.render();
   await form.props.onSubmit({ preventDefault() {} });
@@ -296,4 +349,30 @@ test("failed password update remains retryable; success clears recovery UI and s
     "update", "update", ["clear", recovery.PASSWORD_RECOVERY_STORAGE_KEY],
     "signOut", "/login?notice=password_reset",
   ]);
+});
+
+test("reset password visibility preserves the new password value", async () => {
+  const harness = formHarness([]);
+  harness.render();
+  harness.effect();
+  await new Promise((resolve) => setImmediate(resolve));
+  let form = harness.render();
+  findByName(form, "newPassword")
+    .props.onChange({ target: { value: "reset-secret" } });
+  form = harness.render();
+
+  let toggle = findToggle(form, "reset-new-password");
+  assert.equal(toggle.props.type, "button");
+  assert.equal(toggle.props["aria-label"], "Show password");
+  toggle.props.onClick();
+  form = harness.render();
+
+  assert.equal(findByName(form, "newPassword").props.type, "text");
+  assert.equal(findByName(form, "newPassword").props.value, "reset-secret");
+  toggle = findToggle(form, "reset-new-password");
+  assert.equal(toggle.props["aria-label"], "Hide password");
+  toggle.props.onClick();
+  form = harness.render();
+  assert.equal(findByName(form, "newPassword").props.type, "password");
+  assert.equal(findByName(form, "newPassword").props.value, "reset-secret");
 });

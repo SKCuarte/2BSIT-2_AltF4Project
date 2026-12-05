@@ -122,6 +122,7 @@ export async function POST(request: Request) {
       redemption.authUserId,
       {
         password: body.password,
+        email_confirm: true,
         app_metadata: {
           ...setupAuth.user.app_metadata,
           [MUST_CHANGE_PASSWORD_KEY]: false,

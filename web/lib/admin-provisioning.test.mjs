@@ -109,7 +109,7 @@ test("only approved, unblocked Admins and Superadmins may provision", async () =
     status: "allowed",
     roleName: "Admin",
   });
-  assert.equal(admin.calls[0].columns, "id, role_id, is_blocked, approval_status, status");
+  assert.equal(admin.calls[0].columns, "id, first_name, last_name, role_id, is_blocked, approval_status, status");
   assert.equal(admin.calls[1].table, "role");
   assert.deepEqual(admin.calls[1].filters, [
     ["id", 2],
@@ -165,7 +165,7 @@ test("authorizes an active Admin through a text role column", async () => {
     status: "allowed",
     roleName: "Admin",
   });
-  assert.equal(admin.calls[1].columns, "id, role, is_blocked, approval_status, status");
+  assert.equal(admin.calls[1].columns, "id, first_name, last_name, role, is_blocked, approval_status, status");
   assert.equal(admin.calls.length, 2);
 });
 

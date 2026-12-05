@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -53,7 +53,10 @@ function fixture(options = {}) {
     app_user: [account],
     role: [{ id: 1, name: role, status: "Active" }],
     module: [{ id: 1, code: "CUSTOMER", status: moduleActive ? "Active" : "Inactive" }],
-    rights: [{ id: 1, module_id: 1, action: "ADD", status: "Active" }],
+    rights: [{
+      id: 1, module_id: 1, action: "ADD", label: "Add Customer",
+      sort_order: 1, status: "Active",
+    }],
     user_permission: hasGrant ? [{ user_id: 7, right_id: 1, status: grantStatus }] : [],
   };
   const admin = {
@@ -121,8 +124,8 @@ function fixture(options = {}) {
     "@/lib/auth-policy.mjs": authPolicy,
     "@/lib/approval-notifications.mjs": {
       ...approvalNotifications,
-      dispatchApprovalNotification: record("dispatch", { status: "sent" }),
-      listRetryableApprovalNotifications: record("notificationList", {
+      dispatchRegistrationNotification: record("dispatch", { status: "sent" }),
+      listRetryableRegistrationNotifications: record("notificationList", {
         status: "ok",
         notifications: [],
       }),
@@ -280,7 +283,7 @@ test("approval setup link is claimed before Auth update and consumed after confi
           status: "Active",
           approval_status: "Approved",
           is_blocked: false,
-          email_verified_at: new Date().toISOString(),
+          email_verified_at: null,
           auth_user_id: authUserId,
         },
         error: null,
@@ -344,6 +347,7 @@ test("approval setup link is claimed before Auth update and consumed after confi
     assert.deepEqual(steps, ["auth-update", "complete"]);
     assert.equal(updatedUser.id, authUserId);
     assert.equal(updatedUser.values.password, "new-password");
+    assert.equal(updatedUser.values.email_confirm, true);
     assert.equal(updatedUser.values.app_metadata.must_change_password, false);
     assert.equal(
       rpcCalls.some(({ args }) =>
@@ -544,22 +548,37 @@ test("server-side right checks deny Admin data access even with implicit rights"
   }
 });
 
-test("Admin direct module pages contain only the unavailable placeholder", async () => {
-  const { imports } = fixture({ role: "Admin", hasGrant: false });
+test("Admin direct module pages render protected dynamic placeholders without business data", async () => {
+  const { imports, data } = fixture({ role: "Admin", hasGrant: false });
+  data.module = dashboardPolicy.MODULES.map((module, index) => ({
+    id: index + 1, code: module.code, status: "Active",
+  }));
+  data.rights = dashboardPolicy.MODULES.map((module, index) => ({
+    id: index + 1, module_id: index + 1, action: "VIEW",
+    label: `View ${module.name}`, sort_order: 1, status: "Active",
+  }));
   const access = await dashboardAccess.loadDashboardAccess(
     imports["@/lib/supabase-admin"].createSupabaseAdminClient(), "auth-id"
   );
+  const React = require("react");
   imports["next/server"] = { connection: async () => {} };
   imports["next/navigation"] = {
     notFound: () => { throw new Error("not found"); },
     redirect: (path) => { throw new Error(`redirect:${path}`); },
+  };
+  imports["next/link"] = {
+    default: ({ href, children, ...props }) => React.createElement("a", { href, ...props }, children),
   };
   imports["@/lib/require-right"] = { getDashboardAccess: async () => access };
   imports["@/components/dashboard-sidebar"] = { DashboardSidebar: () => null };
   const page = loadRoute("app/dashboard/[module]/page.tsx", imports).default;
   for (const entry of dashboardPolicy.MODULES) {
     const html = renderToStaticMarkup(await page({ params: Promise.resolve({ module: entry.slug }) }));
-    assert.match(html, /This module is not yet available/);
+    assert.match(html, new RegExp(entry.description));
+    assert.match(html, new RegExp(`View ${entry.name}`));
+    assert.match(html, /These are permission assignments, not available actions/);
+    assert.match(html, /Module operations and reports are not implemented yet/);
+    assert.match(html, /Return to Dashboard/);
   }
   await assert.rejects(() => page({ params: Promise.resolve({ module: "system-settings" }) }), /redirect:\/no-access/);
 });
@@ -643,10 +662,11 @@ test("rights grid selects and saves the existing catalogue entries", async () =>
   ] }];
   const state = [
     { userId: "7", status: "ready", modules },
-    { userId: "7", ids: new Set() }, false, "",
+    { userId: "7", ids: new Set() }, false, "", false,
   ];
   let index = 0;
   const requests = [];
+  let saveResponse = Response.json({ ok: true, changedCount: 2 });
   const imports = {
     react: {
       useEffect() {},
@@ -659,7 +679,7 @@ test("rights grid selects and saves the existing catalogue entries", async () =>
   };
   const fetchImpl = async (_url, options) => {
     requests.push(JSON.parse(options.body));
-    return Response.json({ ok: true, changedCount: 2 });
+    return saveResponse;
   };
   const { RightsManagement } = loadRoute("components/rights-management.tsx", imports, fetchImpl);
   const render = () => {
@@ -685,7 +705,19 @@ test("rights grid selects and saves the existing catalogue entries", async () =>
   findElement(tree, (element) => element.type === "button" && element.props["aria-label"] === "Select all Customers rights").props.onClick();
   tree = render();
   await findElement(tree, (element) => element.type === "button" && element.props.children === "Save rights").props.onClick();
+  tree = render();
+  assert.match(renderToStaticMarkup(tree), /class="msg ok" role="status"/);
   assert.deepEqual(requests, [{ rightIds: ["1", "2"] }]);
+
+  saveResponse = Response.json({ error: "Permission update rejected." }, { status: 403 });
+  findElement(tree, (element) => element.type === "button" && element.props.children === "Clear all").props.onClick();
+  tree = render();
+  await findElement(tree, (element) => element.type === "button" && element.props.children === "Save rights").props.onClick();
+  tree = render();
+  const errorMessage = findElement(tree, (element) => element.type === "p" && element.props.children === "Permission update rejected.");
+  assert.ok(errorMessage);
+  assert.equal(errorMessage.props.className, "msg");
+  assert.deepEqual(requests, [{ rightIds: ["1", "2"] }, { rightIds: [] }]);
 });
 
 test("edit-user fields follow the authorized role and status presentation", () => {
@@ -781,28 +813,54 @@ test("role-only Superadmin demotion does not send a follow-up profile request", 
   }
 });
 
-test("Admin dashboard exposes every module without querying or displaying business statistics", async () => {
-  const { imports } = fixture({ role: "Admin", hasGrant: false });
-  const access = await dashboardAccess.loadDashboardAccess(
-    imports["@/lib/supabase-admin"].createSupabaseAdminClient(), "auth-id"
-  );
-  imports["next/server"] = { connection: async () => {} };
-  imports["next/navigation"] = { redirect: (path) => { throw new Error(`redirect:${path}`); } };
-  imports["next/link"] = { default: ({ children }) => children };
-  imports["@/lib/require-right"] = { getDashboardAccess: async () => ({ ...access, admin: {} }) };
-  imports["@/components/dashboard-sidebar"] = { DashboardSidebar: () => null };
-  imports["@/components/user-management"] = { UserManagement: () => null };
-  imports["@/lib/dashboard-stats.mjs"] = {
-    loadDashboardStats: async (_admin, current) => {
-      assert.equal(current.role, "Admin");
-      return [null, null, null, null, null];
-    },
-  };
-  const page = await loadRoute("app/dashboard/page.tsx", imports).default();
-  const html = renderToStaticMarkup(page);
-  for (const entry of dashboardPolicy.MODULES) assert.match(html, new RegExp(entry.name));
-  assert.equal((html.match(/Not yet available/g) ?? []).length, dashboardPolicy.MODULES.length);
-  assert.doesNotMatch(html, /Active customers:|Active products:|Active employee records:|Active sales:/);
+test("dashboard shows only authorized shortcuts and no longer renders User Management panels", async () => {
+  const expectations = [
+    ["Admin", true, true],
+    ["User", true, false],
+    ["Superadmin", true, true],
+  ];
+  const React = require("react");
+  for (const [role, hasGrant, canManageUsers] of expectations) {
+    const { imports, data } = fixture({ role, hasGrant });
+    data.module = dashboardPolicy.MODULES.map((module, index) => ({
+      id: index + 1, code: module.code, status: "Active",
+    }));
+    data.rights = dashboardPolicy.MODULES.map((module, index) => ({
+      id: index + 1, module_id: index + 1, action: "ADD",
+      label: `Add ${module.name}`, sort_order: 1, status: "Active",
+    }));
+    data.user_permission = hasGrant
+      ? [{ user_id: 7, right_id: 1, status: "Active" }]
+      : [];
+    const access = await dashboardAccess.loadDashboardAccess(
+      imports["@/lib/supabase-admin"].createSupabaseAdminClient(), "auth-id"
+    );
+    const businessTables = [];
+    const admin = { from(table) { businessTables.push(table); throw new Error("Dashboard must not query business tables"); } };
+    imports["next/server"] = { connection: async () => {} };
+    imports["next/navigation"] = { redirect: (path) => { throw new Error(`redirect:${path}`); } };
+    imports["next/link"] = {
+      default: ({ href, children, ...props }) => React.createElement("a", { href, ...props }, children),
+    };
+    imports["@/lib/require-right"] = { getDashboardAccess: async () => ({ ...access, admin }) };
+    imports["@/components/dashboard-sidebar"] = { DashboardSidebar: () => null };
+    const html = renderToStaticMarkup(await loadRoute("app/dashboard/page.tsx", imports).default());
+    assert.match(html, /Welcome to Dashboard/);
+    assert.match(html, /class="dashboard-quick-actions"/);
+    assert.match(html, /class="dashboard-tile-icon"/);
+    assert.doesNotMatch(html, /Open module/);
+    for (const entry of dashboardPolicy.MODULES) {
+      assert.equal(
+        html.includes(`href="/dashboard/${entry.slug}"`),
+        role !== "User" || entry.code === "CUSTOMER",
+        `${role} ${entry.code} shortcut`
+      );
+    }
+    assert.equal(html.includes('href="/dashboard/users"'), canManageUsers);
+    assert.doesNotMatch(html, /Manage users/);
+    assert.doesNotMatch(html, /Pending Approvals|Edit User|<table|No access/);
+    assert.deepEqual(businessTables, [], role);
+  }
 });
 
 test("user management and approval routes authorize before invoking business logic", async (t) => {
@@ -840,7 +898,9 @@ test("user management and approval routes authorize before invoking business log
         if (expected === success && call) {
           assert.deepEqual(
             calls,
-            label === "approval PATCH" ? ["decide", "dispatch"] : [call]
+            label === "approval PATCH" || label === "approval rejection PATCH"
+              ? ["decide", "dispatch"]
+              : [call]
           );
         }
         else assert.deepEqual(calls, []);
@@ -897,7 +957,6 @@ test("server pages render user management and approvals for administrators", asy
     "@/components/user-management": { UserManagement: management },
     "@/components/superadmin-approval-panel": { SuperadminApprovalPanel: approvalPanel },
     "@/lib/dashboard-policy.mjs": { MODULES: [], hasRight: () => false },
-    "@/lib/dashboard-stats.mjs": { loadDashboardStats: async () => [] },
   };
   function contains(node, type) {
     if (!node || typeof node !== "object") return false;
@@ -927,15 +986,15 @@ test("server pages render user management and approvals for administrators", asy
         }
         return null;
       }
-      assert.equal(find(page, approvalPanel).props.actorRole, role);
+      assert.deepEqual(find(page, approvalPanel).props, {});
     } else {
       await assert.rejects(userPage(), /redirect:\/no-access/);
     }
-    assert.equal(contains(await dashboard(), management), role !== "User");
+    assert.equal(contains(await dashboard(), management), false);
   }
 });
 
-test("approval panel loads and renders notification controls only for Superadmins", async () => {
+test("approval panel never loads or renders email monitoring for Admins or Superadmins", async () => {
   for (const actorRole of ["Admin", "Superadmin"]) {
     const states = [];
     const effects = [];
@@ -958,18 +1017,11 @@ test("approval panel loads and renders notification controls only for Superadmin
       if (path === "/api/admin/approvals") {
         return { ok: true, json: async () => ({ approvals: [{
           id: "2", firstName: "Pending", lastName: "User",
-          email: "pending@example.invalid", isBlocked: false, role: "User",
+          email: "pending@example.invalid", emailVerified: true,
+          isBlocked: false, role: "User",
         }] }) };
       }
-      if (options.method === "POST") {
-        return { ok: true, json: async () => ({ status: "sent" }) };
-      }
-      return { ok: true, json: async () => ({ notifications: [{
-        eventId: "371ce88b-35f6-4bbc-a174-e6c29cfedd44", appUserId: "2",
-        firstName: "Pending", email: "pending@example.invalid", status: "retryable",
-        attempts: 1, nextAttemptAt: "2026-01-01T00:00:00Z",
-        lastErrorCode: null, canRetry: true,
-      }] }) };
+      throw new Error(`Unexpected request: ${path}`);
     };
     const { SuperadminApprovalPanel } = loadRoute(
       "components/superadmin-approval-panel.tsx", imports, fetchImpl
@@ -977,7 +1029,7 @@ test("approval panel loads and renders notification controls only for Superadmin
     function render() {
       index = 0;
       effects.length = 0;
-      return SuperadminApprovalPanel({ actorRole });
+      return SuperadminApprovalPanel();
     }
     render();
     const cleanup = effects[0]();
@@ -989,30 +1041,184 @@ test("approval panel loads and renders notification controls only for Superadmin
     assert.match(html, /<table class="um-table um-approval-table">/);
     assert.match(html, />Approve</);
     assert.match(html, /Reject \/ Decline/);
-    assert.equal(requests.filter(({ path }) => path.endsWith("/notifications")).length,
-      actorRole === "Superadmin" ? 1 : 0);
-    if (actorRole === "Admin") {
-      assert.doesNotMatch(html, /Approval email delivery|Retry email/);
-    } else {
-      assert.match(html, /Approval email delivery/);
-      assert.match(html, /Retry email/);
-      function findRetry(node) {
-        if (!node || typeof node !== "object") return null;
-        if (node.type === "button" && node.props.children === "Retry email") return node;
-        const children = node.props?.children;
-        for (const child of Array.isArray(children) ? children : [children]) {
-          const found = findRetry(child);
-          if (found) return found;
-        }
-        return null;
-      }
-      findRetry(panel).props.onClick();
-      await new Promise(setImmediate);
-      assert.ok(requests.some(({ path, method }) =>
-        path === "/api/admin/approvals/notifications" && method === "POST"));
-    }
+    assert.equal(findElement(panel, (node) =>
+      node.type === "button" && node.props.children === "Approve"
+    ).props.disabled, false);
+    assert.deepEqual(requests, [{
+      path: "/api/admin/approvals",
+      method: "GET",
+    }], `${actorRole} should only load pending approvals`);
+    assert.doesNotMatch(
+      html,
+      /Registration email delivery|email delivery status|Retry email|outbox|queued for automatic delivery/i
+    );
     cleanup();
   }
+});
+
+test("approval panel permits decisions for unverified pending users", async () => {
+  const states = [];
+  const effects = [];
+  let index = 0;
+  const imports = {
+    react: {
+      useState(initial) {
+        const current = index++;
+        if (!(current in states)) states[current] = initial;
+        return [states[current], (value) => {
+          states[current] = typeof value === "function" ? value(states[current]) : value;
+        }];
+      },
+      useEffect(effect) { effects.push(effect); },
+    },
+  };
+  const { SuperadminApprovalPanel } = loadRoute(
+    "components/superadmin-approval-panel.tsx",
+    imports,
+    async () => ({
+      ok: true,
+      json: async () => ({ approvals: [{
+        id: "2",
+        firstName: "Pending",
+        lastName: "User",
+        email: "pending@example.invalid",
+        emailVerified: false,
+        isBlocked: false,
+        role: "User",
+      }] }),
+    })
+  );
+  const render = () => {
+    index = 0;
+    effects.length = 0;
+    return SuperadminApprovalPanel();
+  };
+
+  render();
+  effects[0]();
+  await new Promise(setImmediate);
+  const panel = render();
+  const html = renderToStaticMarkup(panel);
+  assert.doesNotMatch(html, /Email not yet verified/);
+  assert.match(html, /pending@example\.invalid/);
+  assert.equal(findElement(panel, (node) =>
+    node.type === "button" && node.props.children === "Approve"
+  ).props.disabled, false);
+  assert.equal(findElement(panel, (node) =>
+    node.type === "button" && node.props.children === "Reject \/ Decline"
+  ).props.disabled, false);
+});
+
+function approvalPanelHarness(fetchImpl) {
+  const states = [];
+  const effects = [];
+  let index = 0;
+  const imports = {
+    react: {
+      useState(initial) {
+        const current = index++;
+        if (!(current in states)) states[current] = initial;
+        return [states[current], (value) => {
+          states[current] = typeof value === "function" ? value(states[current]) : value;
+        }];
+      },
+      useEffect(effect) { effects.push(effect); },
+    },
+  };
+  const { SuperadminApprovalPanel } = loadRoute(
+    "components/superadmin-approval-panel.tsx",
+    imports,
+    fetchImpl
+  );
+  return {
+    render() {
+      index = 0;
+      effects.length = 0;
+      return SuperadminApprovalPanel();
+    },
+    load: async () => {
+      effects[0]();
+      await new Promise(setImmediate);
+    },
+  };
+}
+
+const pendingRow = {
+  id: "12", firstName: "Pending", lastName: "User", email: "pending@example.invalid",
+  emailVerified: true, isBlocked: false, role: "User",
+};
+
+for (const [label, buttonText] of [["approval", "Approve"], ["rejection", "Reject \/ Decline"]]) {
+  test(`failed ${label} keeps the pending table and shows an action-specific error`, async () => {
+    const previousWindow = globalThis.window;
+    globalThis.window = { confirm: () => true };
+    try {
+      const harness = approvalPanelHarness(async (url, options) =>
+        options?.method === "PATCH"
+          ? { ok: false, json: async () => ({ error: "Unable to update this registration. Please try again." }) }
+          : { ok: true, json: async () => ({ approvals: [pendingRow] }) }
+      );
+      harness.render();
+      await harness.load();
+      const button = findElement(harness.render(), (node) =>
+        node.type === "button" && node.props.children === buttonText
+      );
+      await button.props.onClick();
+      await new Promise(setImmediate);
+      const html = renderToStaticMarkup(harness.render());
+      assert.match(html, /Unable to update this registration/);
+      assert.match(html, /<table/);
+      assert.match(html, /1 pending/);
+      assert.doesNotMatch(html, /Pending registrations are unavailable/);
+    } finally {
+      globalThis.window = previousWindow;
+    }
+  });
+}
+
+test("list-loading failure still shows the unavailable state, not an action error", async () => {
+  const harness = approvalPanelHarness(async () => ({
+    ok: false,
+    json: async () => ({ error: "Unable to load pending registrations." }),
+  }));
+  harness.render();
+  await harness.load();
+  const html = renderToStaticMarkup(harness.render());
+  assert.match(html, /Unable to load pending registrations\./);
+  assert.match(html, /Pending registrations are unavailable/);
+  assert.doesNotMatch(html, /<table/);
+});
+
+test("approval route logs only safe database diagnostics on failure", async () => {
+  const { imports } = fixture({ role: "Superadmin" });
+  imports["@/lib/user-management.mjs"].decideUserApproval = async () => ({
+    status: "unavailable",
+    code: "23505",
+    diagnostics: {
+      constraint: "approval_setup_token_app_user_id_key",
+      message: 'duplicate key value violates unique constraint "approval_setup_token_app_user_id_key"',
+    },
+  });
+  const { PATCH } = loadRoute("app/api/admin/approvals/[id]/route.ts", imports);
+  const logged = [];
+  const original = console.error;
+  console.error = (...args) => logged.push(args);
+  let response;
+  try {
+    response = await PATCH(
+      request("/api/admin/approvals/12", "PATCH", { action: "approve" }),
+      { params: Promise.resolve({ id: "12" }) }
+    );
+  } finally {
+    console.error = original;
+  }
+  assert.equal(response.status, 503);
+  assert.deepEqual(logged[0][1], {
+    code: "23505",
+    action: "approve",
+    constraint: "approval_setup_token_app_user_id_key",
+    message: 'duplicate key value violates unique constraint "approval_setup_token_app_user_id_key"',
+  });
 });
 
 test("failed approval does not dispatch an approval notification", async () => {
@@ -1111,8 +1317,7 @@ test("account list renders the permitted actions for each role", () => {
     const adminRow = rows.find((row) => row.includes(">admin@example.invalid<"));
     const userRow = rows.find((row) => row.includes("user@example.invalid"));
     assert.ok(adminRow && userRow);
-    if (actorRole === "Superadmin") assert.match(adminRow, />Rights</);
-    else assert.doesNotMatch(adminRow, />Rights</);
+    assert.doesNotMatch(adminRow, />Rights</);
     assert.match(userRow, />Rights</);
     assert.match(userRow, />Edit</);
     assert.match(userRow, />Block</);
@@ -1126,7 +1331,7 @@ test("account list renders the permitted actions for each role", () => {
     } else {
       const superadminRow = rows.find((row) => row.includes("superadmin@example.invalid"));
       assert.ok(superadminRow);
-      assert.match(superadminRow, />Rights</);
+      assert.doesNotMatch(superadminRow, />Rights</);
       assert.match(superadminRow, />Edit</);
       assert.match(adminRow, />Edit</);
     }
@@ -1143,10 +1348,37 @@ test("sidebar exposes User Management only to Admin and Superadmin", () => {
   const { DashboardSidebar } = loadRoute("components/dashboard-sidebar.tsx", imports);
   for (const role of ["User", "Admin", "Superadmin"]) {
     const html = renderToStaticMarkup(DashboardSidebar({
-      access: { role, catalogue: [], grants: [] }, active: "/dashboard",
+      access: {
+        role,
+        firstName: role,
+        lastName: "Account",
+        catalogue: [],
+        grants: [],
+      },
+      active: "/dashboard",
     }));
     assert.equal(html.includes("User Management"), role !== "User");
+    assert.match(html, new RegExp(`<strong>${role} Account</strong>`));
+    assert.match(html, new RegExp(`<small>${role}</small>`));
   }
+});
+
+test("sidebar falls back only when both saved name fields are unavailable", () => {
+  const React = require("react");
+  const imports = {
+    "next/link": { default: ({ href, children }) => React.createElement("a", { href }, children) },
+    "@/components/logout-button": { LogoutButton: () => null },
+    "@/lib/dashboard-policy.mjs": { MODULES: [], hasRight: () => false },
+  };
+  const { DashboardSidebar } = loadRoute("components/dashboard-sidebar.tsx", imports);
+  const render = (firstName, lastName) => renderToStaticMarkup(DashboardSidebar({
+    access: { role: "User", firstName, lastName, catalogue: [], grants: [] },
+    active: "/dashboard",
+  }));
+
+  assert.match(render("  Ada ", " Lovelace  "), /<strong>Ada Lovelace<\/strong>/);
+  assert.match(render(null, "Lovelace"), /<strong>Lovelace<\/strong>/);
+  assert.match(render(null, null), /<strong>Hope, Inc\. Account<\/strong>/);
 });
 
 test("Admin sidebar shows all module entries without explicit grants", () => {

@@ -3,9 +3,14 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { renderToStaticMarkup } from "react-dom/server";
 import { NextResponse } from "next/server.js";
 import ts from "typescript";
 import { createPendingManualRegistration } from "./manual-registration.mjs";
+import {
+  REGISTRATION_PENDING_MESSAGE,
+  REGISTRATION_ROLE_NOTE,
+} from "./registration-messages.mjs";
 
 const require = createRequire(import.meta.url);
 const input = { firstName: "Ada", lastName: "User", email: "ada@gmail.com" };
@@ -21,6 +26,8 @@ function routeWithResult(result) {
     "@supabase/supabase-js": { createClient: () => ({}) },
     "@/lib/manual-registration.mjs": { createPendingManualRegistration: async () => result },
     "@/lib/registration-claim.mjs": { REGISTRATION_CLAIM_COOKIE: "claim" },
+    "@/lib/registration-messages.mjs": { REGISTRATION_PENDING_MESSAGE },
+    "@/lib/google-auth": { startGoogleAuth: async () => {} },
     "@/lib/role-lookup.mjs": { findActiveRoleId() {} },
     "@/lib/email-verification.mjs": { registrationEmailRedirect: () => "http://localhost/verify" },
   };
@@ -36,9 +43,9 @@ function routeWithResult(result) {
   return loaded.exports.POST;
 }
 
-async function post(result) {
+async function post(result, email = input.email) {
   const response = await routeWithResult(result)(new Request("http://localhost/api/register", {
-    method: "POST", body: JSON.stringify(input),
+    method: "POST", body: JSON.stringify({ ...input, email }),
   }));
   return {
     status: response.status,
@@ -53,7 +60,7 @@ test("new and existing registrations have identical public responses", async () 
   const existing = await post({ status: 409, alreadyExists: true, body: { error: "existing" } });
   assert.deepEqual(existing, created);
   assert.equal(created.status, 202);
-  assert.match(created.body.message, /^If registration can proceed/);
+  assert.equal(created.body.message, REGISTRATION_PENDING_MESSAGE);
   assert.equal(created.cache, "no-store");
   assert.ok(created.cookie);
 });
@@ -66,13 +73,13 @@ test("real registration failures remain explicit", async () => {
 
 test("each duplicate path is marked for the neutral public response", async () => {
   for (const kind of ["profile", "auth", "insert"]) {
-    let invitations = 0;
+    let identities = 0;
     let cleanups = 0;
     const result = await createPendingManualRegistration(input, {
       findUserRoleId: async () => ({ roleId: 7 }),
       findProfileByEmail: async () => ({ profile: kind === "profile" ? { auth_user_id: "id" } : null }),
-      inviteAuthUser: async () => {
-        invitations += 1;
+      createAuthUser: async () => {
+        identities += 1;
         return kind === "auth"
           ? { error: { code: "email_exists" } }
           : { user: { id: "created" } };
@@ -83,14 +90,15 @@ test("each duplicate path is marked for the neutral public response", async () =
     });
     assert.equal(result.status, 409);
     assert.equal(result.alreadyExists, true);
-    assert.equal(invitations, kind === "profile" ? 0 : 1);
+    assert.equal(identities, kind === "profile" ? 0 : 1);
     assert.equal(cleanups, kind === "insert" ? 1 : 0);
   }
 });
 
 function registrationPageHarness(
   statusResponse = { ok: false, status: 401 },
-  registrationResponse = { ok: true, status: 202, body: { message: "If registration can proceed" } }
+  registrationResponse = { ok: true, status: 202, body: { message: REGISTRATION_PENDING_MESSAGE } },
+  search = ""
 ) {
   const states = [];
   const effects = [];
@@ -110,6 +118,16 @@ function registrationPageHarness(
     "next/navigation": { useRouter: () => ({
       replace: (path) => redirects.push(path), refresh() {},
     }) },
+    "@/lib/google-auth": {
+      startGoogleAuth: async (intent) => googleAuthIntents.push(intent),
+    },
+    "@/lib/registration-messages.mjs": {
+      REGISTRATION_PENDING_MESSAGE,
+      REGISTRATION_ROLE_NOTE,
+      GOOGLE_PENDING_PARAM: "registration",
+      GOOGLE_PENDING_VALUE: "submitted",
+    },
+    "@/components/google-brand-mark": { GoogleBrandMark: () => null },
   };
   const filename = fileURLToPath(new URL("../components/registration-form.tsx", import.meta.url));
   const js = ts.transpileModule(readFileSync(filename, "utf8"), {
@@ -118,6 +136,7 @@ function registrationPageHarness(
   }).outputText;
   const loaded = { exports: {} };
   const requests = [];
+  const googleAuthIntents = [];
   const fetch = async (path, options) => {
     requests.push({ path, options });
     if (path === "/api/auth/approval-status") {
@@ -126,6 +145,7 @@ function registrationPageHarness(
     return { ...registrationResponse, json: async () => registrationResponse.body };
   };
   const window = {
+    location: { search },
     setTimeout(callback) { callback(); return 1; },
     clearTimeout() {}, setInterval() { return 1; }, clearInterval() {},
   };
@@ -134,7 +154,7 @@ function registrationPageHarness(
     loaded, loaded.exports, window, fetch
   );
   const render = () => { hookIndex = 0; effects.length = 0; return loaded.exports.RegistrationForm({}); };
-  return { render, effects, redirects, requests };
+  return { render, effects, redirects, requests, googleAuthIntents };
 }
 
 function findElement(node, predicate) {
@@ -148,7 +168,7 @@ function findElement(node, predicate) {
   return null;
 }
 
-test("successful registration goes to pending confirmation without requesting a setup token", async () => {
+test("successful registration shows the inline pending message without redirecting", async () => {
   const harness = registrationPageHarness();
   for (const [name, value] of [["firstName", "Ada"], ["lastName", "User"], ["email", "ada@gmail.com"]]) {
     const inputElement = findElement(harness.render(), (node) => node.props?.name === name);
@@ -156,11 +176,114 @@ test("successful registration goes to pending confirmation without requesting a 
   }
   const form = findElement(harness.render(), (node) => node.type === "form");
   await form.props.onSubmit({ preventDefault() {} });
-  assert.deepEqual(harness.redirects, ["/approval-pending"]);
+  assert.deepEqual(harness.redirects, []);
   assert.deepEqual(harness.requests.map(({ path }) => path), ["/api/register"]);
   assert.deepEqual(JSON.parse(harness.requests[0].options.body), {
     firstName: "Ada", lastName: "User", email: "ada@gmail.com",
   });
+  const tree = harness.render();
+  const notice = findElement(tree, (node) => node.props?.role === "status");
+  assert.match(notice.props.className, /\binfo\b/);
+  assert.doesNotMatch(notice.props.className, /error/);
+  const html = renderToStaticMarkup(tree);
+  assert.ok(html.includes(REGISTRATION_PENDING_MESSAGE));
+  assert.match(html, /<svg[^>]*aria-hidden="true"/);
+});
+
+test("returning from a new Google Pending registration shows the same inline message", async () => {
+  const harness = registrationPageHarness(undefined, undefined, "?registration=submitted");
+  harness.render();
+  harness.effects[1]();
+  const tree = harness.render();
+  assert.ok(renderToStaticMarkup(tree).includes(REGISTRATION_PENDING_MESSAGE));
+  assert.match(findElement(tree, (node) => node.props?.role === "status").props.className, /\binfo\b/);
+  assert.deepEqual(harness.redirects, []);
+});
+
+test("the legacy approval-pending route only redirects to the Registration page", () => {
+  const filename = fileURLToPath(new URL("../app/approval-pending/page.tsx", import.meta.url));
+  const js = ts.transpileModule(readFileSync(filename, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+    fileName: filename,
+  }).outputText;
+  const loaded = { exports: {} };
+  const redirects = [];
+  new Function("require", "module", "exports", js)(
+    (name) => name === "next/navigation"
+      ? { redirect: (path) => redirects.push(path) }
+      : require(name),
+    loaded, loaded.exports
+  );
+  loaded.exports.default();
+  assert.deepEqual(redirects, ["/register"]);
+});
+
+test("no registration source navigates to /approval-pending", () => {
+  for (const file of [
+    "../components/registration-form.tsx",
+    "../app/auth/callback/page.tsx",
+    "../app/api/register/manual/route.ts",
+    "../app/api/register/google/route.ts",
+  ]) {
+    const source = readFileSync(fileURLToPath(new URL(file, import.meta.url)), "utf8");
+    assert.doesNotMatch(source, /approval-pending/, file);
+  }
+});
+
+test("pending status polling shows the exact registration message", async () => {
+  const harness = registrationPageHarness({
+    ok: true, status: 200, body: { status: "pending", needsPassword: true },
+  });
+  harness.render();
+  harness.effects[0]();
+  await new Promise((resolve) => setImmediate(resolve));
+  const message = findElement(harness.render(), (node) => node.props?.role === "status");
+  assert.ok(renderToStaticMarkup(message).includes(REGISTRATION_PENDING_MESSAGE));
+  assert.match(message.props.className, /\binfo\b/);
+});
+
+test("registration form no longer shows the obsolete email-verification instruction", () => {
+  const html = renderToStaticMarkup(registrationPageHarness().render());
+  assert.doesNotMatch(html, /Verify your email first/i);
+  assert.doesNotMatch(html, /verify your email/i);
+});
+
+test("registration form shows the exact role note, an Email address field, and no role selector", () => {
+  const html = renderToStaticMarkup(registrationPageHarness().render());
+  assert.ok(html.includes(REGISTRATION_ROLE_NOTE));
+  assert.ok(html.indexOf(REGISTRATION_ROLE_NOTE) < html.indexOf('for="first-name"'));
+  assert.equal(
+    REGISTRATION_ROLE_NOTE,
+    "New accounts are created as User. Superadmin and Admin roles can only be assigned by existing administrators."
+  );
+  assert.match(html, /<label for="email">Email address<\/label>/);
+  assert.match(html, /placeholder="Email address"/);
+  assert.doesNotMatch(html, /Gmail/i);
+  assert.doesNotMatch(html, /<select/);
+  const pattern = html.match(/pattern="([^"]+)"/)[1];
+  assert.ok(new RegExp(pattern).test("ada@example.org"));
+  assert.ok(new RegExp(pattern).test("ada@mail.company.co.uk"));
+  assert.ok(!new RegExp(pattern).test("ada@localhost"));
+});
+
+test("manual registration accepts non-Gmail emails and still rejects malformed ones", async () => {
+  const created = { status: 201, body: { authUserId: "id", approvalStatus: "Pending" } };
+  for (const email of ["ada@example.org", "Ada.User+x@mail.company.co.uk", "ada@outlook.com"]) {
+    assert.equal((await post(created, email)).status, 202, email);
+  }
+  for (const email of ["ada@localhost", "ada@", "@example.com", "ada example@x.com", "ada@-x.com"]) {
+    assert.equal((await post(created, email)).status, 400, email);
+  }
+});
+
+test("registration form exposes the Google registration action", async () => {
+  const harness = registrationPageHarness();
+  const button = findElement(
+    harness.render(),
+    (node) => node.props?.["aria-label"] === "Continue with Google"
+  );
+  await button.props.onClick();
+  assert.deepEqual(harness.googleAuthIntents, ["register"]);
 });
 
 test("an approved registration status never redirects to tokenless password setup", async () => {

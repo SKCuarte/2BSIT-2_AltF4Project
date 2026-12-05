@@ -51,6 +51,10 @@ function isErrorResponse(value: unknown): value is { error: string } {
   );
 }
 
+function displayManagedStatus(status: ManagedUser["status"]) {
+  return status === "Rejected" ? "Disapproved" : status;
+}
+
 export function UserManagement({ actorRole, children }: {
   actorRole: "Admin" | "Superadmin";
   children?: React.ReactNode;
@@ -313,8 +317,7 @@ export function UserManagement({ actorRole, children }: {
           >
             <option value="">All</option>
             <option value="Active">Active</option>
-            {actorRole === "Superadmin" && <option value="Pending">Pending</option>}
-            <option value="Rejected">Rejected</option>
+            <option value="Rejected">Disapproved</option>
             <option value="Blocked">Blocked</option>
             <option value="Inactive">Inactive</option>
           </select>
@@ -349,7 +352,7 @@ export function UserManagement({ actorRole, children }: {
                   <td>{`${user.firstName} ${user.lastName}`.trim()}</td>
                   <td>{user.email}</td>
                   <td>{user.role}</td>
-                  <td><span className={`um-status um-status-${user.status.toLowerCase()}`}>{user.status}</span></td>
+                  <td><span className={`um-status um-status-${user.status.toLowerCase()}`}>{displayManagedStatus(user.status)}</span></td>
                   <td className="um-actions">
                     {actorRole === "Admin" && user.role !== "User" ? "—" : <>
                     {user.role === "User" && <button
@@ -361,7 +364,7 @@ export function UserManagement({ actorRole, children }: {
                     >
                       {user.status === "Blocked" ? "Unblock" : "Block"}
                     </button>}
-                    {(user.role === "User" || actorRole === "Superadmin") && user.status === "Active" && <button
+                    {user.role === "User" && user.status === "Active" && <button
                       aria-label={`Manage rights for ${user.firstName} ${user.lastName}`}
                       className="um-action um-action-edit"
                       disabled={savingId === user.id}
@@ -416,10 +419,6 @@ export function UserManagement({ actorRole, children }: {
         </div>
       </footer>
       </section>
-
-      {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Preserve full-page navigation. */}
-      <a className="um-back-link" href="/dashboard">Back to dashboard</a>
-
       {modal && (
         <div
           className="um-overlay"
@@ -495,8 +494,7 @@ export function UserManagement({ actorRole, children }: {
                   </>}
                 </select>
                 <label htmlFor="um-edit-status">Status</label>
-                <input id="um-edit-status" value={modal.user.status} readOnly />
-                <p className="sub">Email is read-only. Manage account status using the existing actions.</p>
+                <input id="um-edit-status" value={displayManagedStatus(modal.user.status)} readOnly />
                 {errorMessage && <p className="msg" role="alert">{errorMessage}</p>}
                 <button className="pri" disabled={savingId === modal.user.id} type="submit">
                   {savingId === modal.user.id ? "Saving…" : "Save changes"}

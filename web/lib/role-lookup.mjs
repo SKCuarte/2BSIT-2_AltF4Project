@@ -25,7 +25,7 @@ export async function findAppUserRoleColumn(admin) {
 
 export async function findAuthorizationAccount(admin, authUserId) {
   const load = (roleColumn) => admin.from("app_user")
-      .select(`id, ${roleColumn}, is_blocked, approval_status, status`)
+      .select(`id, first_name, last_name, ${roleColumn}, is_blocked, approval_status, status`)
       .eq("auth_user_id", authUserId)
       .maybeSingle();
   const primary = await load("role_id");

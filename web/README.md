@@ -2,91 +2,35 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Dashboard authorization
 
-The dashboard reads the active role and grants from the database on the server.
+The dashboard reads the active role and rights from the database on the server.
 Eligible Admins and Superadmins receive active catalogue rights implicitly;
-Users require active explicit grants. During Sprint 1 all module entries are
-visible to Admins, but business modules show only unavailable placeholders and
-their data is denied by server authorization. Admins and Superadmins can open
-User Management and decide verified pending User registrations. Only
-Superadmins can open System Settings or monitor and retry approval emails.
-Dashboard counts are queried only for accessible modules, never for Admins.
-If a count is unavailable, the server log identifies its module, HTTP status and
-error code. Check the target development database's schema and permissions without
-sharing credentials; a null count is not treated as zero.
-For an accessible CUSTOMER, PRODUCT, HR or SALES module, a returned count-query
-error or null count displays "Unavailable" in that tile's statistic. HR queries
-`EMPLOYEE`; the other modules query their namesake tables. Other successful
-counts can still be displayed. This is a degraded display, not a resolution or
-acceptance of the underlying schema issue; thrown request errors or access
-verification failures are not covered by this fallback.
+Users require active explicit grants. The landing page contains a welcome
+message and navigation-only Quick Actions for modules the user can access.
+Admins and Superadmins also receive a User Management shortcut; the management
+interface and Pending Approvals remain on `/dashboard/users`.
+System Settings remains restricted to Superadmins.
 
-The repository baseline creates the case-sensitive `public."PRODUCT"` with a
-`status` column; the dashboard requests its tables from the default public
-schema. `PGRST205` means PostgREST cannot find the requested table in its schema
-cache, not that it is a general permission error. It does not by itself identify
-why the table is missing from the cache. Without the affected project's database
-and PostgREST error details, the root cause cannot be established. Do not
-silently switch to another table or relax grants. If the correct relation exists
-and the cache is stale, a DB Admin can review the
-[PostgREST cache reload procedure](https://docs.postgrest.org/en/stable/references/schema_cache.html#schema-cache-reloading)
-for that Development project.
+The Customers, Products, Human Resources, Sales, and Reports pages are protected
+placeholders. They display the module description and permission labels from
+the active rights catalogue, filtered to the current user's effective rights.
+Users see only their active assignments; Admin and Superadmin permissions
+follow their existing implicit catalogue grants. Accounts without effective
+rights for a module are redirected to `/no-access`. These pages do not perform
+CRUD, sales, reporting, or other business operations. User Management remains
+the only functional business module in this sprint.
 
-On an authorized Development database, this read-only query shows exact and
-case-variant relation names, `status` columns, and `service_role` privileges:
-
-```sql
-WITH wanted(name) AS (
-  VALUES ('CUSTOMER'), ('PRODUCT'), ('EMPLOYEE'), ('SALES')
-), relations AS (
-  SELECT n.nspname AS schema_name, c.relname, c.relkind,
-         EXISTS (SELECT 1 FROM pg_attribute a
-                 WHERE a.attrelid = c.oid AND a.attname = 'status'
-                   AND a.attnum > 0 AND NOT a.attisdropped) AS has_status,
-         has_schema_privilege('service_role', n.oid, 'USAGE') AS schema_usage,
-         has_table_privilege('service_role', c.oid, 'SELECT') AS table_select
-  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-  WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
-    AND n.nspname NOT LIKE 'pg_%' AND n.nspname <> 'information_schema'
-)
-SELECT wanted.name AS requested_name, relations.*
-FROM wanted LEFT JOIN relations ON lower(relations.relname) = lower(wanted.name)
-ORDER BY wanted.name, relations.schema_name, relations.relname;
-```
-
-Check `SELECT to_regclass('public.schema_migrations');` separately; if it is
-present, inspect `filename`, `checksum` and `applied_at` in that table. Missing
-ledger entries do not alone prove tables were not created by another process.
-The repository runner uses root `.env` database settings, which must be checked
-against the web app's Supabase project without disclosing credentials. Check
-these separately:
-
-- **Relation existence:** Compare the query's schema and exact case-sensitive
-  names, including `PRODUCT` versus `product`, and check `has_status`.
-- **PostgreSQL privileges:** Review `schema_usage` and `table_select` for
-  `service_role`; these checks alone do not establish API access or RLS behavior.
-- **PostgREST schema exposure:** In Supabase API settings, verify that the
-  intended project's requested schema is exposed. SQL existence and privileges
-  do not prove exposure.
-- **Schema cache state:** A correct relation and exposure do not prove the cache
-  is fresh. If evidence indicates a stale cache, a DB Admin can review a
-  Development-only cache reload and retry the actual API request.
-
-Do not use these checks as authorization to change Production or apply migrations.
-
-The module and settings pages are placeholders until their features are built.
-Apply database migration `009_protect_dashboard_module_data.sql` before exposing
-the dashboard to prevent bypassing these checks through Supabase's direct API.
-
-Next.js Proxy checks the registered dashboard and API module paths, redirecting
+Next.js Proxy checks registered dashboard and API module paths, redirecting
 denied page requests to `/no-access` and returning HTTP 403 for denied API
-requests. It fails closed for unmapped nested routes and mutations. When adding
-an operation, explicitly map its route and action in `routeRequirement` and
-also call `requireRight(module, action)` in the server page, route handler or
-server action before reading or changing data. Actions are the exact active
-`rights.action` values, e.g. `requireRight("CUSTOMER", "ADD")`; omitting the
-action checks module access only. Handle unavailable and unauthenticated
-results separately from forbidden results. Existing administrator APIs retain
-their own stricter authorization checks.
+requests. It fails closed for unmapped nested routes and mutations. Before
+adding business data access, apply database migration
+`009_protect_dashboard_module_data.sql` to prevent bypassing server checks
+through Supabase's direct API. When adding an operation, explicitly map its
+route and action in `routeRequirement` and call `requireRight(module, action)`
+in the server page, route handler, or server action before reading or changing
+data. Actions are the exact active `rights.action` values; omitting the action
+checks module access only. Handle unavailable and unauthenticated results
+separately from forbidden results. Existing administrator APIs retain their own
+stricter authorization checks.
 Protected administrator APIs also reject accounts that must set a new password;
 password setup remains available through the authentication endpoints.
 Sign-in, password setup and protected access require `app_user.status = 'Active'`.
@@ -115,58 +59,77 @@ Migrations 020 through 023 require DBA review and database verification. The
 catalogue lacks a classification for
 Superadmin-only rights, so review future catalogue additions before enabling them.
 
-### Registration email verification
+### Registration and decision notifications
 
-Manual and administrator-created registrations remain Pending until Supabase
-verifies the invitation email.
-No registration claim is issued to the browser submitting the address. The email
-owner must open the invitation before an Admin or Superadmin can approve the request.
-Configure and test these prerequisites in an authorized Development environment:
+Manual email registration creates an unconfirmed Supabase Auth identity and a
+Pending `app_user` profile without sending an email. The applicant sees
+"Waiting for approval..." on screen. Admins and Superadmins can decide any
+Pending User registration, including an unverified address. An approval stores
+an outbox event and one-time setup-token digest atomically with the Approved
+transition. A rejection stores its own event atomically with the Rejected
+transition. Both events snapshot the email address from the registered profile;
+the browser cannot choose a recipient.
 
-- Apply the reviewed `011_require_verified_registration_email.sql` migration
-  before deploying this application version. Its trigger requires a migration
-  owner that can read `auth.users.email` and `email_confirmed_at`. It has not
-  been executed or verified against a target database.
-- Configure `APP_BASE_URL` as the exact application HTTPS origin (local HTTP is
-  allowed only for localhost), add `<APP_BASE_URL>/auth/verify-email` to the
-  Supabase Auth redirect allowlist, and configure working Auth email delivery.
-- The verification callback supports both the existing invitation fragment
-  containing `access_token` and the token-hash form:
-  `<a href="{{ .RedirectTo }}#token_hash={{ .TokenHash }}&amp;type=invite">Verify email</a>`.
-  The server validates either token directly with Supabase Auth; do not add
-  email addresses or user IDs to the link. Configure a short Auth email OTP
-  expiry (for example one hour) and test expiry and single use in DEV. Avoid
-  email link scanners that consume tokens.
-- Existing pending registrations are not automatically trusted or backfilled:
-  older flows marked addresses confirmed without proof. A DB Admin must plan
-  safe re-invitation and verify ownership before approval. Previously issued
-  registration claims no longer work. Failed invitations or a verified link
-  whose profile could not be saved require administrator-assisted recovery;
-  do not manually mark email addresses verified. Legacy anonymous-registration
-  password activation is disabled because it previously auto-confirmed email;
-  those users need a separately reviewed verification and migration process.
+The approval email contains the secure password-setup link. Redeeming that link
+confirms the Auth email and sets the first password; only then is
+`app_user.email_verified_at` recorded and the token consumed. Rejection mail
+uses a neutral message without an administrative reason. Google OAuth
+registrations continue to use Google's already-confirmed email. The existing
+`/auth/verify-email` callback remains for legacy invitation links; it is not
+part of new manual registration.
 
-The callback posts the one-time token to the server for Supabase Auth
-verification. A matching Pending profile is marked verified before a new
-HttpOnly registration claim is issued; email verification never changes
-`approval_status`. Only verified Pending User registrations appear in the
-administrator approval queue, and approval and rejection independently reject
-unverified profiles. Approval email delivery monitoring and retries remain
-Superadmin-only. Do not copy tokens or service-role keys into logs,
-screenshots, templates, or client configuration. Google registrations must have
-an Auth-confirmed email. This does not resolve the separate
-password-setup/eligibility race without the separately prepared reservation
-migration `012_reserve_password_setup_eligibility.sql`. That migration and its
-concurrency guarantees are unverified. An uncertain Auth update retains its
-reservation without expiry, preventing eligibility changes, including blocking,
-until an Auth operator confirms no update remains in flight and a privileged DB
-operator performs reviewed recovery. Never clear a reservation merely because
-of its age or a request timeout; escalate if Auth cannot confirm completion.
+Google sign-in and registration require the Google provider to be enabled in
+the target Supabase DEV project's Auth provider settings. Register the
+Supabase-provided OAuth callback URI with the Google OAuth client and allowlist
+`<APP_BASE_URL>/auth/callback` in Supabase Auth URL Configuration. Keep the
+Google client credentials in Supabase DEV settings, not in the repository.
+
+### Automatic notification delivery
+
+The approval and rejection outbox shares the existing
+`approval_notification_outbox` table. The decision RPC creates one unique
+event per account and decision in the same transaction. The web request makes
+an immediate delivery attempt, while the scheduled GitHub Actions workflow
+`registration-notification-outbox.yml` independently processes up to 20 due
+events every five minutes. It calls the service-role-only claim RPC, which
+leases each event so concurrent workers and Superadmin retries cannot claim it
+at the same time. Each event is handled independently; one failure does not
+stop the batch.
+
+Failed deliveries remain in the outbox with sanitized error codes and
+exponential cooldowns from two minutes to six hours. The scheduled worker
+retries due events automatically; stale leases become claimable again after
+five minutes. Superadmin-only monitoring and manual retry remain available in
+User Management. A message is marked sent only after Nodemailer reports the
+registered recipient as accepted by the SMTP relay. Relay acceptance is not
+proof that the message reached an inbox.
+
+For automatic processing, configure these repository Actions secrets:
+`NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `APP_BASE_URL`,
+`APPROVAL_SETUP_TOKEN_SECRET`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
+`SMTP_PASSWORD`, and `SMTP_FROM`. The worker runs from the default branch;
+enable GitHub Actions and verify scheduled workflow runs after deployment.
+The application SMTP provider, sender authorization, quotas, recipient policy,
+and bounce handling must also be configured and tested in DEV. Supabase Auth
+SMTP settings are separate and do not deliver approval/rejection messages.
+
+SMTP cannot provide exactly-once delivery across a provider-acceptance and
+database-acknowledgment failure. The outbox guarantees one event and safe
+concurrent claims; retries reuse the same event ID and deterministic Message-ID,
+but a relay that accepted a message before its response was lost may receive a
+retry. Configure a provider with idempotent send semantics if strict
+duplicate-free delivery is required. Do not promise unlimited email delivery.
+
+Do not copy tokens, service-role keys, or SMTP credentials into logs,
+screenshots, templates, or client configuration. An uncertain Auth password
+update retains its setup reservation without expiry until an Auth operator
+confirms the outcome and a privileged DB operator performs reviewed recovery.
+Never clear a reservation merely because of its age or a request timeout.
 
 ### Approval email and first-time password setup
 
-Only a successful verified Pending-to-Approved database transition creates an
-approval notification job. The same transaction stores one SHA-256 token
+Only a successful Pending-to-Approved database transition creates an
+approval notification event. The same transaction stores one SHA-256 token
 digest; the raw setup token is derived in application memory and is never
 stored in the outbox or written to application logs. The link is valid for 24
 hours, single-use, and delivered in the URL fragment so it is not sent in the
@@ -182,16 +145,15 @@ cryptographically random bytes, kept stable while outstanding links exist),
 credentials are bundled. Supabase Auth SMTP settings are separate and only
 apply to invitation and recovery messages. Verify the selected application's
 SMTP provider, sender authorization, recipient policy, quotas, and bounce
-handling in DEV before enabling approvals. Delivery means the relay accepted
-the message, not that it reached the inbox.
+handling in DEV before enabling notifications. Delivery means the relay
+accepted the message, not that it reached the inbox.
 
 Delivery attempts use exponential cooldowns, starting at two minutes and
-capped at six hours. A Superadmin can retry a due notification in User
-Management; there is no public retry endpoint or automatic background worker.
-If SMTP delivery is unavailable, the approved account remains approved and the
-job stays retryable. Duplicate delivery is possible when a relay accepts a
-message but the application loses the response; retries reuse the same
-single-use token. Do not promise unlimited email delivery.
+capped at six hours. The scheduled worker retries due notifications; a
+Superadmin can also retry a due event in User Management. If SMTP delivery is
+unavailable, the decision remains committed and its event stays retryable.
+Approval retries reuse the same single-use token unless it is expired or near
+expiry, when the token is rotated before sending.
 
 The application derives setup links using `APPROVAL_SETUP_TOKEN_SECRET`; keep
 that secret unchanged until all outstanding setup tokens have expired or been
@@ -207,6 +169,21 @@ available after approval without password setup; Google users may use the
 one-time link to add an application password as an optional sign-in method.
 Legacy accounts without an approval setup token need administrator assistance;
 they cannot use the older tokenless setup paths.
+
+### Password recovery email
+
+Forgot Password continues to call Supabase Auth
+`resetPasswordForEmail` with `/auth/recovery-callback` as the redirect. In the
+Supabase Dashboard, allowlist
+`<APP_BASE_URL>/auth/recovery-callback` under Auth URL Configuration and review
+the Auth recovery email template so recipients receive a clear Reset password
+message and a working reset link. Test the complete email-to-callback flow
+with a disposable account in DEV, including link expiry and single use. The
+application confirmation message is deliberately neutral ("If an account
+exists...") and does not prove that Supabase sent or delivered an email.
+Supabase's configured SMTP provider and its quotas/cooldowns govern delivery;
+do not promise unlimited sends. Application-level abuse protection must remain
+enabled.
 
 The application recovery endpoint checks account eligibility and rejects
 accounts still requiring first-time setup. This does **not** enforce the same
@@ -270,6 +247,31 @@ bun dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+
+`npm run dev` starts the development-only HTTP entry point. Each start generates
+one identifier, passed to Proxy in an internally replaced request header. The
+first root visit per browser cookie jar shows the landing page and sets a
+separate HttpOnly navigation marker; later visits use the existing authentication
+and account checks. The first visit does not refresh or otherwise modify the
+Supabase session; later checks may refresh it normally. The marker is not an
+authentication credential. Use `PORT` or `npm run dev -- --port 3001` to choose
+a different port; `--hostname` controls the listening interface. Start with
+this script, not `next dev` directly. Other `next dev` CLI flags are not
+supported.
+
+Speculative prefetches and HEAD requests do not set the marker. Concurrent first
+visits can both show the landing page before either response sets the shared
+browser cookie; blocked cookies, failed responses, cached navigation, and
+external prefetches can also prevent an exact once-only visit. A fresh document
+navigation avoids using an already cached client-side route. Cookies are shared
+by hostname rather than port, so simultaneous development servers on different
+ports of the same host can replace each other's markers.
+
+The development entry point must not be used in production. Production currently
+retains the existing root redirect policy and has no startup-marker behavior.
+Before enabling that behavior in production, implement and configure a shared,
+deployment-wide epoch whose lifecycle is coordinated across all instances; do
+not generate separate epochs in serverless cold starts or individual replicas.
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 

@@ -4,12 +4,17 @@ import {
   randomUUID,
   timingSafeEqual,
 } from "node:crypto";
-import { getSafeApprovalMailErrorCode, sendApprovalEmail } from "./approval-mail.mjs";
+import {
+  getSafeApprovalMailErrorCode,
+  sendApprovalEmail,
+  sendRejectionEmail,
+} from "./approval-mail.mjs";
 
 /**
  * @typedef {{
  *   event_id: string,
  *   app_user_id: string,
+ *   event_type: "registration_approved" | "registration_rejected",
  *   first_name: string | null,
  *   email: string,
  *   status: "pending" | "retryable" | "sending" | "sent",
@@ -31,6 +36,25 @@ function rpcCode(error) {
     /^[A-Za-z0-9_-]{1,64}$/.test(error.code)
     ? error.code
     : "rpc_failed";
+}
+
+// Safe diagnostics: constraint name and a redacted, truncated message. Row
+// details/hints are omitted because they can echo recipient emails or keys.
+export function rpcDiagnostics(error) {
+  const message =
+    typeof error?.message === "string"
+      ? error.message
+          .replace(/[^\s"']*@[^\s"']*/g, "[redacted]")
+          .replace(/\b[0-9a-fA-F]{32,}\b/g, "[redacted]")
+          .slice(0, 200)
+      : undefined;
+  const named = message?.match(/constraint "([A-Za-z0-9_]{1,63})"/);
+  const constraint =
+    typeof error?.constraint === "string" &&
+    /^[A-Za-z0-9_]{1,63}$/.test(error.constraint)
+      ? error.constraint
+      : named?.[1];
+  return { constraint, message };
 }
 
 function rpcRow(data) {
@@ -118,7 +142,11 @@ export async function createApprovalNotificationJob(
   }
 
   if (result.error) {
-    return { status: "unavailable", code: rpcCode(result.error) };
+    return {
+      status: "unavailable",
+      code: rpcCode(result.error),
+      diagnostics: rpcDiagnostics(result.error),
+    };
   }
   const approval = rpcRow(result.data);
   if (!approval) return { status: "conflict" };
@@ -130,6 +158,43 @@ export async function createApprovalNotificationJob(
     status: "ok",
     approvalStatus: "Approved",
     wasBlocked: approval.was_blocked === true,
+    eventId,
+  };
+}
+
+export async function createRegistrationRejectionNotificationJob(
+  admin,
+  appUserId,
+  { createEventId = randomUUID } = {}
+) {
+  const eventId = createEventId();
+  let result;
+  try {
+    result = await admin.rpc("reject_user_registration_with_notification", {
+      p_app_user_id: String(appUserId),
+      p_event_id: eventId,
+    });
+  } catch {
+    return { status: "unavailable", code: "rejection_rpc_failed" };
+  }
+
+  if (result.error) {
+    return {
+      status: "unavailable",
+      code: rpcCode(result.error),
+      diagnostics: rpcDiagnostics(result.error),
+    };
+  }
+  const rejection = rpcRow(result.data);
+  if (!rejection) return { status: "conflict" };
+  if (rejection.event_id !== eventId) {
+    return { status: "unavailable", code: "unexpected_rejection_result" };
+  }
+
+  return {
+    status: "ok",
+    approvalStatus: "Rejected",
+    wasBlocked: rejection.was_blocked === true,
     eventId,
   };
 }
@@ -158,18 +223,19 @@ async function recordDeliveryFailure(admin, eventId, leaseId, errorCode) {
  *   | { status: "sent" }
  * >}
  */
-export async function dispatchApprovalNotification(
+export async function dispatchRegistrationNotification(
   admin,
   eventId,
   {
     tokenSecret,
     appBaseUrl = process.env.APP_BASE_URL,
     sendEmail = sendApprovalEmail,
+    sendRejection = sendRejectionEmail,
   } = {}
 ) {
   let claimResult;
   try {
-    claimResult = await admin.rpc("claim_approval_notification", {
+    claimResult = await admin.rpc("claim_registration_notification", {
       p_event_id: eventId,
     });
   } catch {
@@ -186,88 +252,104 @@ export async function dispatchApprovalNotification(
   if (!job) return { status: "pending", code: "notification_not_claimed" };
   const leaseId = job.lease_id;
   if (
+    !["registration_approved", "registration_rejected"].includes(job.event_type) ||
     typeof leaseId !== "string" ||
-    !Number.isInteger(job.generation) ||
-    typeof job.needs_rotation !== "boolean" ||
-    typeof job.expires_at !== "string" ||
-    typeof job.token_hash_hex !== "string" ||
     typeof job.email !== "string"
   ) {
     return { status: "pending", code: "invalid_notification_claim" };
   }
-  const secret = getTokenSecret(tokenSecret);
-  if (!secret) {
-    return recordDeliveryFailure(
-      admin,
-      eventId,
-      leaseId,
-      "setup_secret_missing"
-    );
-  }
 
   try {
-    let generation = job.generation;
-    let expiresAt = new Date(job.expires_at);
-    let token = deriveApprovalSetupToken(eventId, generation, secret);
-    let tokenHash = hashApprovalSetupToken(token);
+    if (job.event_type === "registration_approved") {
+      if (
+        !Number.isInteger(job.generation) ||
+        typeof job.needs_rotation !== "boolean" ||
+        typeof job.expires_at !== "string" ||
+        typeof job.token_hash_hex !== "string"
+      ) {
+        return recordDeliveryFailure(
+          admin,
+          eventId,
+          leaseId,
+          "invalid_approval_notification_claim"
+        );
+      }
+      const secret = getTokenSecret(tokenSecret);
+      if (!secret) {
+        return recordDeliveryFailure(
+          admin,
+          eventId,
+          leaseId,
+          "setup_secret_missing"
+        );
+      }
 
-    if (job.needs_rotation) {
-      const nextGeneration = generation + 1;
-      token = deriveApprovalSetupToken(eventId, nextGeneration, secret);
-      tokenHash = hashApprovalSetupToken(token);
-      const rotated = await admin.rpc("rotate_expired_approval_setup_token", {
-        p_event_id: eventId,
-        p_lease_id: leaseId,
-        p_expected_generation: generation,
-        p_token_hash_hex: tokenHash,
+      let generation = job.generation;
+      let expiresAt = new Date(job.expires_at);
+      let token = deriveApprovalSetupToken(eventId, generation, secret);
+      let tokenHash = hashApprovalSetupToken(token);
+
+      if (job.needs_rotation) {
+        const nextGeneration = generation + 1;
+        token = deriveApprovalSetupToken(eventId, nextGeneration, secret);
+        tokenHash = hashApprovalSetupToken(token);
+        const rotated = await admin.rpc("rotate_expired_approval_setup_token", {
+          p_event_id: eventId,
+          p_lease_id: leaseId,
+          p_expected_generation: generation,
+          p_token_hash_hex: tokenHash,
+        });
+        if (rotated.error || typeof rotated.data !== "string") {
+          return recordDeliveryFailure(
+            admin,
+            eventId,
+            leaseId,
+            "setup_token_rotation_failed"
+          );
+        }
+        expiresAt = new Date(rotated.data);
+        if (!Number.isFinite(expiresAt.getTime())) {
+          return recordDeliveryFailure(
+            admin,
+            eventId,
+            leaseId,
+            "setup_token_rotation_failed"
+          );
+        }
+        generation = nextGeneration;
+      } else if (!isEqualDigestHex(tokenHash, job.token_hash_hex)) {
+        return recordDeliveryFailure(
+          admin,
+          eventId,
+          leaseId,
+          "setup_secret_mismatch"
+        );
+      }
+
+      const setupLink = createApprovalSetupLink(appBaseUrl, token);
+      if (!setupLink) {
+        return recordDeliveryFailure(
+          admin,
+          eventId,
+          leaseId,
+          "app_url_not_configured"
+        );
+      }
+
+      await sendEmail({
+        to: job.email,
+        setupLink,
+        expiresAt: expiresAt.toISOString(),
+        eventId,
+        appBaseUrl,
       });
-      if (rotated.error || typeof rotated.data !== "string") {
-        return recordDeliveryFailure(
-          admin,
-          eventId,
-          leaseId,
-          "setup_token_rotation_failed"
-        );
-      }
-      expiresAt = new Date(rotated.data);
-      if (!Number.isFinite(expiresAt.getTime())) {
-        return recordDeliveryFailure(
-          admin,
-          eventId,
-          leaseId,
-          "setup_token_rotation_failed"
-        );
-      }
-      generation = nextGeneration;
-    } else if (!isEqualDigestHex(tokenHash, job.token_hash_hex)) {
-      return recordDeliveryFailure(
-        admin,
+    } else {
+      await sendRejection({
+        to: job.email,
         eventId,
-        leaseId,
-        "setup_secret_mismatch"
-      );
+        appBaseUrl,
+      });
     }
-
-    const setupLink = createApprovalSetupLink(
-      appBaseUrl,
-      token
-    );
-    if (!setupLink) {
-      return recordDeliveryFailure(
-        admin,
-        eventId,
-        leaseId,
-        "app_url_not_configured"
-      );
-    }
-
-    await sendEmail({
-      to: job.email,
-      setupLink,
-      expiresAt: expiresAt.toISOString(),
-      eventId,
-      appBaseUrl,
-    });
   } catch (error) {
     return recordDeliveryFailure(
       admin,
@@ -292,16 +374,28 @@ export async function dispatchApprovalNotification(
   return { status: "sent" };
 }
 
+export async function dispatchApprovalNotification(admin, eventId, options) {
+  return dispatchRegistrationNotification(admin, eventId, options);
+}
+
 /**
  * @returns {Promise<
  *   | { status: "ok", notifications: ApprovalNotificationRecord[] }
  *   | { status: "unavailable", code: string }
  * >}
  */
-export async function listRetryableApprovalNotifications(admin) {
+export async function listRetryableRegistrationNotifications(
+  admin,
+  { limit = 100 } = {}
+) {
+  const boundedLimit = Number.isFinite(limit)
+    ? Math.max(1, Math.min(100, Math.trunc(limit)))
+    : 100;
   let result;
   try {
-    result = await admin.rpc("list_retryable_approval_notifications");
+    result = await admin.rpc("list_retryable_registration_notifications", {
+      p_limit: boundedLimit,
+    });
   } catch {
     return { status: "unavailable", code: "notification_list_failed" };
   }
@@ -315,6 +409,9 @@ export async function listRetryableApprovalNotifications(admin) {
         notification &&
         typeof notification.event_id === "string" &&
         typeof notification.app_user_id === "string" &&
+        ["registration_approved", "registration_rejected"].includes(
+          notification.event_type
+        ) &&
         (typeof notification.first_name === "string" ||
           notification.first_name === null) &&
         typeof notification.email === "string" &&
@@ -333,6 +430,43 @@ export async function listRetryableApprovalNotifications(admin) {
   return { status: "ok", notifications: result.data };
 }
 
+export async function listRetryableApprovalNotifications(admin) {
+  return listRetryableRegistrationNotifications(admin);
+}
+
+export async function processDueRegistrationNotifications(admin, options = {}) {
+  const listed = await listRetryableRegistrationNotifications(admin, {
+    limit: options.limit ?? 100,
+  });
+  if (listed.status !== "ok") return listed;
+
+  const due = listed.notifications.filter((notification) => notification.can_retry);
+  const counts = { attempted: due.length, sent: 0, pending: 0, retryable: 0 };
+
+  for (const notification of due) {
+    let delivery;
+    try {
+      delivery = await dispatchRegistrationNotification(
+        admin,
+        notification.event_id,
+        options
+      );
+    } catch {
+      counts.pending += 1;
+      continue;
+    }
+
+    if (delivery.status === "sent") counts.sent += 1;
+    else if (delivery.status === "retryable") counts.retryable += 1;
+    else counts.pending += 1;
+  }
+
+  return {
+    status: "ok",
+    scanned: listed.notifications.length,
+    ...counts,
+  };
+}
 export async function inspectApprovalSetupToken(
   admin,
   rawToken,
@@ -364,8 +498,7 @@ export async function inspectApprovalSetupToken(
     Date.parse(token.expires_at) <= now() ||
     token.status !== "Active" ||
     token.approval_status !== "Approved" ||
-    token.is_blocked !== false ||
-    !token.email_verified_at
+    token.is_blocked !== false
   ) {
     return { status: "invalid" };
   }

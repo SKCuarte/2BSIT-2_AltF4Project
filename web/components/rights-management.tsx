@@ -112,6 +112,7 @@ function RightsManagementForUser({
 
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
+  const [saveMessageSuccess, setSaveMessageSuccess] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -224,6 +225,7 @@ function RightsManagementForUser({
     checked: boolean
   ) {
     setSaveMessage("");
+    setSaveMessageSuccess(false);
 
     setSelectionState((current) => ({
       userId,
@@ -240,6 +242,7 @@ function RightsManagementForUser({
 
     setSaving(true);
     setSaveMessage("");
+    setSaveMessageSuccess(false);
 
     const rightIds = [...selected];
 
@@ -293,6 +296,7 @@ function RightsManagementForUser({
       setSaveMessage(
         `Rights saved successfully. ${result.changedCount} assignment(s) updated.`
       );
+      setSaveMessageSuccess(true);
     } catch {
       setSaveMessage(
         "Unable to save permissions. Please check your connection and try again."
@@ -423,7 +427,7 @@ function RightsManagementForUser({
 
           {saveMessage && (
             <p
-              className="msg"
+              className={saveMessageSuccess ? "msg ok" : "msg"}
               role="status"
               aria-live="polite"
             >

@@ -1,6 +1,6 @@
 # Migrations
 
-Add forward-only PostgreSQL migrations here as `NNN_description.sql` (for example, `001_create_users.sql`). Files are applied in lexical filename order and each file plus its tracking row commits in one transaction. Migrations `001` and `002` create and seed the HOPE base tables, `003` creates the role/rights catalogue, `004` links profiles to Supabase Auth, `005` gates effective rights on application approval, `006` protects user-management tables from direct API-role writes, and `007` creates protected password reset/setup tokens. Migration `017` adds approval notification outbox and setup-token tables; `018` adds recoverable setup-token redemption around the external Supabase Auth password update.
+Add forward-only PostgreSQL migrations here as `NNN_description.sql` (for example, `001_create_users.sql`). Files are applied in lexical filename order and each file plus its tracking row commits in one transaction. Migrations `001` and `002` create and seed the HOPE base tables, `003` creates the role/rights catalogue, `004` links profiles to Supabase Auth, `005` gates effective rights on application approval, `006` protects user-management tables from direct API-role writes, and `007` creates protected password reset/setup tokens. Migration `017` adds the approval notification outbox and setup-token tables; `018` adds recoverable setup-token redemption around the external Supabase Auth password update; `024` extends that same outbox to rejection notices, snapshots registered recipients, and allows unverified manual registrations to be approved using the email setup link as the verification step.
 
 Never change or remove an applied migration. Add a new numbered migration instead. Do not put `BEGIN` or `COMMIT` inside migration files; the runner owns the transaction. Audit logging objects are excluded here and reserved for Task 6.
 
@@ -103,6 +103,13 @@ Auth column availability and behavior in a disposable DEV database before
 deployment. CI's Auth stub and approved-account fixtures include the matching
 columns and verification timestamps. See `web/README.md` for the required
 invitation template and Auth configuration.
+Migration `024_registration_notification_outbox.sql` supersedes the
+verified-before-approval requirement for new manual registrations. It retains
+the Auth identity match check whenever `email_verified_at` is set, requires a
+transactional approval outbox event and setup-token row before an unverified
+account can become Approved, and marks the profile verified only after the
+setup link's Auth email confirmation succeeds. New registration does not send
+an Auth invitation.
 
 `012_reserve_password_setup_eligibility.sql` prepares a fail-closed reservation
 for password setup. Eligibility changes, profile deletion and truncation are
@@ -114,9 +121,11 @@ blocking. Functions, ownership, isolation, privileges and concurrent behavior
 must be verified in a disposable DEV database before deployment.
 
 `017_approval_notification_outbox.sql` adds a digest-only setup token and a
-transactional approval-notification outbox. Its approval RPC performs only a
-verified Pending-to-Approved transition and inserts exactly one outbox event
-and token digest in the same transaction. The token table and outbox have RLS
+transactional approval-notification outbox. Migration 024 extends the same
+outbox to registration rejection, snapshots the recipient email from
+`app_user`, and makes both decision changes and their unique notification
+events atomic. An unverified account can be approved only when the matching
+setup token and event already exist in that transaction. The token table and outbox have RLS
 enabled and no direct privileges for API roles, including `service_role`;
 server code uses narrowly granted `SECURITY DEFINER` RPCs. Review the
 `app_user` ID and role-column variants, `status`, `email_verified_at`,
@@ -190,6 +199,12 @@ In the disposable local database only, run
 `node db/verification/approval_setup_concurrency.js` after applying all
 migrations. The concurrency script has an explicit local-development database
 guard and must never be pointed at hosted Supabase or Production.
+
+Also run `db/verification/registration_notification_outbox_verification.sql`
+and `node db/verification/registration_notification_concurrency.js` against
+that disposable local database. These checks cover rejection events, recipient
+snapshots, and independent concurrent claims for the shared approval/rejection
+outbox.
 
 `009_protect_dashboard_module_data.sql` enables RLS and revokes direct API-role
 access to business tables and the effective-rights view. All module reads and

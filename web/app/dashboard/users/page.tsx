@@ -26,7 +26,7 @@ export default async function UserManagementPage() {
         <header className="um-topbar"><h1>User Management</h1><span className="um-role-badge">{access.role}</span></header>
         <div className="um-content">
           <UserManagement actorRole={access.role}>
-            <SuperadminApprovalPanel actorRole={access.role} />
+            <SuperadminApprovalPanel />
           </UserManagement>
         </div>
       </div>

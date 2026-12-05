@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import {
-  dispatchApprovalNotification,
-  listRetryableApprovalNotifications,
+  dispatchRegistrationNotification,
+  listRetryableRegistrationNotifications,
 } from "@/lib/approval-notifications.mjs";
 import { requireSuperadmin } from "@/lib/superadmin-route";
 
@@ -17,11 +17,11 @@ export async function GET() {
     );
   }
 
-  const result = await listRetryableApprovalNotifications(authorization.admin);
+  const result = await listRetryableRegistrationNotifications(authorization.admin);
   if (result.status !== "ok") {
-    console.error("Approval notification list failed:", { code: result.code });
+    console.error("Registration notification list failed:", { code: result.code });
     return NextResponse.json(
-      { error: "Unable to load approval email delivery status." },
+      { error: "Unable to load registration notifications." },
       { status: 503 }
     );
   }
@@ -30,6 +30,7 @@ export async function GET() {
     notifications: result.notifications.map((notification) => ({
       eventId: notification.event_id,
       appUserId: notification.app_user_id,
+      eventType: notification.event_type,
       firstName: notification.first_name ?? "",
       email: notification.email,
       status: notification.status,
@@ -55,7 +56,7 @@ export async function POST(request: Request) {
     body = await request.json();
   } catch {
     return NextResponse.json(
-      { error: "Invalid approval notification retry request." },
+      { error: "Invalid registration notification retry request." },
       { status: 400 }
     );
   }
@@ -68,12 +69,12 @@ export async function POST(request: Request) {
     !EVENT_ID_PATTERN.test(body.eventId)
   ) {
     return NextResponse.json(
-      { error: "Choose a valid approval notification to retry." },
+      { error: "Choose a valid registration notification to retry." },
       { status: 400 }
     );
   }
 
-  const result = await dispatchApprovalNotification(
+  const result = await dispatchRegistrationNotification(
     authorization.admin,
     body.eventId
   );
@@ -87,11 +88,11 @@ export async function POST(request: Request) {
     );
   }
 
-  console.error("Approval notification retry did not complete:", {
+  console.error("Registration notification retry did not complete:", {
     code: result.code,
   });
   return NextResponse.json(
-    { status: "pending", error: "The notification remains pending for retry." },
+    { status: "pending", error: "The notification remains queued for automatic retry." },
     { status: 202 }
   );
 }

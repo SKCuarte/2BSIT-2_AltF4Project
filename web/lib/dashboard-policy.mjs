@@ -1,9 +1,34 @@
 export const MODULES = [
-  { code: "CUSTOMER", name: "Customers", slug: "customers", table: "customer", stat: "Active customers" },
-  { code: "PRODUCT", name: "Products", slug: "products", table: "product", stat: "Active products" },
-  { code: "HR", name: "Human Resources", slug: "human-resources", table: "employee", stat: "Active employee records" },
-  { code: "SALES", name: "Sales", slug: "sales", table: "sales", stat: "Active sales" },
-  { code: "REPORTS", name: "Reports", slug: "reports" },
+  {
+    code: "CUSTOMER",
+    name: "Customers",
+    slug: "customers",
+    description: "Customer information management.",
+  },
+  {
+    code: "PRODUCT",
+    name: "Products",
+    slug: "products",
+    description: "Product catalogue and pricing management.",
+  },
+  {
+    code: "HR",
+    name: "Human Resources",
+    slug: "human-resources",
+    description: "Jobs, departments, employees, and job history management.",
+  },
+  {
+    code: "SALES",
+    name: "Sales",
+    slug: "sales",
+    description: "Sales transactions and sales detail operations.",
+  },
+  {
+    code: "REPORTS",
+    name: "Reports",
+    slug: "reports",
+    description: "Customer, product, employee, job history, and sales reports.",
+  },
 ];
 
 export function hasRight(access, module, action) {
@@ -33,6 +58,21 @@ export function hasRight(access, module, action) {
     right.module === module &&
     (action === undefined || right.action === action)
   );
+}
+
+export function getEffectiveModuleRights(access, module) {
+  if (!MODULES.some((item) => item.code === module)) return [];
+
+  const catalogue = Array.isArray(access.catalogue)
+    ? access.catalogue.filter((right) => right.module === module)
+    : [];
+  if (!hasRight(access, module)) return [];
+  if (access.role === "Admin" || access.role === "Superadmin") return catalogue;
+
+  const assignedIds = new Set(
+    (Array.isArray(access.grants) ? access.grants : []).map((right) => right.id)
+  );
+  return catalogue.filter((right) => assignedIds.has(right.id));
 }
 
 export function canAccessModuleData(access, module, action) {

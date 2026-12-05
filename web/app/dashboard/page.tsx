@@ -2,10 +2,16 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
-import { UserManagement } from "@/components/user-management";
-import { hasRight, MODULES } from "@/lib/dashboard-policy.mjs";
-import { loadDashboardStats } from "@/lib/dashboard-stats.mjs";
+import { getEffectiveModuleRights, MODULES } from "@/lib/dashboard-policy.mjs";
 import { getDashboardAccess } from "@/lib/require-right";
+
+const MODULE_ICONS: Record<string, string> = {
+  CUSTOMER: "👥",
+  PRODUCT: "📦",
+  HR: "👔",
+  SALES: "📈",
+  REPORTS: "📊",
+};
 
 export const instant = false;
 
@@ -21,7 +27,6 @@ export default async function DashboardPage() {
     </section></main>;
   }
 
-  const stats = await loadDashboardStats(access.admin, access);
   return (
     <main className="um-page">
       <DashboardSidebar access={access} active="/dashboard" />
@@ -30,24 +35,38 @@ export default async function DashboardPage() {
         <div className="um-content um-dashboard-content">
           <section aria-labelledby="dashboard-welcome" className="um-welcome">
             <p className="um-eyebrow">HOPE, INC. ERP</p>
-            <h2 id="dashboard-welcome">Welcome to your dashboard</h2>
-            <p>Your workspace for managing Hope, Inc. ERP.</p>
+            <h2 id="dashboard-welcome">Welcome to Dashboard</h2>
+            <p>Welcome to your Hope, Inc. ERP workspace.</p>
           </section>
-          <section aria-labelledby="quick-actions">
+          <section aria-labelledby="quick-actions" className="dashboard-quick-actions">
             <h2 id="quick-actions">Quick Actions</h2>
             <div className="dashboard-tiles">
-              {MODULES.map((module, index) => {
-                const allowed = access.role === "Admin" || hasRight(access, module.code);
-                const content = <><strong>{module.name}</strong>
-                  {allowed && access.role !== "Admin" && module.stat && <span>{module.stat}: {stats[index]}</span>}
-                  <small>{access.role === "Admin" ? "Not yet available" : allowed ? "Open module" : "No access"}</small></>;
-                return allowed
-                  ? <Link className="dashboard-tile" key={module.code} href={`/dashboard/${module.slug}`}>{content}</Link>
-                  : <div className="dashboard-tile dashboard-tile-disabled" key={module.code} aria-disabled="true">{content}</div>;
-              })}
+              {MODULES.filter((module) =>
+                getEffectiveModuleRights(access, module.code).length > 0
+              ).map((module) => (
+                <Link
+                  className="dashboard-tile"
+                  key={module.code}
+                  href={`/dashboard/${module.slug}`}
+                >
+                  <span aria-hidden="true" className="dashboard-tile-icon">
+                    {MODULE_ICONS[module.code]}
+                  </span>
+                  <span className="dashboard-tile-copy">
+                    <strong>{module.name}</strong>
+                  </span>
+                </Link>
+              ))}
+              {(access.role === "Admin" || access.role === "Superadmin") && (
+                <Link className="dashboard-tile" href="/dashboard/users">
+                  <span aria-hidden="true" className="dashboard-tile-icon">🔐</span>
+                  <span className="dashboard-tile-copy">
+                    <strong>User Management</strong>
+                  </span>
+                </Link>
+              )}
             </div>
           </section>
-          {(access.role === "Superadmin" || access.role === "Admin") && <UserManagement actorRole={access.role} />}
         </div>
       </div>
     </main>

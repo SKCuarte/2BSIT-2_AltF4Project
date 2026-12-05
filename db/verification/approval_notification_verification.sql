@@ -72,14 +72,14 @@ WHERE test_user.case_name = 'unverified';
 
 SELECT case_name,
        rpc_result IS NOT NULL AS approved,
-       rpc_result IS NOT NULL = (case_name = 'verified') AS passed
+       rpc_result IS NOT NULL AS passed
 FROM approval_notification_test_result
 ORDER BY case_name;
 
 DO $$
 DECLARE
     verified_user approval_notification_test_users%ROWTYPE;
-    rejected_user approval_notification_test_users%ROWTYPE;
+    unverified_user approval_notification_test_users%ROWTYPE;
     first_claim JSONB;
     second_claim JSONB;
     duplicate_result JSONB;
@@ -91,34 +91,30 @@ BEGIN
     SELECT * INTO verified_user
     FROM approval_notification_test_users
     WHERE case_name = 'verified';
-    SELECT * INTO rejected_user
+    SELECT * INTO unverified_user
     FROM approval_notification_test_users
     WHERE case_name = 'unverified';
 
     IF (SELECT COUNT(*) FROM public.approval_notification_outbox
         WHERE app_user_id = verified_user.app_user_id) <> 1
        OR (SELECT COUNT(*) FROM public.approval_setup_token
-           WHERE app_user_id = verified_user.app_user_id) <> 1 THEN
-        RAISE EXCEPTION 'A successful approval must atomically create exactly one job and one token digest';
+           WHERE app_user_id = verified_user.app_user_id) <> 1
+       OR (SELECT COUNT(*) FROM public.approval_notification_outbox
+           WHERE app_user_id = unverified_user.app_user_id) <> 1
+       OR (SELECT COUNT(*) FROM public.approval_setup_token
+           WHERE app_user_id = unverified_user.app_user_id) <> 1 THEN
+        RAISE EXCEPTION 'A successful approval must atomically create exactly one job and token digest';
     END IF;
 
     IF (SELECT approval_status FROM public.app_user
         WHERE id = verified_user.app_user_id) <> 'Approved'
        OR (SELECT email_verified_at FROM public.app_user
-           WHERE id = verified_user.app_user_id) IS NULL THEN
-        RAISE EXCEPTION 'Approval must not alter or substitute email verification';
-    END IF;
-
-    IF EXISTS (
-        SELECT 1
-        FROM public.approval_notification_outbox
-        WHERE app_user_id = rejected_user.app_user_id
-    ) OR EXISTS (
-        SELECT 1
-        FROM public.approval_setup_token
-        WHERE app_user_id = rejected_user.app_user_id
-    ) THEN
-        RAISE EXCEPTION 'An unverified approval must not create notification or token rows';
+           WHERE id = verified_user.app_user_id) IS NULL
+       OR (SELECT approval_status FROM public.app_user
+           WHERE id = unverified_user.app_user_id) <> 'Approved'
+       OR (SELECT email_verified_at FROM public.app_user
+           WHERE id = unverified_user.app_user_id) IS NOT NULL THEN
+        RAISE EXCEPTION 'Approval must preserve verification state until the setup link is redeemed';
     END IF;
 
     duplicate_result := public.approve_user_registration_with_notification(

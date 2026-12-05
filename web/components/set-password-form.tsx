@@ -7,11 +7,14 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import { PasswordVisibilityToggle } from "@/components/password-visibility-toggle";
 
 export function SetPasswordForm() {
   const router = useRouter();
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [message, setMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [linkState, setLinkState] = useState<
@@ -120,32 +123,48 @@ export function SetPasswordForm() {
   return (
     <form className="auth-form" onSubmit={handleSubmit}>
       <label htmlFor="new-password">New password</label>
-      <input
-        id="new-password"
-        name="newPassword"
-        type="password"
-        autoComplete="new-password"
-        value={password}
-        onChange={(event) => setPassword(event.target.value)}
-        required
-        minLength={8}
-        maxLength={128}
-        disabled={isSubmitting}
-      />
+      <div className="password-input-wrapper">
+        <input
+          id="new-password"
+          name="newPassword"
+          type={showPassword ? "text" : "password"}
+          autoComplete="new-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          required
+          minLength={8}
+          maxLength={128}
+          disabled={isSubmitting}
+        />
+        <PasswordVisibilityToggle
+          inputId="new-password"
+          visible={showPassword}
+          onToggle={() => setShowPassword(!showPassword)}
+          disabled={isSubmitting}
+        />
+      </div>
 
       <label htmlFor="confirm-password">Confirm new password</label>
-      <input
-        id="confirm-password"
-        name="confirmPassword"
-        type="password"
-        autoComplete="new-password"
-        value={confirmPassword}
-        onChange={(event) => setConfirmPassword(event.target.value)}
-        required
-        minLength={8}
-        maxLength={128}
-        disabled={isSubmitting}
-      />
+      <div className="password-input-wrapper">
+        <input
+          id="confirm-password"
+          name="confirmPassword"
+          type={showConfirmPassword ? "text" : "password"}
+          autoComplete="new-password"
+          value={confirmPassword}
+          onChange={(event) => setConfirmPassword(event.target.value)}
+          required
+          minLength={8}
+          maxLength={128}
+          disabled={isSubmitting}
+        />
+        <PasswordVisibilityToggle
+          inputId="confirm-password"
+          visible={showConfirmPassword}
+          onToggle={() => setShowConfirmPassword(!showConfirmPassword)}
+          disabled={isSubmitting}
+        />
+      </div>
 
       <button className="pri full" type="submit" disabled={isSubmitting}>
         {isSubmitting ? "Updating password..." : "Set password"}

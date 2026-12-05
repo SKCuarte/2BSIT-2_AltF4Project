@@ -20,7 +20,10 @@ function createAdminMock(responses) {
       calls.push({ rpc: name, args });
       const response = responses.shift();
       if (
-        name === "approve_user_registration_with_notification" &&
+        [
+          "approve_user_registration_with_notification",
+          "reject_user_registration_with_notification",
+        ].includes(name) &&
         response?.data
       ) {
         return Promise.resolve({
@@ -209,8 +212,8 @@ test("edit accepts only bounded names or an explicit block toggle", () => {
   });
 });
 
-test("Admin and User cannot query pending users", async () => {
-  for (const actor of ["Admin", "User"]) {
+test("directory Pending filters are denied for every actor", async () => {
+  for (const actor of ["Admin", "Superadmin", "User"]) {
     const admin = createAdminMock([]);
     const result = await listManagedUsers(admin, actor, {
       search: "pending", status: "Pending",
@@ -303,30 +306,42 @@ test("Superadmin list query includes all account roles", async () => {
     "role_id",
     [3, 2, 1],
   ]);
+  assert.deepEqual(admin.calls[5].filters[1], [
+    "neq",
+    "approval_status",
+    "Pending",
+  ]);
 });
 
-test("Superadmin can search for and view Pending users", async () => {
+test("Superadmin directory excludes Pending users before count and pagination", async () => {
   const admin = createAdminMock([
     ...canonicalSchemaResponses(),
-    { data: [{ id: 3, name: "User" }], error: null },
-    { data: [{
-      id: 42, first_name: "Ana", last_name: "User", email: "ana@example.invalid",
-      role_id: 3, is_blocked: false, approval_status: "Pending", status: "Active",
-      stamp: "2026-11-05",
-    }], count: 1, error: null },
+    { data: [{ id: 3, name: "User" }, { id: 2, name: "Admin" }], error: null },
+    { data: [
+      {
+        id: 41, first_name: "Approved", last_name: "User", email: "approved@example.invalid",
+        role_id: 3, is_blocked: false, approval_status: "Approved", status: "Active",
+        stamp: "2026-11-05",
+      },
+      {
+        id: 42, first_name: "Pending", last_name: "User", email: "pending@example.invalid",
+        role_id: 3, is_blocked: false, approval_status: "Pending", status: "Active",
+        stamp: "2026-11-05",
+      },
+    ], count: 1, error: null },
   ]);
   const result = await listManagedUsers(admin, "Superadmin", {
-    search: "Ana", status: "Pending",
+    search: "", page: 1, pageSize: 1,
   });
   assert.equal(result.status, "ok");
-  assert.equal(result.users[0].status, "Pending");
-  assert.equal(result.users[0].email, "ana@example.invalid");
-  assert.ok(admin.calls[5].filters.some((filter) =>
-    filter[1] === "approval_status" && filter[2] === "Pending"));
-  assert.match(admin.calls[5].or, /Ana/);
+  assert.deepEqual(result.users.map((user) => user.email), ["approved@example.invalid"]);
+  assert.deepEqual(admin.calls[5].filters.slice(-1), [
+    ["neq", "approval_status", "Pending"],
+  ]);
+  assert.deepEqual(admin.calls[5].range, [0, 0]);
 });
 
-test("pending approvals list includes only verified Pending User accounts", async () => {
+test("pending approvals list includes verified and unverified Pending User accounts", async () => {
   const admin = createAdminMock([
     ...canonicalSchemaResponses(),
     { data: { id: 3 }, error: null },
@@ -337,6 +352,18 @@ test("pending approvals list includes only verified Pending User accounts", asyn
           first_name: "Ana",
           last_name: "User",
           email: "ana@example.com",
+          email_verified_at: null,
+          role_id: 3,
+          approval_status: "Pending",
+          is_blocked: false,
+          status: "Active",
+        },
+        {
+          id: 790,
+          first_name: "Bea",
+          last_name: "Verified",
+          email: "bea@example.com",
+          email_verified_at: "2026-12-01T00:00:00.000Z",
           role_id: 3,
           approval_status: "Pending",
           is_blocked: false,
@@ -357,15 +384,25 @@ test("pending approvals list includes only verified Pending User accounts", asyn
         firstName: "Ana",
         lastName: "User",
         email: "ana@example.com",
+        emailVerified: false,
+        isBlocked: false,
+        role: "User",
+      },
+      {
+        id: "790",
+        firstName: "Bea",
+        lastName: "Verified",
+        email: "bea@example.com",
+        emailVerified: true,
         isBlocked: false,
         role: "User",
       },
     ],
   });
+  assert.match(admin.calls[5].columns, /email_verified_at/);
   assert.deepEqual(admin.calls[5].filters, [
     ["eq", "role_id", 3],
     ["eq", "approval_status", "Pending"],
-    ["not", "email_verified_at", "is", null],
   ]);
 });
 
@@ -397,49 +434,50 @@ test("approving a verified pending User creates one transactional notification j
   assert.equal(admin.calls.some((call) => call.update), false);
 });
 
-test("rejecting a pending User does not make the account active", async () => {
+test("rejecting a pending User atomically creates a notification event", async () => {
   const admin = createAdminMock([
     ...canonicalSchemaResponses(),
     { data: { id: 3 }, error: null },
-    { data: { id: 789, is_blocked: false }, error: null },
+    { data: { app_user_id: "789", was_blocked: false }, error: null },
   ]);
 
   const result = await decideUserApproval(admin, "789", "reject");
 
-  assert.deepEqual(result, {
-    status: "ok",
-    approvalStatus: "Rejected",
-    wasBlocked: false,
-  });
-  const updateCall = admin.calls.find((call) => call.update);
-  assert.deepEqual(updateCall.update, { approval_status: "Rejected" });
-  assert.deepEqual(updateCall.filters, [
-    ["eq", "id", "789"],
-    ["eq", "role_id", 3],
-    ["eq", "approval_status", "Pending"],
-    ["not", "email_verified_at", "is", null],
-  ]);
+  assert.equal(result.status, "ok");
+  assert.equal(result.approvalStatus, "Rejected");
+  assert.equal(result.wasBlocked, false);
+  assert.equal(typeof result.eventId, "string");
+  const rejectionCall = admin.calls.find(
+    (call) => call.rpc === "reject_user_registration_with_notification"
+  );
+  assert.equal(rejectionCall.args.p_app_user_id, "789");
+  assert.equal(rejectionCall.args.p_event_id, result.eventId);
+  assert.equal(admin.calls.some((call) => call.update), false);
 });
 
-test("rejecting an unverified or no longer pending registration returns a conflict", async () => {
+test("rejecting an unverified Pending account creates its own notification event", async () => {
   const admin = createAdminMock([
     ...canonicalSchemaResponses(),
     { data: { id: 3 }, error: null },
-    { data: null, error: null },
+    { data: { app_user_id: "789", was_blocked: false }, error: null },
   ]);
-  assert.deepEqual(await decideUserApproval(admin, "789", "reject"), { status: "conflict" });
-  assert.ok(admin.calls.find((call) => call.update).filters.some(
-    (filter) => filter[0] === "not" && filter[1] === "email_verified_at"
+  const result = await decideUserApproval(admin, "789", "reject");
+  assert.equal(result.status, "ok");
+  assert.ok(admin.calls.some(
+    (call) => call.rpc === "reject_user_registration_with_notification"
   ));
 });
 
-test("an unverified registration cannot be approved and remains pending", async () => {
+test("an unverified registration can be approved with its setup notification", async () => {
   const admin = createAdminMock([
     ...canonicalSchemaResponses(),
     { data: { id: 3 }, error: null },
-    { data: null, error: null },
+    { data: { was_blocked: false }, error: null },
   ]);
-  assert.deepEqual(await decideWithApprovalSecret(admin, "789", "approve"), { status: "conflict" });
+  const result = await decideWithApprovalSecret(admin, "789", "approve");
+  assert.equal(result.status, "ok");
+  assert.equal(result.approvalStatus, "Approved");
+  assert.equal(typeof result.eventId, "string");
   assert.equal(admin.calls.some((call) => call.update), false);
   assert.equal(
     admin.calls.filter(

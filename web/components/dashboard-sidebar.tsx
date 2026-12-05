@@ -5,6 +5,8 @@ import { LogoutButton } from "@/components/logout-button";
 
 type Access = {
   role: string;
+  firstName: string | null;
+  lastName: string | null;
   catalogue: { module: string; action: string }[];
   grants: { module: string; action: string }[];
 };
@@ -16,6 +18,11 @@ export function DashboardSidebar({
   access: Access;
   active: string;
 }) {
+  const accountName = [
+    access.firstName?.trim() ?? "",
+    access.lastName?.trim() ?? "",
+  ].filter(Boolean).join(" ") || "Hope, Inc. Account";
+
   const links = [
     { name: "Dashboard", href: "/dashboard" },
     ...MODULES.filter((module) => access.role === "Admin" || hasRight(access, module.code)).map((module) => ({
@@ -61,7 +68,7 @@ export function DashboardSidebar({
           </span>
 
           <span className="um-account-label">
-            <strong>Hope, Inc. Account</strong>
+            <strong>{accountName}</strong>
             <small>{access.role}</small>
           </span>
         </div>

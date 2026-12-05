@@ -112,12 +112,12 @@ Expected: psql reports `CREATE ROLE`, `CREATE DATABASE`, and `GRANT`; `\password
    distinguish projects. These settings are safeguards, not proof that a target
    is non-production; verify the DEV project independently before running the
    command. `db:reset` has different guards.
-   Expected: all twenty-two migrations are reported as applied and recorded in `public.schema_migrations`, in filename order.
+   Expected: all twenty-four migrations are reported as applied and recorded in `public.schema_migrations`, in filename order.
 4. Confirm migration status:
    ```text
    npm run db:status
    ```
-   Expected: all twenty-two migrations are `APPLIED`, in this order:
+   Expected: all twenty-four migrations are `APPLIED`, in this order:
    ```text
    001_hope_base_structure.sql
    002_hope_sample_data.sql
@@ -142,6 +142,7 @@ Expected: psql reports `CREATE ROLE`, `CREATE DATABASE`, and `GRANT`; `\password
    021_admin_implicit_effective_rights.sql
    022_superadmin_role_transitions.sql
    023_secure_role_editing.sql
+   024_registration_notification_outbox.sql
    ```
 5. Run repeatable seed scripts:
    ```text
@@ -201,6 +202,14 @@ repair existing fixture rows; use a clean disposable database. The separate
 `db/verification/registration_email_verification.sql` is prepared for the
 disposable stub and must be run as a local database administrator. Neither
 script has been verified against a database for this change.
+
+Migration 024 supersedes the verified-email-before-approval rule for new manual
+registrations: registration sends no Auth invitation, and the approval setup
+link confirms the Auth email when the first password is set. Run
+`db/verification/registration_notification_outbox_verification.sql` and
+`node db/verification/registration_notification_concurrency.js` only against
+the disposable local database after applying all migrations. The latter is
+guarded to localhost development databases.
 
 Task 3 migration 006 enables RLS and revokes direct privileges on `app_user` and `user_permission` from `PUBLIC`, `anon`, and `authenticated`. Only the server-side `service_role` keeps direct table/identity-sequence access; never expose its secret key to browser code.
 
@@ -262,7 +271,7 @@ SELECT filename, checksum, applied_at FROM public.schema_migrations ORDER BY fil
 \quit
 ```
 
-After all twenty migrations are applied, the final query returns twenty rows. `npm run db:status` should show each migration as `APPLIED` or `PENDING`.
+After all twenty-four migrations are applied, the final query returns twenty-four rows. `npm run db:status` should show each migration as `APPLIED` or `PENDING`.
 
 ## Development Reset
 

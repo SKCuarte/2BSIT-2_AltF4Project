@@ -1,7 +1,7 @@
 ﻿import { MUST_CHANGE_PASSWORD_KEY } from "./auth-policy.mjs";
 
 /**
- * Creates a pending Auth identity and sends an email invitation.
+ * Creates a pending Auth identity without sending an email.
  *
  * @param {{ firstName: string; lastName: string; email: string }} input
  * @param {object} dependencies
@@ -47,21 +47,21 @@ export async function createPendingManualRegistration(input, dependencies) {
     };
   }
 
-  let invitation;
+  let created;
 
   try {
-    invitation = await dependencies.inviteAuthUser(input.email, {
+    created = await dependencies.createAuthUser(input.email, {
       first_name: input.firstName,
       last_name: input.lastName,
     });
   } catch (error) {
-    invitation = { error };
+    created = { error };
   }
 
-  if (invitation.error || !invitation.user?.id) {
+  if (created.error || !created.user?.id) {
     if (
-      invitation.error?.code === "email_exists" ||
-      invitation.error?.code === "user_already_exists"
+      created.error?.code === "email_exists" ||
+      created.error?.code === "user_already_exists"
     ) {
       return {
         status: 409,
@@ -72,19 +72,19 @@ export async function createPendingManualRegistration(input, dependencies) {
 
     logFailure(
       dependencies,
-      "Registration invitation failed",
-      invitation.error ?? new Error("Invitation returned no Auth user.")
+      "Registration Auth identity creation failed",
+      created.error ?? new Error("Auth user creation returned no user.")
     );
 
     return {
       status: 503,
       body: {
-        error: "Unable to send the verification invitation. Please try again or contact the administrator.",
+        error: "Unable to create the registration request. Please try again or contact the administrator.",
       },
     };
   }
 
-  const authUserId = invitation.user.id;
+  const authUserId = created.user.id;
 
   let metadataResult;
 
@@ -329,14 +329,14 @@ export async function createManualRegistration(user, input, dependencies) {
 }
 
 /**
- * Legacy activation bypassed the invitation-verification workflow.
+ * Legacy activation bypassed the approval password-setup workflow.
  */
 export async function activateApprovedManualRegistration() {
   return {
     ok: false,
     status: 409,
     error:
-      "Manual registration must be verified through its Supabase Auth invitation.",
+      "Manual registration must be approved before password setup.",
   };
 }
 

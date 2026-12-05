@@ -2,7 +2,10 @@ import {
   findActiveRoleId,
   findAppUserRoleColumn,
 } from "./role-lookup.mjs";
-import { createApprovalNotificationJob } from "./approval-notifications.mjs";
+import {
+  createApprovalNotificationJob,
+  createRegistrationRejectionNotificationJob,
+} from "./approval-notifications.mjs";
 
 const VALID_STATUSES = new Set([
   "Active",
@@ -195,7 +198,7 @@ export async function listManagedUsers(admin, actorRole, rawQuery) {
 
   const visibleRoles = getVisibleManagedRoles(actorRole);
   if (visibleRoles.length === 0) return { status: "forbidden" };
-  if (actorRole === "Admin" && options.status === "Pending") return { status: "forbidden" };
+  if (options.status === "Pending") return { status: "forbidden" };
   if (options.role && !visibleRoles.includes(options.role)) return { status: "forbidden" };
 
   const schema = await getUserSchema(admin);
@@ -251,8 +254,8 @@ export async function listManagedUsers(admin, actorRole, rawQuery) {
   let query = admin
     .from("app_user")
     .select(columns.join(", "), { count: "exact" })
-    .in(schema.roleColumn, roleValues);
-  if (actorRole === "Admin") query = query.neq("approval_status", "Pending");
+    .in(schema.roleColumn, roleValues)
+    .neq("approval_status", "Pending");
   query = filterSearch(query, options.search);
   query = filterStatus(query, options.status, schema.statusColumn);
   if (!query) {
@@ -286,8 +289,9 @@ export async function listManagedUsers(admin, actorRole, rawQuery) {
             : account.role;
         return { account, role };
       })
-      .filter(({ role, account }) => visibleRoles.includes(role) &&
-        (actorRole !== "Admin" || account.approval_status !== "Pending"))
+      .filter(({ role, account }) =>
+        visibleRoles.includes(role) && account.approval_status !== "Pending"
+      )
       .map(({ account, role }) => ({
         id: String(account.id),
         firstName: account.first_name,
@@ -331,6 +335,7 @@ export async function listPendingUserApprovals(admin) {
     "first_name",
     "last_name",
     "email",
+    "email_verified_at",
     schema.roleColumn,
     "approval_status",
     "is_blocked",
@@ -341,7 +346,6 @@ export async function listPendingUserApprovals(admin) {
     .select(columns.join(", "))
     .eq(schema.roleColumn, userRole)
     .eq("approval_status", "Pending")
-    .not("email_verified_at", "is", null)
     .order("id", { ascending: true });
   if (error) return { status: "unavailable", code: roleErrorCode(error) };
 
@@ -352,6 +356,7 @@ export async function listPendingUserApprovals(admin) {
       firstName: account.first_name,
       lastName: account.last_name,
       email: account.email,
+      emailVerified: account.email_verified_at != null,
       isBlocked: account.is_blocked,
       role: rolesById
         ? rolesById.get(String(account.role_id))
@@ -370,7 +375,6 @@ export async function decideUserApproval(admin, targetId, decision) {
     return { status: "unavailable", code: roleErrorCode(schema.error) };
   }
 
-  let userRole = "User";
   if (schema.roleColumn === "role_id") {
     const { data: role, error: roleError } = await admin
       .from("role")
@@ -382,32 +386,13 @@ export async function decideUserApproval(admin, targetId, decision) {
       return { status: "unavailable", code: roleErrorCode(roleError) };
     }
     if (!role) return { status: "not_found" };
-    userRole = role.id;
   }
 
   if (decision === "approve") {
     return createApprovalNotificationJob(admin, targetId);
   }
 
-  const values = { approval_status: "Rejected" };
-  let query = admin
-    .from("app_user")
-    .update(values)
-    .eq("id", targetId)
-    .eq(schema.roleColumn, userRole)
-    .eq("approval_status", "Pending")
-    .not("email_verified_at", "is", null);
-  const { data, error } = await query
-    .select("id, is_blocked")
-    .maybeSingle();
-
-  if (error) return { status: "unavailable", code: roleErrorCode(error) };
-  if (!data) return { status: "conflict" };
-  return {
-    status: "ok",
-    approvalStatus: values.approval_status,
-    wasBlocked: data.is_blocked,
-  };
+  return createRegistrationRejectionNotificationJob(admin, targetId);
 }
 
 export async function getManageableUser(admin, actorRole, targetId) {

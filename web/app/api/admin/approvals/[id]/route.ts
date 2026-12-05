@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { dispatchApprovalNotification } from "@/lib/approval-notifications.mjs";
+import { dispatchRegistrationNotification } from "@/lib/approval-notifications.mjs";
 import { decideUserApproval } from "@/lib/user-management.mjs";
 import { requireUserManager } from "@/lib/superadmin-route";
 
@@ -47,13 +47,15 @@ export async function PATCH(
   }
   if (result.status === "conflict") {
     return NextResponse.json(
-      { error: "This registration is no longer pending or its email is not verified. Refresh the list." },
+      { error: "This registration is no longer pending. Refresh the list." },
       { status: 409 }
     );
   }
   if (result.status === "unavailable") {
     console.error("Registration decision failed:", {
       code: "code" in result ? result.code : "approval_unavailable",
+      action: body.action,
+      ...(((result as { diagnostics?: object }).diagnostics) ?? {}),
     });
     return NextResponse.json(
       { error: "Unable to update this registration. Please try again." },
@@ -61,33 +63,30 @@ export async function PATCH(
     );
   }
 
-  let notificationStatus: string | null = null;
-  if (body.action === "approve") {
-    if (!("eventId" in result) || typeof result.eventId !== "string") {
-      console.error("Approved registration has no notification event:", {
-        code: "approval_event_missing",
-      });
-      return NextResponse.json({
-        approvalStatus: result.approvalStatus,
-        wasBlocked: result.wasBlocked,
-        notificationStatus: "pending",
-      });
-    }
-    const delivery = await dispatchApprovalNotification(
-      authorization.admin,
-      result.eventId
-    );
-    notificationStatus = delivery.status;
-    if (delivery.status !== "sent") {
-      console.error("Approval notification was not delivered:", {
-        code: delivery.code,
-      });
-    }
+  if (!("eventId" in result) || typeof result.eventId !== "string") {
+    console.error("Registration decision has no notification event:", {
+      code: "registration_notification_event_missing",
+    });
+    return NextResponse.json({
+      approvalStatus: (result as { approvalStatus?: string }).approvalStatus,
+      wasBlocked: (result as { wasBlocked?: boolean }).wasBlocked,
+      notificationStatus: "pending",
+    });
+  }
+
+  const delivery = await dispatchRegistrationNotification(
+    authorization.admin,
+    result.eventId
+  );
+  if (delivery.status !== "sent") {
+    console.error("Registration notification was not delivered:", {
+      code: delivery.code,
+    });
   }
 
   return NextResponse.json({
     approvalStatus: result.approvalStatus,
     wasBlocked: result.wasBlocked,
-    notificationStatus,
+    notificationStatus: delivery.status,
   });
 }

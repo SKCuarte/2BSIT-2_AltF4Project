@@ -47,14 +47,14 @@ function createHarness(options = {}) {
   return { dependencies, state };
 }
 
-test("creates a pending account and sends an email invitation", async () => {
+test("creates a pending account without sending a registration email", async () => {
   const calls = [];
 
   const result = await createPendingManualRegistration(input, {
     findUserRoleId: async () => ({ roleId: 7 }),
     findProfileByEmail: async () => ({ profile: null }),
-    inviteAuthUser: async (email, metadata) => {
-      calls.push(["invite", email, metadata]);
+    createAuthUser: async (email, metadata) => {
+      calls.push(["create", email, metadata]);
       return { user: { id: "created-auth-user" } };
     },
     updateAuthUser: async (id, attributes) => {
@@ -72,11 +72,12 @@ test("creates a pending account and sends an email invitation", async () => {
   assert.equal(result.body.approvalStatus, "Pending");
   assert.equal(result.body.authUserId, "created-auth-user");
   assert.equal(Object.hasOwn(calls[2][1], "email_verified_at"), false);
-  assert.equal(calls.some(([operation]) => operation === "create"), false);
+  assert.equal(calls.some(([operation]) => operation === "sendEmail"), false);
+  assert.equal(calls.some(([operation]) => operation === "invite"), false);
 
   assert.deepEqual(calls, [
     [
-      "invite",
+      "create",
       input.email,
       { first_name: "Ada", last_name: "Lovelace" },
     ],
@@ -100,13 +101,13 @@ test("creates a pending account and sends an email invitation", async () => {
   ]);
 });
 
-test("cleans up the invited Auth account if the pending profile cannot be saved", async () => {
+test("cleans up the created Auth account if the pending profile cannot be saved", async () => {
   const deleted = [];
 
   const result = await createPendingManualRegistration(input, {
     findUserRoleId: async () => ({ roleId: 7 }),
     findProfileByEmail: async () => ({ profile: null }),
-    inviteAuthUser: async () => ({
+    createAuthUser: async () => ({
       user: { id: "created-auth-user" },
     }),
     updateAuthUser: async (id) => ({ user: { id } }),
@@ -123,14 +124,14 @@ test("cleans up the invited Auth account if the pending profile cannot be saved"
   assert.deepEqual(deleted, ["created-auth-user"]);
 });
 
-test("does not send an invitation when the active User role is missing", async () => {
-  let invitationSent = false;
+test("does not create an Auth identity when the active User role is missing", async () => {
+  let identityCreated = false;
 
   const result = await createPendingManualRegistration(input, {
     findUserRoleId: async () => ({ roleId: null }),
     findProfileByEmail: async () => assert.fail("role must be resolved first"),
-    inviteAuthUser: async () => {
-      invitationSent = true;
+    createAuthUser: async () => {
+      identityCreated = true;
       return { user: { id: "created-auth-user" } };
     },
     updateAuthUser: async () => assert.fail("must not update Auth user"),
@@ -139,7 +140,7 @@ test("does not send an invitation when the active User role is missing", async (
   });
 
   assert.equal(result.status, 503);
-  assert.equal(invitationSent, false);
+  assert.equal(identityCreated, false);
 });
 test("creates a Pending profile and marks password setup for a manual request", async () => {
   const { dependencies, state } = createHarness();
@@ -236,7 +237,7 @@ test("reports cleanup failure for administrator follow-up", async () => {
   );
 });
 
-test("blocks legacy password activation that bypasses email verification", async () => {
+test("blocks legacy password activation without the approval setup token", async () => {
   const result = await activateApprovedManualRegistration(
     {
       authUserId: user.id,
@@ -256,6 +257,6 @@ test("blocks legacy password activation that bypasses email verification", async
     ok: false,
     status: 409,
     error:
-      "Manual registration must be verified through its Supabase Auth invitation.",
+      "Manual registration must be approved before password setup.",
   });
 });

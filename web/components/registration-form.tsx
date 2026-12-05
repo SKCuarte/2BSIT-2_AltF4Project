@@ -3,6 +3,14 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { startGoogleAuth } from "@/lib/google-auth";
+import {
+  GOOGLE_PENDING_PARAM,
+  GOOGLE_PENDING_VALUE,
+  REGISTRATION_PENDING_MESSAGE,
+  REGISTRATION_ROLE_NOTE,
+} from "@/lib/registration-messages.mjs";
+import { GoogleBrandMark } from "@/components/google-brand-mark";
 
 export function RegistrationForm({ embedded = false, onSignIn }: {
   embedded?: boolean;
@@ -14,9 +22,10 @@ export function RegistrationForm({ embedded = false, onSignIn }: {
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<
-    "error" | "success" | "neutral"
+    "error" | "success" | "neutral" | "info"
   >("error");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isGoogleStarting, setIsGoogleStarting] = useState(false);
   const [requestSubmitted, setRequestSubmitted] = useState(false);
 
   const checkApprovalStatus = useCallback(async () => {
@@ -71,9 +80,9 @@ export function RegistrationForm({ embedded = false, onSignIn }: {
         return;
       }
       setMessage(
-        "Your account is Pending. Verify your email before Super Admin approval."
+        REGISTRATION_PENDING_MESSAGE
       );
-      setMessageType("success");
+      setMessageType("info");
     } catch {
       setMessage(
         requestSubmitted
@@ -84,12 +93,42 @@ export function RegistrationForm({ embedded = false, onSignIn }: {
     }
   }, [requestSubmitted]);
 
+  async function handleGoogleRegistration() {
+    if (isSubmitting || isGoogleStarting || requestSubmitted) return;
+    setMessage("");
+    setMessageType("error");
+    setIsGoogleStarting(true);
+
+    try {
+      await startGoogleAuth("register");
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Google registration could not be started. Please try again."
+      );
+    } finally {
+      setIsGoogleStarting(false);
+    }
+  }
+
   useEffect(() => {
     const initialCheck = window.setTimeout(() => {
       void checkApprovalStatus();
     }, 0);
     return () => window.clearTimeout(initialCheck);
   }, [checkApprovalStatus]);
+
+  useEffect(() => {
+    // The Google callback returns here after creating a new Pending registration.
+    if (new URLSearchParams(window.location?.search).get(GOOGLE_PENDING_PARAM) !== GOOGLE_PENDING_VALUE) return;
+    const timer = window.setTimeout(() => {
+      setRequestSubmitted(true);
+      setMessage(REGISTRATION_PENDING_MESSAGE);
+      setMessageType("info");
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     if (!requestSubmitted) return;
@@ -101,6 +140,7 @@ export function RegistrationForm({ embedded = false, onSignIn }: {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isSubmitting || isGoogleStarting || requestSubmitted) return;
     setMessage("");
     setMessageType("error");
     setIsSubmitting(true);
@@ -122,7 +162,8 @@ export function RegistrationForm({ embedded = false, onSignIn }: {
       }
 
       setRequestSubmitted(true);
-      router.replace("/approval-pending");
+      setMessage(REGISTRATION_PENDING_MESSAGE);
+      setMessageType("info");
       router.refresh();
     } catch {
       setMessage("Registration service is unavailable. Please try again later.");
@@ -158,11 +199,12 @@ export function RegistrationForm({ embedded = false, onSignIn }: {
       >
         <h1 id="registration-title">Create your account</h1>
         <p className="sub">Register to get started with Hope, Inc. ERP.</p>
-        <p className="approval-note">
-          Verify your email first. After administrator approval, you can set your password and sign in.
-        </p>
 
         <form onSubmit={handleSubmit}>
+          <p className="approval-note">
+            {REGISTRATION_ROLE_NOTE}
+          </p>
+
           <label htmlFor="first-name">First Name</label>
           <input
             id="first-name"
@@ -173,7 +215,7 @@ export function RegistrationForm({ embedded = false, onSignIn }: {
             onChange={(event) => setFirstName(event.target.value)}
             required
             maxLength={80}
-            disabled={isSubmitting || requestSubmitted}
+            disabled={isSubmitting || isGoogleStarting || requestSubmitted}
           />
 
           <label htmlFor="last-name">Last Name</label>
@@ -186,28 +228,29 @@ export function RegistrationForm({ embedded = false, onSignIn }: {
             onChange={(event) => setLastName(event.target.value)}
             required
             maxLength={80}
-            disabled={isSubmitting || requestSubmitted}
+            disabled={isSubmitting || isGoogleStarting || requestSubmitted}
           />
 
-          <label htmlFor="email">Gmail address</label>
+          <label htmlFor="email">Email address</label>
           <input
             id="email"
             name="email"
             type="email"
             autoComplete="email"
+            placeholder="Email address"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             required
             maxLength={254}
-            pattern="^[A-Za-z0-9._%+-]+@gmail\.com$"
-            title="Enter a valid Gmail address ending in @gmail.com."
-            disabled={isSubmitting || requestSubmitted}
+            pattern="^[A-Za-z0-9._%+\-]+@[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?)*\.[A-Za-z]{2,}$"
+            title="Enter a valid email address."
+            disabled={isSubmitting || isGoogleStarting || requestSubmitted}
           />
 
           <button
             className="pri full"
             type="submit"
-            disabled={isSubmitting || requestSubmitted}
+            disabled={isSubmitting || isGoogleStarting || requestSubmitted}
           >
             {isSubmitting
               ? "Submitting..."
@@ -216,9 +259,32 @@ export function RegistrationForm({ embedded = false, onSignIn }: {
                 : "Submit registration"}
           </button>
 
-          <p className={`msg ${messageType}`} role="status" aria-live="polite">
-            {message}
-          </p>
+          <div className="oauth-divider" aria-hidden="true">or</div>
+          <button
+            aria-label="Continue with Google"
+            className="google-sign-in"
+            disabled={isSubmitting || isGoogleStarting || requestSubmitted}
+            onClick={() => void handleGoogleRegistration()}
+            type="button"
+          >
+            <GoogleBrandMark />
+            {isGoogleStarting ? "Connecting to Google..." : "Continue with Google"}
+          </button>
+
+          {messageType === "info" ? (
+            <div className="msg info" role="status" aria-live="polite">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="2" />
+                <path d="M12 11v6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                <circle cx="12" cy="7.5" r="1.25" fill="currentColor" />
+              </svg>
+              <span>{message}</span>
+            </div>
+          ) : (
+            <p className={`msg ${messageType}`} role="status" aria-live="polite">
+              {message}
+            </p>
+          )}
           <p className="auth-alternate">
             Already have an account?{" "}
             {onSignIn

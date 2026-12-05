@@ -3,8 +3,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { createPendingManualRegistration } from "@/lib/manual-registration.mjs";
 import { REGISTRATION_CLAIM_COOKIE } from "@/lib/registration-claim.mjs";
+import { REGISTRATION_PENDING_MESSAGE } from "@/lib/registration-messages.mjs";
 import { findActiveRoleId } from "@/lib/role-lookup.mjs";
-import { registrationEmailRedirect } from "@/lib/email-verification.mjs";
 
 function parseRegistration(value: unknown) {
   if (
@@ -34,7 +34,7 @@ function parseRegistration(value: unknown) {
     lastName.length > 80 ||
     hasControlCharacters.test(lastName) ||
     email.length > 254 ||
-    !/^[a-z0-9._%+-]+@gmail\.com$/.test(email)
+    !/^[a-z0-9._%+-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}$/.test(email)
   ) {
     return null;
   }
@@ -66,23 +66,9 @@ export async function POST(request: Request) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceRoleKey =
     process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SECRET_KEY;
-  const appBaseUrl = process.env.APP_BASE_URL;
 
-  if (!supabaseUrl || !serviceRoleKey || !appBaseUrl) {
+  if (!supabaseUrl || !serviceRoleKey) {
     console.error("Supabase server configuration is missing.");
-
-    return NextResponse.json(
-      { error: "Registration service is not configured." },
-      { status: 503 }
-    );
-  }
-
-  const redirectTo = registrationEmailRedirect(appBaseUrl);
-
-  if (!redirectTo) {
-    console.error(
-      "APP_BASE_URL must be an HTTPS origin or a local HTTP origin."
-    );
 
     return NextResponse.json(
       { error: "Registration service is not configured." },
@@ -110,44 +96,16 @@ export async function POST(request: Request) {
       return { profile: data, error };
     },
 
-    inviteAuthUser: async (
+    createAuthUser: async (
       email: string,
       metadata: { first_name: string; last_name: string }
     ) => {
-      try {
-        const { data, error } =
-          await admin.auth.admin.inviteUserByEmail(email, {
-            data: metadata,
-            redirectTo,
-          });
-
-        if (error) {
-  const errorObject = error as unknown as Record<string, unknown>;
-
-  console.error(
-    "SUPABASE INVITATION ERROR: " +
-      JSON.stringify({
-        name: errorObject?.name,
-        message: errorObject?.message,
-        status: errorObject?.status,
-        code: errorObject?.code,
-        details: errorObject?.details,
-        hint: errorObject?.hint,
-        raw: String(error),
-        properties:
-          error && typeof error === "object"
-            ? Object.getOwnPropertyNames(error)
-            : [],
-        stack: error instanceof Error ? error.stack : undefined,
-      })
-  );
-}
-
-        return { user: data.user, error };
-      } catch (error) {
-        console.error("SUPABASE INVITATION THREW:", error);
-        throw error;
-      }
+      const { data, error } = await admin.auth.admin.createUser({
+        email,
+        email_confirm: false,
+        user_metadata: metadata,
+      });
+      return { user: data.user, error };
     },
 
     updateAuthUser: async (
@@ -204,8 +162,7 @@ export async function POST(request: Request) {
 
   const response = NextResponse.json(
     {
-      message:
-        "If registration can proceed, check your email for a verification link. Otherwise, contact the administrator.",
+      message: REGISTRATION_PENDING_MESSAGE,
     },
     { status: 202, headers: { "Cache-Control": "no-store" } }
   );

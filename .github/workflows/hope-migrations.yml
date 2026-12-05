@@ -75,6 +75,7 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 021_admin_implicit_effective_rights.sql'
           echo "$status" | grep -Fx 'PENDING 022_superadmin_role_transitions.sql'
           echo "$status" | grep -Fx 'PENDING 023_secure_role_editing.sql'
+          echo "$status" | grep -Fx 'PENDING 024_registration_notification_outbox.sql'
       - name: Apply migrations
         run: npm run db:migrate
       - name: Confirm applied migration status
@@ -104,6 +105,7 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 021_admin_implicit_effective_rights.sql'
           echo "$status" | grep -Fx 'APPLIED 022_superadmin_role_transitions.sql'
           echo "$status" | grep -Fx 'APPLIED 023_secure_role_editing.sql'
+          echo "$status" | grep -Fx 'APPLIED 024_registration_notification_outbox.sql'
       - name: Verify HOPE fixtures and constraints
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
       - name: Verify user-management schema and permissions
@@ -122,8 +124,12 @@ jobs:
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/password_reset_token_verification.sql
       - name: Verify transactional approval notifications and token lifecycle
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/approval_notification_verification.sql
+      - name: Verify approval and rejection notification outbox
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/registration_notification_outbox_verification.sql
       - name: Verify concurrent approval setup redemption
         run: node db/verification/approval_setup_concurrency.js
+      - name: Verify concurrent registration notification claims
+        run: node db/verification/registration_notification_concurrency.js
       - name: Verify password reset token supports UUID user IDs
         run: |
           psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -c 'CREATE DATABASE hope_uuid_test'
