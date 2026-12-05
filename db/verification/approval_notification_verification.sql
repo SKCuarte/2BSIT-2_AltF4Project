@@ -83,6 +83,11 @@ DECLARE
     first_claim JSONB;
     second_claim JSONB;
     duplicate_result JSONB;
+    recovery_result BOOLEAN;
+    recovered_reservation_id UUID;
+    recovered_used_at TIMESTAMPTZ;
+    recovered_revoked_at TIMESTAMPTZ;
+    recovered_reservation_count BIGINT;
     api_role TEXT;
     function_name TEXT;
     protected_table TEXT;
@@ -233,16 +238,51 @@ BEGIN
     ) IS NULL THEN
         RAISE EXCEPTION 'A safely released, unused setup token must remain redeemable';
     END IF;
-    IF public.recover_approval_setup_redemption(
+    IF (SELECT redemption_reservation_id
+        FROM public.approval_setup_token
+        WHERE event_id = '11111111-1111-4111-8111-111111111101')
+           IS DISTINCT FROM '22222222-2222-4222-8222-222222222203'
+       OR (SELECT COUNT(*) FROM public.password_setup_reservation
+           WHERE auth_user_id = verified_user.auth_user_id
+             AND reservation_id = '22222222-2222-4222-8222-222222222203') <> 1 THEN
+        RAISE EXCEPTION 'Auth failure recovery test did not establish the expected reservation';
+    END IF;
+
+    recovery_result := public.recover_approval_setup_redemption(
         '11111111-1111-4111-8111-111111111101',
         '22222222-2222-4222-8222-222222222203',
         FALSE
-    ) IS DISTINCT FROM TRUE
-       OR (SELECT used_at FROM public.approval_setup_token
-           WHERE event_id = '11111111-1111-4111-8111-111111111101') IS NOT NULL
-       OR (SELECT COUNT(*) FROM public.password_setup_reservation
-           WHERE auth_user_id = verified_user.auth_user_id) <> 0 THEN
-        RAISE EXCEPTION 'Confirmed Auth failure recovery must release without consuming the token';
+    );
+    IF recovery_result IS DISTINCT FROM TRUE THEN
+        SELECT redemption_reservation_id, used_at, revoked_at
+        INTO recovered_reservation_id, recovered_used_at, recovered_revoked_at
+        FROM public.approval_setup_token
+        WHERE event_id = '11111111-1111-4111-8111-111111111101';
+        SELECT COUNT(*)
+        INTO recovered_reservation_count
+        FROM public.password_setup_reservation
+        WHERE auth_user_id = verified_user.auth_user_id;
+        RAISE EXCEPTION 'Confirmed Auth failure recovery returned % (reservation %, used_at %, revoked_at %, remaining reservations %)',
+            recovery_result, recovered_reservation_id, recovered_used_at,
+            recovered_revoked_at, recovered_reservation_count;
+    END IF;
+
+    SELECT used_at
+    INTO recovered_used_at
+    FROM public.approval_setup_token
+    WHERE event_id = '11111111-1111-4111-8111-111111111101';
+    IF recovered_used_at IS NOT NULL THEN
+        RAISE EXCEPTION 'Confirmed Auth failure recovery consumed the setup token at %',
+            recovered_used_at;
+    END IF;
+
+    SELECT COUNT(*)
+    INTO recovered_reservation_count
+    FROM public.password_setup_reservation
+    WHERE auth_user_id = verified_user.auth_user_id;
+    IF recovered_reservation_count <> 0 THEN
+        RAISE EXCEPTION 'Confirmed Auth failure recovery left % password setup reservation(s)',
+            recovered_reservation_count;
     END IF;
 
     IF public.redeem_approval_setup_token(
