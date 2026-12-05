@@ -88,6 +88,15 @@ DECLARE
     recovered_used_at TIMESTAMPTZ;
     recovered_revoked_at TIMESTAMPTZ;
     recovered_reservation_count BIGINT;
+    success_claim JSONB;
+    success_completion_result BOOLEAN;
+    success_token_reservation_id UUID;
+    success_used_at TIMESTAMPTZ;
+    success_revoked_at TIMESTAMPTZ;
+    success_account_email TEXT;
+    success_auth_email TEXT;
+    success_auth_email_confirmed_at TIMESTAMPTZ;
+    success_reservation_count BIGINT;
     api_role TEXT;
     function_name TEXT;
     protected_table TEXT;
@@ -285,22 +294,72 @@ BEGIN
             recovered_reservation_count;
     END IF;
 
-    IF public.redeem_approval_setup_token(
+    success_claim := public.redeem_approval_setup_token(
         '11111111-1111-4111-8111-111111111101',
         0,
         repeat('a', 64),
         '22222222-2222-4222-8222-222222222204'
-    ) IS NULL
-       OR public.complete_approval_setup_redemption(
-           '11111111-1111-4111-8111-111111111101',
-           '22222222-2222-4222-8222-222222222204'
-       ) IS DISTINCT FROM TRUE
-       OR (SELECT used_at FROM public.approval_setup_token
-           WHERE event_id = '11111111-1111-4111-8111-111111111101') IS NULL
-       OR (SELECT COUNT(*) FROM public.password_setup_reservation
-           WHERE auth_user_id = verified_user.auth_user_id) <> 0 THEN
-        RAISE EXCEPTION 'Confirmed Auth success must consume the token and release its reservation atomically';
+    );
+    IF success_claim IS NULL THEN
+        RAISE EXCEPTION 'Successful Auth setup test could not claim the valid token';
     END IF;
+    IF (success_claim->>'reservation_id')::UUID
+       IS DISTINCT FROM '22222222-2222-4222-8222-222222222204' THEN
+        RAISE EXCEPTION 'Successful Auth setup claimed unexpected reservation %',
+            success_claim->>'reservation_id';
+    END IF;
+
+    success_completion_result := public.complete_approval_setup_redemption(
+        '11111111-1111-4111-8111-111111111101',
+        '22222222-2222-4222-8222-222222222204'
+    );
+    IF success_completion_result IS DISTINCT FROM TRUE THEN
+        SELECT setup.redemption_reservation_id,
+               setup.used_at,
+               setup.revoked_at,
+               account.email,
+               auth_user.email,
+               auth_user.email_confirmed_at
+        INTO success_token_reservation_id,
+             success_used_at,
+             success_revoked_at,
+             success_account_email,
+             success_auth_email,
+             success_auth_email_confirmed_at
+        FROM public.approval_setup_token AS setup
+        JOIN public.app_user AS account
+          ON account.id = setup.app_user_id
+        JOIN auth.users AS auth_user
+          ON auth_user.id = account.auth_user_id
+        WHERE setup.event_id = '11111111-1111-4111-8111-111111111101';
+        SELECT COUNT(*)
+        INTO success_reservation_count
+        FROM public.password_setup_reservation
+        WHERE auth_user_id = verified_user.auth_user_id;
+        RAISE EXCEPTION 'Successful Auth completion returned % (token reservation %, used_at %, revoked_at %, account email %, Auth email %, Auth confirmed at %, remaining reservations %)',
+            success_completion_result, success_token_reservation_id,
+            success_used_at, success_revoked_at, success_account_email,
+            success_auth_email, success_auth_email_confirmed_at,
+            success_reservation_count;
+    END IF;
+
+    SELECT used_at
+    INTO success_used_at
+    FROM public.approval_setup_token
+    WHERE event_id = '11111111-1111-4111-8111-111111111101';
+    IF success_used_at IS NULL THEN
+        RAISE EXCEPTION 'Successful Auth completion did not consume the setup token';
+    END IF;
+
+    SELECT COUNT(*)
+    INTO success_reservation_count
+    FROM public.password_setup_reservation
+    WHERE auth_user_id = verified_user.auth_user_id;
+    IF success_reservation_count <> 0 THEN
+        RAISE EXCEPTION 'Successful Auth completion left % password setup reservation(s)',
+            success_reservation_count;
+    END IF;
+
     IF public.recover_approval_setup_redemption(
         '11111111-1111-4111-8111-111111111101',
         '22222222-2222-4222-8222-222222222204',
