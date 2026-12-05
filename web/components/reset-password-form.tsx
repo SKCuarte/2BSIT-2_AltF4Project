@@ -100,6 +100,7 @@ export function ResetPasswordForm() {
 
       setPassword("");
       setConfirmPassword("");
+      setRecoveryStatus("invalid");
       try {
         window.sessionStorage.removeItem(PASSWORD_RECOVERY_STORAGE_KEY);
       } catch {

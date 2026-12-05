@@ -878,7 +878,18 @@ test("Superadmin blocking a User with a BIGINT ID updates is_blocked after autho
 test("unblocking a User with a BIGINT ID updates is_blocked after authorization", async () => {
   const admin = createAdminMock([
     ...canonicalSchemaResponses(),
-    { data: { id: 789, role_id: 3, auth_user_id: "auth-user" }, error: null },
+    { data: { id: 3 }, error: null },
+    {
+      data: {
+        id: 789,
+        role_id: 3,
+        auth_user_id: "auth-user",
+        approval_status: "Approved",
+        is_blocked: true,
+        status: "Active",
+      },
+      error: null,
+    },
     { data: { name: "User" }, error: null },
     { data: { id: 789 }, error: null },
   ]);
@@ -893,5 +904,6 @@ test("unblocking a User with a BIGINT ID updates is_blocked after authorization"
   assert.deepEqual(updateCall.filters, [
     ["eq", "id", "789"],
     ["eq", "role_id", 3],
+    ["neq", "approval_status", "Pending"],
   ]);
 });
