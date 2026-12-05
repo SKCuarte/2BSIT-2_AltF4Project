@@ -6,12 +6,15 @@ This test plan covers Customer module listing, search, filtering, create, edit, 
 
 Reference fields:
 
+- `customerId` / `customer_id`
 - `customerName` / `customer_name`
 - `customerAddress` / `customer_address`
 - `payTerms` / `terms`
 - `status`
 
 The database field name is `terms`. It maps to the Customer module UI field `payTerms`.
+`customer_id` is the primary key. The schema allows duplicate customer names but
+rejects duplicate IDs.
 
 ## Test data
 
@@ -38,30 +41,39 @@ Use only development/test data.
 | CUST-FILTER-02 | Filter inactive Customers | Select `Inactive` in the status filter. | Only inactive Customers are listed. | P1 | Blocked |
 | CUST-FILTER-03 | Combine search and filter | Filter to `Active`, then search for `Hope`. | Only active records matching `Hope` are listed. | P1 | Blocked |
 | CUST-FILTER-04 | Clear filters | Apply a filter and search, then choose the clear/reset control. | Search text and filters are cleared and the full list is restored. | P1 | Blocked |
-| CUST-CREATE-01 | Create a valid Customer | Open Create Customer; enter CUST-A name, address, `Net 30`, and `Active`; submit. | Customer is saved once and appears in the list with the entered values. | P1 | Blocked |
+| CUST-CREATE-01 | Create a valid Customer | Open Create Customer; enter CUST-A name, address, and `Net 30`; submit. | Customer is saved once and appears in the list with the entered values; status defaults to `Active`. | P1 | Blocked |
 | CUST-CREATE-02 | Create with every accepted pay term | For each accepted value `Net 15`, `Net 30`, `Net 45`, `COD`, and `Prepaid`, create a distinct valid Customer. | Every accepted value is saved and displayed correctly. | P1 | Blocked |
-| CUST-CREATE-03 | Required fields | Open Create Customer and submit with name, address, pay terms, or status empty according to the field requirements. | Submission is blocked and an inline error identifies each missing required field. | P1 | Blocked |
-| CUST-CREATE-04 | Duplicate Customer name | Create CUST-A, then create another Customer using the same name. | The product-defined duplicate rule is enforced; the record is not silently duplicated unless duplicates are intentionally allowed. | P2 | Blocked |
+| CUST-CREATE-03 | Required fields | Open Create Customer and submit with `customer_name` and/or `payTerms` empty or whitespace-only. | Submission is blocked and an inline error identifies each missing required field. Address is optional; status defaults to `Active`. | P1 | Blocked |
+| CUST-CREATE-04 | Duplicate Customer ID | Submit a create request using an existing `customer_id` and a different customer name. | The request is rejected because `customer_id` is the primary key; the existing record is unchanged and no second record is created. | P1 | Blocked |
+| CUST-CREATE-05 | Create without address | Open Create Customer; enter a valid name and `payTerms`, leave address empty, and submit. | Customer is saved with a null or empty address; the blank address is rendered without an error. | P2 | Blocked |
 | CUST-VALID-01 | Reject blank payTerms | Open Create Customer and submit with `payTerms` blank or only whitespace. | Submission is blocked; `payTerms` is reported as required. | P1 | Blocked |
 | CUST-VALID-02 | Reject unsupported payTerms | Enter `Net 60` or another value outside the allowed set and submit. | Submission is blocked and an inline message identifies the supported values. | P1 | Blocked |
 | CUST-VALID-03 | Reject null payTerms | Submit the create/update request with `payTerms` or `terms` set to null. | Submission is rejected; no Customer is created or modified. | P1 | Blocked |
-| CUST-VALID-04 | Field boundaries | Enter values at or above the product-defined field length limits for name and address. | Values within limits are accepted; values over limits are rejected with clear validation. | P2 | Blocked |
-| CUST-EDIT-01 | Edit Customer details | Open CUST-A, change address and status, and save. | The Customer is updated once and the list/detail view shows the new values. | P1 | Blocked |
+| CUST-VALID-04 | Field boundaries | Create a Customer with a 100-character name and 200-character address, then try a 101-character name and 201-character address. | Values at the limits are accepted; over-limit values are rejected with clear validation. | P2 | Blocked |
+| CUST-EDIT-01 | Edit Customer details | Open CUST-A, change its name and address, and save. | The Customer is updated once and the list/detail view shows the new values; status is not edited in this form. | P1 | Blocked |
 | CUST-EDIT-02 | Change payTerms | Edit CUST-A from `Net 30` to `Net 45` and save. | `payTerms` updates to `Net 45`; the change persists after refresh. | P1 | Blocked |
 | CUST-EDIT-03 | Cancel edit | Change one or more fields, then cancel or close the edit form. | Unsaved changes are discarded and the saved record remains unchanged. | P1 | Blocked |
 | CUST-EDIT-04 | Edit unsupported payTerms | Change `payTerms` to `Net 60` and save. | The update is rejected; the stored Customer retains the previous valid term. | P1 | Blocked |
-| CUST-EDIT-05 | Edit required fields blank | Clear a required field and save. | Submission is blocked and no partial update is stored. | P1 | Blocked |
+| CUST-EDIT-05 | Edit required fields blank | Clear `customer_name` and/or `payTerms`, then save. | Submission is blocked with an error for each missing required field; the saved record remains unchanged. | P1 | Blocked |
 | CUST-AUTH-01 | Unauthorized module access | Sign out or use a role without Customer access, then open or call the Customer module. | UI access is denied and API/database operations do not bypass authorization or RLS. | P1 | Blocked |
 
 ## Validation rules
 
 The `payTerms` / `terms` field:
 
-- Is required and must not be blank.
-- Does not accept null.
+- Is required and must not be null, blank, or whitespace-only.
 - Accepts only `Net 15`, `Net 30`, `Net 45`, `COD`, or `Prepaid`.
 - Must remain valid after create and edit operations.
-- Must not store partial, whitespace-padded, or unsupported values unless the product intentionally normalizes them before storage.
+- Rejects whitespace-padded and unsupported values; only the exact accepted values are stored.
+
+Other field rules based on the current schema and Customer handoff:
+
+- `customer_name` is required; trim input and reject an empty result. Its maximum length is 100 characters.
+- `customer_address` is optional and has a maximum length of 200 characters.
+- `customer_id` is unique as the Customer primary key. The schema does not enforce `customer_name` uniqueness; this plan asserts uniqueness only for the ID.
+- Status defaults to `Active` on create and is managed through the status action, not the create/edit form.
+
+The Customer constraints were added in migration `011_validation_constraints_customer_product.sql` (PR #122). The original base migration defines the name/address column sizes and nullability.
 
 ## Execution instructions
 
@@ -86,6 +98,7 @@ Execution evidence must be recorded after the Customer implementation PR is merg
 ## Execution status
 
 - Customer test cases: documented.
-- Manual/UI/API execution: **Blocked** because the Customer module implementation and routes are not present on the checked-out branch.
-- Automated execution: **Blocked** until the implementation exposes stable UI selectors or API contracts.
-- The test plan must be updated from `Blocked` to `Pass` or `Fail` after merge and execution.
+- Manual/UI/API execution: **Blocked** because Customer implementation issue #91 remains open and the checked-out app has no Customer screens or routes.
+- Automated execution: **Blocked** because the checked-out app has no Customer-specific tests, stable UI selectors, or API contracts.
+- Execution results, screenshots, and logs: **Not recorded**; capture them after the Customer implementation PRs merge and execute these cases against the merged implementation.
+- Keep each case **Blocked** until it has actually been run; then record `Pass` or `Fail`, the build/commit, and evidence.
