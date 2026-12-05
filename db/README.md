@@ -91,7 +91,7 @@ Expected: psql reports `CREATE ROLE`, `CREATE DATABASE`, and `GRANT`; `\password
    ```text
    npm run db:status
    ```
-   Expected on a fresh database before migration: migrations `001` through `024` are `PENDING`.
+   Expected on a fresh database before migration: migrations `001` through `027` are `PENDING`.
 3. Apply migrations:
    ```text
    npm run db:migrate
@@ -112,12 +112,12 @@ Expected: psql reports `CREATE ROLE`, `CREATE DATABASE`, and `GRANT`; `\password
    distinguish projects. These settings are safeguards, not proof that a target
    is non-production; verify the DEV project independently before running the
    command. `db:reset` has different guards.
-   Expected: all twenty-four migrations are reported as applied and recorded in `public.schema_migrations`, in filename order.
+   Expected: all twenty-seven migrations are reported as applied and recorded in `public.schema_migrations`, in filename order.
 4. Confirm migration status:
    ```text
    npm run db:status
    ```
-   Expected: all twenty-four migrations are `APPLIED`, in this order:
+   Expected: all twenty-seven migrations are `APPLIED`, in this order:
    ```text
    001_hope_base_structure.sql
    002_hope_sample_data.sql
@@ -143,6 +143,9 @@ Expected: psql reports `CREATE ROLE`, `CREATE DATABASE`, and `GRANT`; `\password
    022_superadmin_role_transitions.sql
    023_secure_role_editing.sql
    024_registration_notification_outbox.sql
+   025_validation_constraints_customer_product.sql
+   026_product_price_as_of.sql
+   027_customer_product_search_indexes.sql
 5. Run repeatable seed scripts:
    ```text
    npm run db:seed
@@ -270,7 +273,7 @@ SELECT filename, checksum, applied_at FROM public.schema_migrations ORDER BY fil
 \quit
 ```
 
-After all twenty-four migrations are applied, the final query returns twenty-four rows. `npm run db:status` should show each migration as `APPLIED` or `PENDING`.
+After all twenty-seven migrations are applied, the final query returns twenty-seven rows. `npm run db:status` should show each migration as `APPLIED` or `PENDING`.
 
 ## Development Reset
 

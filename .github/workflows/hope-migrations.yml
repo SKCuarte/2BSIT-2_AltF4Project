@@ -79,7 +79,9 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 022_superadmin_role_transitions.sql'
           echo "$status" | grep -Fx 'PENDING 023_secure_role_editing.sql'
           echo "$status" | grep -Fx 'PENDING 024_registration_notification_outbox.sql'
-
+          echo "$status" | grep -Fx 'PENDING 025_validation_constraints_customer_product.sql'
+          echo "$status" | grep -Fx 'PENDING 026_product_price_as_of.sql'
+          echo "$status" | grep -Fx 'PENDING 027_customer_product_search_indexes.sql'
       - name: Apply migrations
         run: npm run db:migrate
 
@@ -111,7 +113,9 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 022_superadmin_role_transitions.sql'
           echo "$status" | grep -Fx 'APPLIED 023_secure_role_editing.sql'
           echo "$status" | grep -Fx 'APPLIED 024_registration_notification_outbox.sql'
-
+          echo "$status" | grep -Fx 'APPLIED 025_validation_constraints_customer_product.sql'
+          echo "$status" | grep -Fx 'APPLIED 026_product_price_as_of.sql'
+          echo "$status" | grep -Fx 'APPLIED 027_customer_product_search_indexes.sql'
       - name: Verify HOPE fixtures and constraints
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
 
