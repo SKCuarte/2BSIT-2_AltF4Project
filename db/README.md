@@ -101,7 +101,7 @@ Expected: psql reports `CREATE ROLE`, `CREATE DATABASE`, and `GRANT`; `\password
    ```text
    npm run db:status
    ```
-   Expected: every migration file in this checkout is `APPLIED`, including `011_validation_constraints_customer_product.sql` and `018_product_price_as_of.sql`.
+   Expected: every migration file in this checkout is `APPLIED`, including `025_validation_constraints_customer_product.sql` and `026_product_price_as_of.sql`.
 5. Run repeatable seed scripts:
    ```text
    npm run db:seed
