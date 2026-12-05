@@ -6,6 +6,8 @@ Add repeatable PostgreSQL seed scripts here as `NNN_description.sql`. The seed r
 
 `010_default_roles.sql`, `020_system_modules.sql`, and `030_rights_catalogue.sql` seed the 3 roles, 5 modules, and 36 rights; the last file fails if any count is wrong. They use `ON CONFLICT DO NOTHING`, so `npm run db:seed` is safe to repeat. They target the migration-chain schema (migrations 001-007).
 
+`040_demo_customer_product_price_history.sql` adds five fictional Customers with varied payment terms, five Products with varied units, and three effective-date prices for each demo Product. Stable IDs and `ON CONFLICT DO NOTHING` keep it repeatable and leave the existing Sprint 1 superadmin seeds unchanged. `db/verification/demo_customer_product_price_history_verification.sql` checks the fixture values and expected row counts after repeated seeding.
+
 ### Team Superadmins
 
 1. Copy `team.example.csv` to `team.csv` (gitignored) and enter the real names and emails. The header must be exactly `first_name,last_name,email`; commas inside fields are not supported.
@@ -19,7 +21,9 @@ The link is consumed by pages already on `main` (S1-DEV-04, PR #76), so this tas
 
 ### Dev-only users
 
-`npm run db:seed:dev` creates Admin Lisa Park and User Alex Rivera (`example.invalid` emails, a few rights each, granted by the first Superadmin) with no passwords. It refuses unless `DB_ENV=development` and the host is localhost or listed in `DB_ALLOWED_DEV_HOSTS`, and it lives outside the lexical seed runner so `db:seed` never runs it. Run `npm run db:setup-links -- --email <address>` afterwards for a dev user; add the address to `team.csv` first.
+`npm run db:seed:dev` creates Admin Lisa Park and User Alex Rivera (`example.invalid` emails, a few rights each, granted by the first Superadmin) with no passwords. It refuses unless `DB_ENV=development` and the actual connection host is localhost or listed in `DB_ALLOWED_DEV_HOSTS`. Remote connections also require `DB_CONFIRM_DEV_PROJECT=<lowercase host>/<database>/<user>` for the exact DEV target and certificate-verified TLS; connection options that disable verification are rejected. When `DATABASE_URL` is set, its effective host, database, and user take precedence over separate `DB_*` values, including connection-string query overrides. A shared Supabase pooler user must include the DEV project reference. These settings cannot prove the target is non-production; independently verify the DEV project before running it. The command lives outside the lexical seed runner so `db:seed` never runs it. Run `npm run db:setup-links -- --email <address>` afterwards for a dev user; add the address to `team.csv` first.
+
+Account-seeding and setup-link scripts require HTTPS and certificate verification for remote Supabase APIs. When an Auth API is configured, database-backed account seeds also require its URL and the effective database connection to identify the same project. Hosted connections use the standard project URL with either its direct database hostname or a shared pooler and project-qualified user; local API URLs require a local database. Custom domains are not accepted by this project-matching safeguard.
 
 ### Secret protection
 
@@ -28,6 +32,7 @@ The link is consumed by pages already on `main` (S1-DEV-04, PR #76), so this tas
 ### Verification checklist
 
 - [ ] `npm run db:seed` twice in a row succeeds with no errors and no extra rows.
+- [ ] `psql -f db/verification/demo_customer_product_price_history_verification.sql` passes after the repeat seed run.
 - [ ] `psql -f db/verification/seed_verification.sql` shows every row `passed = t`: roles 3, modules 5, rights 36, Customer 3, Product 6, Human Resources 13, Sales 7, Reports 7.
 - [ ] `SELECT COUNT(*)` of Superadmin rows equals the number of rows in `team.csv`, all `Approved` and unblocked.
 - [ ] `npm run db:setup-links:web` prints one link per team member who has not signed in; running it again prints a different link.
