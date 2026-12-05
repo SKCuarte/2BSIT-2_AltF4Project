@@ -72,7 +72,7 @@ The implementation is [smoke.spec.ts](web/tests/smoke.spec.ts); it does not prin
 
 The [Playwright smoke workflow](.github/workflows/playwright-smoke.yml) runs for pull requests and pushes that change `web/**` or the workflow/report. It installs npm dependencies and Chromium, then runs `npm run test:e2e`.
 
-Configure these repository Actions secrets to run the authenticated case in CI:
+Configure these Actions environment secrets in the GitHub Environment named `smoke-test`:
 
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
@@ -80,7 +80,7 @@ Configure these repository Actions secrets to run the authenticated case in CI:
 - `SMOKE_TEST_EMAIL`
 - `SMOKE_TEST_PASSWORD`
 
-The workflow requires all five repository Actions secrets before running the suite. If any secret is missing, it fails with the names of the missing secrets (never their values). The authenticated test also fails in CI if its email or password is absent; local runs may skip that case when credentials are not configured. Configure the secrets using a dedicated non-production test account and an isolated Supabase project.
+The smoke job targets the `smoke-test` GitHub Environment and requires all five secrets before running the suite. If any secret is missing, it fails with the names of the missing secrets (never their values). The authenticated test also fails in CI if its email or password is absent; local runs may skip that case when credentials are not configured. Use a dedicated non-production test account and an isolated Supabase project.
 
 ## Execution record
 
@@ -119,5 +119,7 @@ The local working tree includes `main` commit `1611d1c8bd35e11a93a6c2eb962b47866
 | Lint | `npm run lint` — **passed**. |
 | Production build | `npm run build` — **passed**. |
 | Dashboard session persistence | **Passed**; the authenticated page remained on `/dashboard` with its exact Dashboard heading after reload. |
+| GitHub smoke run `47523601605` on commit `87b33c85ad99a55af422320abe151b86ce7fa210` | **Failed before Playwright ran**: that commit did not bind the job to `smoke-test`, so environment-scoped secrets were unavailable. No browser tests ran in CI. |
+| GitHub migration run `47523601471` on the same commit | **Passed**. |
 
-The corrected local smoke suite demonstrates successful authentication, Dashboard loading, and session persistence. The updated fail-fast workflow has not yet run on the committed PR revision. Do not mark the PR complete or merge until CI passes both smoke cases with the dedicated non-production test account.
+The corrected local smoke suite demonstrates successful authentication, Dashboard loading, and session persistence. The next workflow revision targets the existing `smoke-test` Environment so its secrets can be used. Ensure that Environment exists and has all listed secrets, rerun CI, and obtain a fresh review before merging or closing Issue #36.

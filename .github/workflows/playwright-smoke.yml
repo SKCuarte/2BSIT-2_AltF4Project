@@ -21,6 +21,7 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-latest
+    environment: smoke-test
     defaults:
       run:
         working-directory: web
