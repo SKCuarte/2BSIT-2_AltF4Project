@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 import { getPasswordResetRequestErrorMessage } from "@/lib/password-reset-errors.mjs";
 import { getSupabaseClient } from "@/lib/supabase";
 
-export function ForgotPasswordForm() {
+export function ForgotPasswordForm({ onSignIn }: { onSignIn?: () => void }) {
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [isSuccess, setIsSuccess] = useState(false);
@@ -34,7 +34,7 @@ export function ForgotPasswordForm() {
 
       setIsSuccess(true);
       setMessage(
-        "If an account exists with this email, a reset link will be sent. Check your spam folder. If it does not arrive, contact the administrator to configure email delivery."
+        "If an account exists with this email, you will receive a Reset password email with a Reset password link. Check your inbox and spam folder."
       );
     } catch {
       setMessage("Unable to process your request right now. Please try again.");
@@ -70,7 +70,10 @@ export function ForgotPasswordForm() {
         {message}
       </p>
       <p className="auth-alternate">
-        Remember your password? <Link href="/login">Sign in</Link>
+        Remember your password?{" "}
+        {onSignIn
+          ? <button className="auth-alternate-link" type="button" onClick={onSignIn}>Sign in</button>
+          : <Link href="/login">Sign in</Link>}
       </p>
     </form>
   );

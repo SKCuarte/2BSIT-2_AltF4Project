@@ -1,4 +1,5 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createBrowserClient } from "@supabase/ssr";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 let supabaseClient: SupabaseClient | null = null;
 
@@ -14,7 +15,7 @@ export function getSupabaseClient(): SupabaseClient {
     throw new Error("Supabase environment variables are not configured.");
   }
 
-  supabaseClient = createClient(supabaseUrl, supabaseKey, {
+  supabaseClient = createBrowserClient(supabaseUrl, supabaseKey, {
     auth: {
       flowType: "pkce",
       detectSessionInUrl: false,

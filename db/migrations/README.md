@@ -1,24 +1,43 @@
 # Migrations
 
-Add forward-only PostgreSQL migrations here as `NNN_description.sql` (for example, `001_create_users.sql`). Files are applied in lexical filename order and each file plus its tracking row commits in one transaction. Migrations `001` and `002` create and seed the HOPE base tables, `003` creates the role/rights catalogue, `004` links profiles to Supabase Auth, `005` gates effective rights on application approval, `006` protects user-management tables from direct API-role writes, `007` creates protected password reset/setup tokens, and `008` protects the last Superadmin.
-
-Migration `018` adds the reusable `get_product_price_as_of(product_id, target_date)` function. It uses security-definer execution, excludes inactive products, treats all inactive `PRICEHIST` rows as historical, restricts function execution to `authenticated` and `service_role`, and denies client roles direct table access.
-
-## Coordinated Sprint 2 Migration Assignments
-
-The current assignments across the Sprint 2 database PRs are:
-
-| PR | Migration numbers | Change |
-| --- | --- | --- |
-| #107 | `009`, `010`, `013`–`015` | Dashboard permissions and final effective-rights policy |
-| #122 | `011` | Customer payment-term and Product unit constraints |
-| #115 | `016`–`017` | Active Customer and Product views |
-| #121 | `018` | Product price as-of function (already merged) |
-| #89 | `019` | Customer and Product search performance indexes |
-
-Migration `012` is currently unassigned. On a fresh database, migrations are applied by filename order: `009`, `010`, `011`, `013`–`019`. Migration `018` is already merged and must not be renumbered. A database that has already applied `018` can apply the new, pending `011` forward; it will not rerun or alter `018`. Merge #107 before #115 because the active Customer view depends on the final effective-rights policy. Sync affected branches with `main` and rerun CI after each integration.
+Add forward-only PostgreSQL migrations here as `NNN_description.sql` (for example, `001_create_users.sql`).
+Files are applied in lexical filename order and each file plus its tracking row commits in one transaction.
+ Migrations `001` and `002` create and seed the HOPE base tables, `003` creates the role/rights catalogue,
+`004` links profiles to Supabase Auth, `005` gates effective rights on application approval, `006` protects
+ user-management tables from direct API-role writes, and `007` creates protected password reset/setup tokens.
+ Migration `017` adds the approval notification outbox and setup-token tables; `018` adds recoverable setup-
+token redemption around the external Supabase Auth password update; `024` extends that same outbox to
+ rejection notices, snapshots registered recipients, and allows unverified manual registrations to be approved
+ using the email setup link as the verification step.
 
 Never change or remove an applied migration. Add a new numbered migration instead. Do not put `BEGIN` or `COMMIT` inside migration files; the runner owns the transaction. Audit logging objects are excluded here and reserved for Task 6.
+
+`020_admin_rights_and_role_transition.sql` depends on migrations 016 and 019.
+It permits Superadmins to manage eligible Admin and User rights, and Admins to
+manage eligible User rights. A role-change trigger revokes active permissions
+before User/Admin transitions in the same transaction. Previously inactive
+rows keep their stamps; newly revoked rows receive a new stamp. The new RPCs
+require `app_user.role_id` and UUID or BIGINT IDs. They have not been executed
+or database-tested; DBA review must
+cover existing Admin grants, actor/target locking, rollback, trigger ordering,
+privileges, and migration compatibility before any deployment.
+
+Before rollout, a DBA must inventory existing Admin permission rows, including
+active and inactive status, right and module, last grantor/time, latest stamp,
+and account eligibility. Compare the inventory with approved role-specific
+access requirements and investigate uncertain provenance: an old User grant
+cannot be identified reliably from the current row alone. Obtain an authorized
+decision for each grant, then plan and verify any necessary changes using the
+guarded permission RPC. Do not automatically retain or revoke grants. Review
+the effect of active grants on transitions and on any consumers of the
+effective-rights view. Record the approved plan and rollback approach
+before applying changes. No reconciliation is performed by migration 020.
+
+Permission revocation retains the row and its most recent grantor/time, but
+updates the stamp to the latest revocation; restoration updates the grantor,
+time, and stamp. Earlier grant/revoke cycles cannot be reconstructed from
+these fields alone. Full audit history requires a separately reviewed audit
+mechanism; do not assume one exists.
 
 `004_supabase_auth_profiles.sql` requires `public.app_user` and any existing `public.profiles` table to be empty before it adds the required Auth UUID FK and removes legacy password columns. It aborts before changing the schema when either table contains rows. Reconcile existing profiles with Supabase Auth through a separately reviewed backfill plan; never copy password hashes into `auth.users` or bypass the guard. Registration APIs should write to `app_user` by `auth_user_id`; delete an unlinked Auth account if its profile insert fails.
 
@@ -28,7 +47,7 @@ Never change or remove an applied migration. Add a new numbered migration instea
 
 Password token lifetimes are application configuration, not schema defaults: use 24 hours for `set_password` and 30 minutes for `reset_password`. Generate at least 32 cryptographically random bytes, encode them URL-safe, show/send the raw token only once, and store only its SHA-256 digest as 32 bytes. Email the link after the database transaction commits; in development, print it once to the console. Never log the raw token or its link. Use constant-time digest comparison in the application layer when comparing digest values; SQL equality is not a constant-time guarantee.
 
-The server validates a candidate digest with this query (bind `$1` as the 32-byte SHA-256 digest and `$2` as the requested purpose):
+The current application uses Supabase Auth for password recovery; it does not consume this token table. For a future integration, validate a candidate digest with this query (bind `$1` as the 32-byte SHA-256 digest and `$2` as the requested purpose):
 
 ```sql
 SELECT token.id, token.user_id, token.purpose
@@ -39,6 +58,8 @@ WHERE token.token_hash = $1::BYTEA
 	AND token.used_at IS NULL
 	AND token.expires_at > CURRENT_TIMESTAMP
 	AND token.status = 'Active'
+	AND account.status = 'Active'
+	AND account.approval_status = 'Approved'
 	AND account.is_blocked = FALSE
 LIMIT 1;
 ```
@@ -50,6 +71,8 @@ BEGIN;
 SELECT id
 FROM public.app_user
 WHERE id = $1
+	AND status = 'Active'
+	AND approval_status = 'Approved'
 	AND is_blocked = FALSE
 FOR UPDATE;
 
@@ -68,13 +91,240 @@ VALUES ($1, $2, $3, $4, $5);
 COMMIT;
 ```
 
-When a token is redeemed, update it conditionally in the same transaction as the password/auth operation: set `used_at = CURRENT_TIMESTAMP`, `status = 'Inactive'`, and a `USED system ...` stamp only when it is still Active, unused, and unexpired. Schedule this cleanup statement as a future team job; it removes expired and consumed rows:
+When a token is redeemed, update it conditionally in the same transaction as any database password operation: set `used_at = CURRENT_TIMESTAMP`, `status = 'Inactive'`, and a `USED system ...` stamp only when the token is still Active, unused, and unexpired and the account is still Active, Approved, and unblocked. A separate Supabase Auth API call cannot participate in that PostgreSQL transaction; design and test failure handling before enabling such an integration. Schedule this cleanup statement as a future team job; it removes expired and consumed rows:
 
 ```sql
 DELETE FROM public.password_reset_token
 WHERE expires_at <= CURRENT_TIMESTAMP OR used_at IS NOT NULL;
 ```
 
-Run `db/verification/password_reset_token_verification.sql` only against the disposable local/test database with the documented `auth.users` stub. It creates valid, expired, used, and blocked-user fixtures inside a transaction, reports each expected validity result, checks API-role access, and rolls everything back. Never run it against hosted Supabase Auth or Production.
+Run `db/verification/password_reset_token_verification.sql` only against the disposable local/test database with the documented `auth.users` stub. It creates valid, expired, used, blocked, inactive, pending, and rejected-user fixtures inside a transaction, reports each expected validity result, checks API-role access, and rolls everything back. Never run it against hosted Supabase Auth or Production.
 
 `008_protect_last_superadmin.sql` adds triggers on `app_user` and `role` that reject any change leaving no active, unblocked, approved Superadmin (including `service_role` writes).
+
+`011_require_verified_registration_email.sql` adds an email verification
+timestamp and blocks transitions to Approved unless the linked Supabase Auth
+email is confirmed and matches. Existing Pending accounts are not backfilled.
+The migration grants its trigger owner SELECT only on `auth.users.id`, `email`,
+and `email_confirmed_at`, the columns the trigger reads. Verify this grant,
+Auth column availability and behavior in a disposable DEV database before
+deployment. CI's Auth stub and approved-account fixtures include the matching
+columns and verification timestamps. See `web/README.md` for the required
+invitation template and Auth configuration.
+Migration `024_registration_notification_outbox.sql` supersedes the
+verified-before-approval requirement for new manual registrations. It retains
+the Auth identity match check whenever `email_verified_at` is set, requires a
+transactional approval outbox event and setup-token row before an unverified
+account can become Approved, and marks the profile verified only after the
+setup link's Auth email confirmation succeeds. New registration does not send
+an Auth invitation.
+
+`012_reserve_password_setup_eligibility.sql` prepares a fail-closed reservation
+for password setup. Eligibility changes, profile deletion and truncation are
+rejected while the relevant reservation exists. An uncertain Auth request
+leaves the reservation in place without automatic expiry; an administrator must
+confirm with the Auth operator that no update remains in flight before a
+privileged DB operator removes it. This may indefinitely delay account
+blocking. Functions, ownership, isolation, privileges and concurrent behavior
+must be verified in a disposable DEV database before deployment.
+
+`017_approval_notification_outbox.sql` adds a digest-only setup token and a
+transactional approval-notification outbox. Migration 024 extends the same
+outbox to registration rejection, snapshots the recipient email from
+`app_user`, and makes both decision changes and their unique notification
+events atomic. An unverified account can be approved only when the matching
+setup token and event already exist in that transaction. The token table and outbox have RLS
+enabled and no direct privileges for API roles, including `service_role`;
+server code uses narrowly granted `SECURITY DEFINER` RPCs. Review the
+`app_user` ID and role-column variants, `status`, `email_verified_at`,
+`auth_user_id`, `is_blocked`, active User role, and migration-owner privileges
+against the intended DEV schema before applying. This migration has not been
+executed. DBA review is required before it is deployed to any shared database.
+
+The application derives a high-entropy token from a CSPRNG event UUID and a
+server-only HMAC key, then stores only its 32-byte SHA-256 digest. The HMAC key
+must be at least 32 cryptographically random bytes and remain stable until
+outstanding tokens expire or are consumed. Tokens expire 24 hours after issue;
+an expired or near-expiry token (within five minutes) is rotated during a
+retry claim. A regular retry reuses the same digest, so retrying does not
+create multiple active tokens. The RPC row lock and
+`password_setup_reservation` permit only one redemption winner.
+
+SMTP delivery is separate from the approval transaction. It uses the web
+application's generic SMTP configuration, not Supabase Auth's SMTP settings.
+Failed delivery remains retryable through the authorized Superadmin route,
+with exponential cooldowns from two minutes to six hours. Delivery is
+at-least-once: a relay may accept a message while the application loses its
+response, so duplicate email can occur; duplicate messages carry the same
+single-use token. Auth password updates are not part of the database
+transaction. Migration `018` claims the token and acquires the existing
+eligibility reservation before calling Supabase Auth, but does not mark the
+token used. The application marks it used and releases the reservation only
+after Auth confirms success. If the Auth result is uncertain, the claim and
+reservation remain without automatic expiry; a Superadmin retry is rejected
+until an Auth operator confirms the outcome and a database owner performs
+recovery.
+
+For recovery, first have an Auth operator verify that no password-update
+request remains in flight. As the database owner, identify the setup event and
+reservation for the verified applicant without selecting or logging token
+material:
+
+```sql
+SELECT token.event_id, token.redemption_reservation_id,
+       token.redemption_started_at, token.used_at
+FROM public.approval_setup_token AS token
+JOIN public.app_user AS account ON account.id = token.app_user_id
+WHERE account.auth_user_id = $1::UUID;
+```
+
+If Auth confirms the password update succeeded, finalize the redemption:
+
+```sql
+SELECT public.recover_approval_setup_redemption(
+    $1::UUID, $2::UUID, TRUE
+);
+```
+
+If Auth confirms the update did not succeed and no request remains in flight,
+release the reservation without consuming the token:
+
+```sql
+SELECT public.recover_approval_setup_redemption(
+    $1::UUID, $2::UUID, FALSE
+);
+```
+
+The recovery RPC is intentionally unavailable to `service_role`, `anon`, and
+`authenticated`; only its database owner/operator can invoke it. A still-valid
+link can then be retried. If it expired, the authorized Superadmin can retry
+the notification, which rotates the token digest before sending a replacement.
+Never infer success or failure from a timeout alone or clear a reservation
+without Auth confirmation.
+
+In the disposable local database only, run
+`db/verification/approval_notification_verification.sql` and
+`node db/verification/approval_setup_concurrency.js` after applying all
+migrations. The concurrency script has an explicit local-development database
+guard and must never be pointed at hosted Supabase or Production.
+
+Also run `db/verification/registration_notification_outbox_verification.sql`
+and `node db/verification/registration_notification_concurrency.js` against
+that disposable local database. These checks cover rejection events, recipient
+snapshots, and independent concurrent claims for the shared approval/rejection
+outbox.
+
+`009_protect_dashboard_module_data.sql` enables RLS and revokes direct API-role
+access to business tables and the effective-rights view. All module reads and
+writes must go through server code that verifies the authenticated user's
+module and action rights before using `service_role`. Apply this migration
+before exposing the dashboard; it intentionally disables any direct Supabase
+client access to those tables.
+
+Historical context: the Admin implicit-rights behavior in migration 010 was
+superseded by migrations 015 and 016.
+`010_admin_implicit_effective_rights.sql` aligned the effective-rights view with
+the dashboard: approved, active Admins and Superadmins have all active rights
+implicitly; Users require active permission grants. Approval remains required
+and blocked accounts must still be denied separately by the server.
+
+`021_admin_implicit_effective_rights.sql` restores implicit active catalogue
+rights for eligible Admins while retaining the eligibility checks from 016.
+It changes the effective-rights view, not the permission history, RPC write
+policy, or Sprint 1 restriction on Admin business-module data. That restriction
+must be enforced by application authorization; migration 009 restricts direct
+API-role table access. Implicit catalogue rights must not authorize
+Superadmin-only actions, and future rights require review.
+
+`022_superadmin_role_transitions.sql` extends the guarded role RPC to eligible
+Superadmin promotions and demotions. It requires the enabled 008 last-Superadmin
+guard and the 020 role-change trigger and RPC. All role transitions revoke
+active explicit grants in the same transaction, retain inactive history, and
+require an eligible Superadmin actor and READ COMMITTED isolation. Demotion of
+the last eligible Superadmin remains blocked by 008.
+
+`023_secure_role_editing.sql` permits an eligible Admin to confirm the User role
+only for an eligible User; it does not permit an Admin to demote elevated
+accounts. It rechecks actor and target under locks, locks the role catalogue
+rows, and rejects eligibility-reducing last-Superadmin guard operations outside
+READ COMMITTED. It also permits an eligible Superadmin to revoke unexpected
+active explicit grants on a Superadmin target, without permitting new grants.
+
+Migrations 020 through 023 have not been verified against the shared DEV database.
+Before deployment, a DBA must review schema, existing view compatibility,
+privileges, dependent consumers, grant history, and recovery procedures. The
+runner applies all pending files in order in separate transactions. Do not apply
+them to a shared database until approvals and schema verification are recorded.
+Disposable CI results do not prove live Supabase schema or privileges.
+
+Run
+`db/verification/user_management_verification.sql` only in a disposable local
+or test database with its documented Auth fixtures after applying migrations.
+The verification checks module-table RLS and API-role privileges as well as
+effective rights. It supports BIGINT or UUID application IDs with matching
+permission IDs, BIGINT right IDs, the required `role_id` schema, and the
+documented fixtures. It has not been database-tested with either variant and
+does not establish compatibility with a live schema. Review role memberships,
+other exposed views and functions,
+and any existing policies separately in the target environment.
+The script writes synthetic fixtures in a transaction; rollback does not undo
+identity-sequence advances. Use a disposable database, never a shared one. Its
+last-Superadmin assertions require no pre-existing eligible Superadmin, which
+the script checks before creating fixtures.
+
+`db/verification/role_change_concurrency.js` is run last in disposable CI. It
+starts two concurrent self-demotions while the last-Superadmin advisory lock is
+held, verifies exactly one succeeds and one is rejected, and checks that
+non-READ-COMMITTED role changes fail closed. It requires a local database named
+with `_dev` or `_development`, and retains its two synthetic role fixtures so
+the test can be safely repeated; do not run it against a shared database.
+
+The script checks database view behavior and database privileges; it does not
+establish that `hasRight` agrees with the view or verify live Supabase API
+access. Compare both for User, Admin and Superadmin with active/inactive grants,
+rights and modules in a representative Development project, and exercise
+direct authenticated and anonymous access separately. Migration `009` grants
+all table privileges to `service_role`; the team must review and narrow these
+privileges in a forward-only migration after confirming server requirements.
+Revoking write or administrative privileges can break existing server jobs or
+other service-role consumers even if this dashboard currently only reads counts;
+inventory and test those consumers before changing grants.
+
+Before deciding whether `010` can replace a target view, inspect the target's
+actual signature and definition using read-only queries:
+
+```sql
+SELECT attnum, attname, format_type(atttypid, atttypmod) AS data_type
+FROM pg_attribute
+WHERE attrelid = to_regclass('public.v_user_effective_rights')
+  AND attnum > 0 AND NOT attisdropped
+ORDER BY attnum;
+SELECT pg_get_viewdef(to_regclass('public.v_user_effective_rights'), true);
+```
+
+Compare all existing columns, types, view options, grants, dependants, and
+consumer expectations with `010`. PostgreSQL rejects incompatible changes to
+existing column names, order or types. If incompatible, review a versioned view
+and consumer migration rather than dropping the view and its dependants.
+
+For a disposable local PostgreSQL database only, provision the Auth stub in
+`db/README.md`, apply migrations in order, then run:
+
+```powershell
+psql -h localhost -U hope_app -d hope_dev -v ON_ERROR_STOP=1 -f db/verification/user_management_verification.sql
+```
+
+Expected: every catalogue row reports `passed = true`, the assertion blocks
+complete without errors, and the fixture transaction ends with `ROLLBACK`.
+The checks cover approved, pending, rejected, inactive and blocked accounts,
+active and inactive grants, rights and modules, and API-role table privileges.
+The current view denies effective rights for a blocked account even if its
+grant remains active; server authorization must also reject the account.
+Also check inherited role memberships, alternate views and functions, RLS
+policies, sequences and existing foreign-key/audit triggers in the target test
+environment. These checks do not prove direct Supabase access is restricted
+until run against a representative database.
+
+Migrations are forward-only. If an applied migration needs correction, use a
+reviewed follow-up migration; recreating a disposable test database is the
+development recovery option, not a production rollback procedure.

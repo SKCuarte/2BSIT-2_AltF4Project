@@ -1,6 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedRedirect } from "@/lib/auth-policy.mjs";
+import { loadDashboardAccess } from "@/lib/dashboard-access.mjs";
+import { canAccessModuleData, hasRight, routeRequirement } from "@/lib/dashboard-policy.mjs";
 import {
   createSupabaseAdminClient,
   getSupabaseServerConfig,
@@ -26,12 +28,38 @@ function redirectWithCookies(
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+  const isApi = pathname.startsWith("/api/");
   const isLoginPage = pathname === "/login";
   const isPublicRegistrationPage = pathname === "/register";
+  const isPublicWorkflowPage = pathname === "/approval-pending" || pathname === "/set-password";
+  const startupId = process.env.NODE_ENV === "development"
+    ? request.headers.get("x-hope-dev-startup")
+    : null;
+  if (
+    pathname === "/" &&
+    (request.method === "GET" || request.method === "HEAD") &&
+    startupId &&
+    request.cookies.get("hope-dev-startup")?.value !== startupId
+  ) {
+    // The first landing visit must not refresh or sign out an existing session.
+    const response = NextResponse.next({ request });
+    response.headers.set("Cache-Control", "no-store");
+    if (request.method === "GET" && request.headers.get("x-hope-dev-prefetch") !== "1") {
+      response.cookies.set("hope-dev-startup", startupId, {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        secure: request.nextUrl.protocol === "https:",
+        maxAge: 60 * 60 * 24 * 365,
+      });
+    }
+    return response;
+  }
   const config = getSupabaseServerConfig();
 
   if (!config) {
-    if (isLoginPage || isPublicRegistrationPage) return NextResponse.next();
+    if (isLoginPage || isPublicRegistrationPage || isPublicWorkflowPage) return NextResponse.next();
+    if (isApi) return NextResponse.json({ error: "Access verification is unavailable." }, { status: 503 });
     return NextResponse.redirect(
       new URL("/login?error=configuration", request.url)
     );
@@ -54,16 +82,23 @@ export async function proxy(request: NextRequest) {
   });
 
   const { data, error } = await supabase.auth.getUser();
+  if (isPublicWorkflowPage) return response;
   if (!data.user || error) {
     if (
+      pathname === "/" ||
       isLoginPage ||
       isPublicRegistrationPage ||
-      pathname === "/set-password" ||
       pathname === "/reset-password" ||
       pathname === "/auth/callback" ||
       pathname === "/auth/recovery-callback"
     ) {
       return response;
+    }
+    if (isApi) {
+      return copyCookies(response, NextResponse.json(
+        { error: "Sign in required." },
+        { status: 401 }
+      ));
     }
     return redirectWithCookies(request, response, "/login");
   }
@@ -75,7 +110,7 @@ export async function proxy(request: NextRequest) {
   const admin = createSupabaseAdminClient();
   const { data: profile, error: profileError } = await admin
     .from("app_user")
-    .select("auth_user_id, is_blocked, approval_status")
+    .select("auth_user_id, is_blocked, approval_status, status")
     .eq("auth_user_id", data.user.id)
     .maybeSingle();
 
@@ -84,6 +119,7 @@ export async function proxy(request: NextRequest) {
       code: profileError.code,
     });
     if (isLoginPage) return response;
+    if (isApi) return copyCookies(response, NextResponse.json({ error: "Access verification is unavailable." }, { status: 503 }));
     return new NextResponse("Unable to verify your account. Please try again.", {
       status: 503,
     });
@@ -102,10 +138,42 @@ export async function proxy(request: NextRequest) {
   if ("redirect" in decision && typeof decision.redirect === "string") {
     if (decision.redirect.startsWith("/login?")) {
       await supabase.auth.signOut({ scope: "local" });
+      if (isApi) return copyCookies(response, NextResponse.json(
+        { error: decision.redirect === "/login?error=setup_required"
+          ? "Complete password setup using the approval email."
+          : "Sign in required." },
+        { status: decision.redirect === "/login?error=setup_required" ? 403 : 401 }
+      ));
       return redirectWithCookies(request, response, decision.redirect);
     }
 
+    if (isApi) return copyCookies(response, NextResponse.json({ error: "Account is not authorized." }, { status: 403 }));
     return redirectWithCookies(request, response, decision.redirect);
+  }
+
+  const requirement = routeRequirement(pathname, request.method);
+  const isUsers = pathname === "/dashboard/users" || pathname.startsWith("/dashboard/users/");
+  const isSettings = ["/dashboard/system-settings", "/api/system-settings"].some(
+    (base) => pathname === base || pathname.startsWith(`${base}/`)
+  );
+  if (requirement || isUsers || isSettings) {
+    const access = await loadDashboardAccess(admin, data.user.id);
+    if (access.status === "unavailable") {
+      return isApi
+        ? copyCookies(response, NextResponse.json({ error: "Access verification is unavailable." }, { status: 503 }))
+        : new NextResponse("Unable to verify your access. Please try again.", { status: 503 });
+    }
+    const allowed = access.status === "ok" && (
+      requirement ? !requirement.unsupported &&
+        (isApi ? canAccessModuleData(access, requirement.module) : hasRight(access, requirement.module)) :
+      isUsers ? access.role === "Superadmin" || access.role === "Admin" :
+      access.role === "Superadmin"
+    );
+    if (!allowed) {
+      return isApi
+        ? copyCookies(response, NextResponse.json({ error: "No access." }, { status: 403 }))
+        : redirectWithCookies(request, response, "/no-access");
+    }
   }
 
   return response;
@@ -120,6 +188,12 @@ export const config = {
     "/auth/recovery-callback",
     "/approval-pending",
     "/dashboard/:path*",
+    "/api/customers/:path*",
+    "/api/products/:path*",
+    "/api/human-resources/:path*",
+    "/api/sales/:path*",
+    "/api/reports/:path*",
+    "/api/system-settings/:path*",
     "/set-password",
     "/reset-password",
   ],
