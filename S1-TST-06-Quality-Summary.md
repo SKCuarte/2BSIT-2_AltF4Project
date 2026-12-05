@@ -57,8 +57,9 @@ reported behavior was fixed.
 The permanent Playwright test for the unauthenticated API, standard-User API,
 and direct page access is included in
 [permissions.spec.ts](./web/tests/permissions.spec.ts). It passed both cases
-locally against the application at revision `de4b4aa`; the PR CI result is
-pending.
+locally against the application at revision `de4b4aa`. All four browser tests
+passed in [GitHub Actions run #11](https://github.com/SKCuarte/2BSIT-2_AltF4Project/actions/runs/47527978302)
+on PR commit `79cf6c9`.
 
 Other local verification on revision `de4b4aa`:
 
@@ -68,6 +69,7 @@ Other local verification on revision `de4b4aa`:
 | `npm run test:e2e` | Passed: 2/2 |
 | `npm run test:e2e -- tests/permissions.spec.ts` | Passed: 2/2 |
 | `npm run lint -- tests/permissions.spec.ts` | Passed |
+| [GitHub Actions Web smoke run #11](https://github.com/SKCuarte/2BSIT-2_AltF4Project/actions/runs/47527978302) on `79cf6c9` | Passed: 4/4 |
 
 One initial focused browser attempt received a successful sign-in API response
 but did not navigate from the login page. The existing smoke suite was then
@@ -81,13 +83,13 @@ observation was not reproduced and is not recorded as a confirmed defect.
 | Permission Playwright cases | 2 | 2 | 0 |
 | Protected outcomes checked (401, 403, `/no-access`) | 3 | 3 | 0 |
 | Existing browser smoke tests | 2 | 2 | 0 |
+| PR CI browser suite (run #11) | 4 | 4 | 0 |
 | Web unit tests | 275 | 275 | 0 |
 
 The earlier total of 9 test cases (7 passed, 2 failed) is excluded from these
 verified totals because no case-by-case results were supplied. No confirmed
 permission defect was reproduced in this retest; a defect resolution rate is
-therefore not applicable. The permanent permission test must pass in PR CI
-before this report is treated as complete.
+therefore not applicable.
 
 ## 5. Scope and Follow-up
 
