@@ -120,6 +120,8 @@ The local working tree includes `main` commit `1611d1c8bd35e11a93a6c2eb962b47866
 | Production build | `npm run build` — **passed**. |
 | Dashboard session persistence | **Passed**; the authenticated page remained on `/dashboard` with its exact Dashboard heading after reload. |
 | GitHub smoke run `47523601605` on commit `87b33c85ad99a55af422320abe151b86ce7fa210` | **Failed before Playwright ran**: that commit did not bind the job to `smoke-test`, so environment-scoped secrets were unavailable. No browser tests ran in CI. |
-| GitHub migration run `47523601471` on the same commit | **Passed**. |
+| GitHub smoke run `47524129589` on commit `273c2744fe9149142f679969a68443e3395e6d7a` | **Failed before Playwright ran**: the job now targets `smoke-test`, but the environment secrets were still unavailable. No browser tests ran in CI. |
+| GitHub migration run `47523601471` on commit `87b33c85ad99a55af422320abe151b86ce7fa210` | **Passed**. |
+| GitHub migration run `47524129585` on commit `273c2744fe9149142f679969a68443e3395e6d7a` | **Passed**. |
 
-The corrected local smoke suite demonstrates successful authentication, Dashboard loading, and session persistence. The next workflow revision targets the existing `smoke-test` Environment so its secrets can be used. Ensure that Environment exists and has all listed secrets, rerun CI, and obtain a fresh review before merging or closing Issue #36.
+The corrected local smoke suite demonstrates successful authentication, Dashboard loading, and session persistence. The workflow now targets the `smoke-test` Environment. The maintainer reports that its secrets have since been configured; a subsequent CI run must verify they are available before a fresh review, merge, or closing Issue #36.
