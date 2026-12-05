@@ -39,15 +39,18 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
+
       - name: Prepare local Supabase Auth reference for CI
         run: |
           psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon NOLOGIN' -c 'CREATE ROLE authenticated NOLOGIN' -c 'CREATE ROLE service_role NOLOGIN BYPASSRLS' -c 'GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role' -c 'CREATE SCHEMA auth' -c 'CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, email_confirmed_at timestamptz)' -c "INSERT INTO auth.users (id, email, email_confirmed_at) VALUES ('00000000-0000-4000-8000-000000000001', 'verify.user@example.invalid', CURRENT_TIMESTAMP), ('00000000-0000-4000-8000-000000000002', 'verify.admin@example.invalid', CURRENT_TIMESTAMP), ('00000000-0000-4000-8000-000000000003', 'verify.superadmin@example.invalid', CURRENT_TIMESTAMP), ('00000000-0000-4000-8000-000000000004', 'verify.grantor@example.invalid', CURRENT_TIMESTAMP)"
+
       - name: Verify Auth migration refuses existing profiles
         run: |
           guard_output="$(psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/test_supabase_auth_migration_guard.psql 2>&1)"
           printf '%s\n' "$guard_output"
           echo "$guard_output" | grep -F 'public.app_user must be empty'
           echo "$guard_output" | grep -F 'public.profiles must be empty'
+
       - name: Confirm fresh migration status
         run: |
           status="$(npm run db:status --silent)"
@@ -76,8 +79,10 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 022_superadmin_role_transitions.sql'
           echo "$status" | grep -Fx 'PENDING 023_secure_role_editing.sql'
           echo "$status" | grep -Fx 'PENDING 024_registration_notification_outbox.sql'
+
       - name: Apply migrations
         run: npm run db:migrate
+
       - name: Confirm applied migration status
         run: |
           status="$(npm run db:status --silent)"
@@ -106,30 +111,42 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 022_superadmin_role_transitions.sql'
           echo "$status" | grep -Fx 'APPLIED 023_secure_role_editing.sql'
           echo "$status" | grep -Fx 'APPLIED 024_registration_notification_outbox.sql'
+
       - name: Verify HOPE fixtures and constraints
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
+
       - name: Verify user-management schema and permissions
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/user_management_verification.sql
+
       - name: Verify registration email verification and Auth read grant
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/registration_email_verification.sql
+
       - name: Seed catalogue twice to prove idempotency
         run: |
           npm run db:seed
           npm run db:seed
+
       - name: Verify seed counts
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/seed_verification.sql
+
       - name: Check committed SQL for secrets
         run: node db/scripts/check-sql-secrets.js --all
+
       - name: Verify password reset token lifecycle and access
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/password_reset_token_verification.sql
+
       - name: Verify transactional approval notifications and token lifecycle
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/approval_notification_verification.sql
+
       - name: Verify approval and rejection notification outbox
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/registration_notification_outbox_verification.sql
+
       - name: Verify concurrent approval setup redemption
         run: node db/verification/approval_setup_concurrency.js
+
       - name: Verify concurrent registration notification claims
         run: node db/verification/registration_notification_concurrency.js
+
       - name: Verify password reset token supports UUID user IDs
         run: |
           psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -c 'CREATE DATABASE hope_uuid_test'
@@ -138,5 +155,6 @@ jobs:
           uuid_user_id_type="$(psql -h localhost -U postgres -d hope_uuid_test -At -c "SELECT udt_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'password_reset_token' AND column_name = 'user_id'")"
           printf '%s\n' "$uuid_user_id_type"
           echo "$uuid_user_id_type" | grep -Fx 'uuid'
+
       - name: Verify concurrent Superadmin role changes
         run: node db/verification/role_change_concurrency.js

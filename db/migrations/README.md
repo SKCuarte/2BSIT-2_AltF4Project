@@ -1,6 +1,14 @@
 # Migrations
 
-Add forward-only PostgreSQL migrations here as `NNN_description.sql` (for example, `001_create_users.sql`). Files are applied in lexical filename order and each file plus its tracking row commits in one transaction. Migrations `001` and `002` create and seed the HOPE base tables, `003` creates the role/rights catalogue, `004` links profiles to Supabase Auth, `005` gates effective rights on application approval, `006` protects user-management tables from direct API-role writes, and `007` creates protected password reset/setup tokens. Migration `017` adds the approval notification outbox and setup-token tables; `018` adds recoverable setup-token redemption around the external Supabase Auth password update; `024` extends that same outbox to rejection notices, snapshots registered recipients, and allows unverified manual registrations to be approved using the email setup link as the verification step.
+Add forward-only PostgreSQL migrations here as `NNN_description.sql` (for example, `001_create_users.sql`).
+Files are applied in lexical filename order and each file plus its tracking row commits in one transaction.
+ Migrations `001` and `002` create and seed the HOPE base tables, `003` creates the role/rights catalogue,
+`004` links profiles to Supabase Auth, `005` gates effective rights on application approval, `006` protects
+ user-management tables from direct API-role writes, and `007` creates protected password reset/setup tokens.
+ Migration `017` adds the approval notification outbox and setup-token tables; `018` adds recoverable setup-
+token redemption around the external Supabase Auth password update; `024` extends that same outbox to
+ rejection notices, snapshots registered recipients, and allows unverified manual registrations to be approved
+ using the email setup link as the verification step.
 
 Never change or remove an applied migration. Add a new numbered migration instead. Do not put `BEGIN` or `COMMIT` inside migration files; the runner owns the transaction. Audit logging objects are excluded here and reserved for Task 6.
 

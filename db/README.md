@@ -91,7 +91,7 @@ Expected: psql reports `CREATE ROLE`, `CREATE DATABASE`, and `GRANT`; `\password
    ```text
    npm run db:status
    ```
-   Expected on a fresh database before migration: migrations `001` through `015` are `PENDING`.
+   Expected on a fresh database before migration: migrations `001` through `024` are `PENDING`.
 3. Apply migrations:
    ```text
    npm run db:migrate
@@ -143,7 +143,6 @@ Expected: psql reports `CREATE ROLE`, `CREATE DATABASE`, and `GRANT`; `\password
    022_superadmin_role_transitions.sql
    023_secure_role_editing.sql
    024_registration_notification_outbox.sql
-   ```
 5. Run repeatable seed scripts:
    ```text
    npm run db:seed
