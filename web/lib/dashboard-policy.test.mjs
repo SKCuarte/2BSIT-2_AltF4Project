@@ -343,6 +343,23 @@ test("Customer collection actions are mapped while nested and other writes remai
     routeRequirement("/api/customers/123", "GET"),
     { module: "CUSTOMER", unsupported: true }
   );
+  assert.deepEqual(
+    routeRequirement("/api/customers/C-010", "DELETE"),
+    { module: "CUSTOMER", action: "DELETE", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/customers/C-010", "PATCH"),
+    {
+      module: "CUSTOMER",
+      action: "DELETE",
+      adminOnly: true,
+      unsupported: false,
+    }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/customers/C-010", "PUT"),
+    { module: "CUSTOMER", unsupported: true }
+  );
 
   assert.deepEqual(
     routeRequirement("/api/products", "POST"),

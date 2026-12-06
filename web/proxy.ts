@@ -156,6 +156,10 @@ export async function proxy(request: NextRequest) {
   }
 
   const requirement = routeRequirement(pathname, request.method);
+  const isInactiveCustomerList =
+    pathname === "/api/customers" &&
+    request.method === "GET" &&
+    request.nextUrl.searchParams.get("deletion")?.toLowerCase() === "inactive";
   const isUsers = pathname === "/dashboard/users" || pathname.startsWith("/dashboard/users/");
   const isSettings = ["/dashboard/system-settings", "/api/system-settings"].some(
     (base) => pathname === base || pathname.startsWith(`${base}/`)
@@ -169,6 +173,12 @@ export async function proxy(request: NextRequest) {
     }
     const allowed = access.status === "ok" && (
       requirement ? !requirement.unsupported &&
+        (!requirement.adminOnly ||
+          access.role === "Admin" ||
+          access.role === "Superadmin") &&
+        (!isInactiveCustomerList ||
+          access.role === "Admin" ||
+          access.role === "Superadmin") &&
         (isApi
           ? canAccessModuleData(access, requirement.module, requirement.action)
           : hasRight(access, requirement.module)) :
