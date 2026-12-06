@@ -161,9 +161,9 @@ export function CustomerList({ role }: { role: CustomerRole }) {
             </div>
           )}
           <label className="um-customer-search">
-            <span className="sr-only">Search customers by name or ID</span>
+            <span className="sr-only">Search customers by number, name, address, or payment terms</span>
             <input
-              aria-label="Search customers by name or ID"
+              aria-label="Search customers by number, name, address, or payment terms"
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search customers..."
               type="search"

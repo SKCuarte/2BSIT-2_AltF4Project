@@ -29,7 +29,9 @@ export function filterCustomers<T extends CustomerListItem>(
     const matchesSearch =
       !keyword ||
       customer.customer_id.toLocaleLowerCase().includes(keyword) ||
-      customer.customer_name.toLocaleLowerCase().includes(keyword);
+      customer.customer_name.toLocaleLowerCase().includes(keyword) ||
+      (customer.customer_address ?? "").toLocaleLowerCase().includes(keyword) ||
+      (customer.terms ?? "").toLocaleLowerCase().includes(keyword);
 
     return matchesStatus && matchesSearch;
   });

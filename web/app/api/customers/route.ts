@@ -145,7 +145,7 @@ export async function GET(request: Request) {
     : "custno,custname,address,payterms";
 
   async function customerQuery(
-    searchColumn?: "custno" | "custname"
+    searchColumn?: "custno" | "custname" | "address" | "payterms"
   ): Promise<CustomerQueryResult> {
     let query = admin
       .from("customer")
@@ -174,6 +174,8 @@ export async function GET(request: Request) {
     ? await Promise.all([
         customerQuery("custno"),
         customerQuery("custname"),
+        customerQuery("address"),
+        customerQuery("payterms"),
       ])
     : [await customerQuery()];
 
