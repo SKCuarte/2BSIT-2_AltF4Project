@@ -62,6 +62,15 @@ function createCustomerRoute({ role = "Admin", accessStatus = "ok" } = {}) {
       stamp: "2026-01-03",
       is_deleted: false,
     },
+    {
+      custno: "C-004",
+      custname: "Inactive Customer",
+      address: "4 Bay St",
+      payterm: "COD",
+      status: "Inactive",
+      stamp: "2026-01-04",
+      is_deleted: true,
+    },
   ];
 
   const calls = [];
@@ -156,8 +165,11 @@ function createCustomerRoute({ role = "Admin", accessStatus = "ok" } = {}) {
 
 function createCustomerMutationRoute({
   accessStatus = "ok",
-  allowedActions = ["ADD", "EDIT"],
+  allowedActions = ["ADD", "EDIT", "DELETE"],
+  role = "Admin",
   initialRows = [],
+  databaseUpdateError = null,
+  throwUpdateError = false,
 } = {}) {
   const rows = initialRows.map((row) => ({ ...row }));
   const calls = [];
@@ -226,11 +238,24 @@ function createCustomerMutationRoute({
             return Promise.resolve({ data: selectedRow(call, row), error: null });
           }
 
+          if (throwUpdateError) {
+            throw new Error("database details must not reach the response");
+          }
+          if (databaseUpdateError) {
+            return Promise.resolve({ data: null, error: databaseUpdateError });
+          }
+
           const row = rows.find((candidate) =>
             call.filters.every(([column, value]) => candidate[column] === value)
           );
           if (!row) return Promise.resolve({ data: null, error: null });
-          Object.assign(row, call.values, { stamp: "EDIT test" });
+          const triggerFields = Object.hasOwn(call.values, "is_deleted")
+            ? {
+              status: call.values.is_deleted ? "Inactive" : "Active",
+              stamp: call.values.is_deleted ? "DELETE test" : "RESTORE test",
+            }
+            : { stamp: "EDIT test" };
+          Object.assign(row, call.values, triggerFields);
           return Promise.resolve({ data: selectedRow(call, row), error: null });
         },
       };
@@ -253,13 +278,41 @@ function createCustomerMutationRoute({
           if (action && !allowedActions.includes(action)) {
             return { status: "forbidden" };
           }
-          return { status: "ok", role: "Admin", admin };
+          return { status: "ok", role, admin };
+        },
+      },
+    }
+  );
+  const resourceRoute = loadTypeScript(
+    fileURLToPath(
+      new URL("../app/api/customers/[customerId]/route.ts", import.meta.url)
+    ),
+    {
+      "next/server": {
+        NextResponse: {
+          json: (body, init) => Response.json(body, init),
+        },
+      },
+      "@/lib/require-right": {
+        requireRight: async (_module, action) => {
+          if (accessStatus !== "ok") return { status: accessStatus };
+          if (action && !allowedActions.includes(action)) {
+            return { status: "forbidden" };
+          }
+          return { status: "ok", role, admin };
         },
       },
     }
   );
 
-  return { POST: route.POST, PUT: route.PUT, calls, rows };
+  return {
+    POST: route.POST,
+    PUT: route.PUT,
+    DELETE: resourceRoute.DELETE,
+    PATCH: resourceRoute.PATCH,
+    calls,
+    rows,
+  };
 }
 
 const listRecords = [
@@ -335,6 +388,32 @@ test("customer search supports customer number, name, address, and payment terms
       .filterCustomers(listRecords, "all", "  ")
       .map((customer) => customer.customer_id),
     ["C-002", "C-003", "C-010"]
+  );
+});
+
+test("customer deletion filtering is independent from customer status filtering", () => {
+  const records = [
+    { ...listRecords[0], is_deleted: false },
+    { ...listRecords[1], is_deleted: true },
+  ];
+
+  assert.deepEqual(
+    customerList
+      .filterCustomers(records, "all", "", "active")
+      .map((customer) => customer.customer_id),
+    ["C-002"]
+  );
+  assert.deepEqual(
+    customerList
+      .filterCustomers(records, "all", "", "inactive")
+      .map((customer) => customer.customer_id),
+    ["C-003"]
+  );
+  assert.deepEqual(
+    customerList
+      .filterCustomers(records, "active", "", "inactive")
+      .map((customer) => customer.customer_id),
+    []
   );
 });
 
@@ -434,6 +513,58 @@ test("customer API searches address and payment terms", async () => {
   );
 });
 
+test("customer deletion filters are independent from customer status filters", async () => {
+  const active = createCustomerRoute();
+  const activeResponse = await active.GET(
+    new Request("http://localhost/api/customers?status=all&deletion=active")
+  );
+  const activeBody = await activeResponse.json();
+
+  assert.equal(activeResponse.status, 200);
+  assert.deepEqual(
+    activeBody.customers.map((customer) => customer.customer_id),
+    ["C-002", "C-003", "C-010"]
+  );
+  assert.ok(activeBody.customers.every((customer) => customer.is_deleted === false));
+
+  const inactive = createCustomerRoute();
+  const inactiveResponse = await inactive.GET(
+    new Request("http://localhost/api/customers?deletion=inactive")
+  );
+  const inactiveBody = await inactiveResponse.json();
+
+  assert.equal(inactiveResponse.status, 200);
+  assert.deepEqual(
+    inactiveBody.customers.map((customer) => customer.customer_id),
+    ["C-004"]
+  );
+  assert.equal(inactiveBody.customers[0].is_deleted, true);
+
+  const all = createCustomerRoute();
+  const allResponse = await all.GET(
+    new Request("http://localhost/api/customers?status=all&deletion=all")
+  );
+  const allBody = await allResponse.json();
+
+  assert.equal(allResponse.status, 200);
+  assert.deepEqual(
+    allBody.customers.map((customer) => customer.customer_id),
+    ["C-002", "C-003", "C-004", "C-010"]
+  );
+
+  const combined = createCustomerRoute();
+  const combinedResponse = await combined.GET(
+    new Request("http://localhost/api/customers?status=inactive&deletion=inactive")
+  );
+  const combinedBody = await combinedResponse.json();
+
+  assert.equal(combinedResponse.status, 200);
+  assert.deepEqual(
+    combinedBody.customers.map((customer) => customer.customer_id),
+    ["C-004"]
+  );
+});
+
 test("customer API keeps unauthenticated and unauthorized access blocked", async () => {
   const unauthenticated = createCustomerRoute({
     accessStatus: "unauthenticated",
@@ -466,6 +597,12 @@ test("customer API keeps unauthenticated and unauthorized access blocked", async
   assert.equal(inactiveResponse.status, 403);
   assert.equal(regularUser.calls.length, 0);
 
+  const inactiveDeletionResponse = await regularUser.GET(
+    new Request("http://localhost/api/customers?deletion=inactive")
+  );
+  assert.equal(inactiveDeletionResponse.status, 403);
+  assert.equal(regularUser.calls.length, 0);
+
   const activeResponse = await regularUser.GET(
     new Request("http://localhost/api/customers?status=active")
   );
@@ -482,6 +619,234 @@ test("customer API keeps unauthenticated and unauthorized access blocked", async
       (customer) => !("status" in customer) && !("stamp" in customer)
     )
   );
+});
+
+test("Admin and Superadmin can soft-delete customers with only is_deleted updated", async () => {
+  for (const role of ["Admin", "Superadmin"]) {
+    const route = createCustomerMutationRoute({
+      role,
+      initialRows: [{
+        custno: "C-010",
+        custname: "Customer",
+        address: "Address",
+        payterm: "30D",
+        status: "Active",
+        is_deleted: false,
+        stamp: "ADD test",
+      }],
+    });
+    const response = await route.DELETE(
+      new Request("http://localhost/api/customers/C-010", { method: "DELETE" }),
+      { params: Promise.resolve({ customerId: "C-010" }) }
+    );
+    const update = route.calls[0];
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(update.values, { is_deleted: true });
+    assert.deepEqual(update.filters, [
+      ["custno", "C-010"],
+      ["is_deleted", false],
+    ]);
+    assert.equal(route.rows[0].status, "Inactive");
+    assert.equal(route.rows[0].stamp, "DELETE test");
+    assert.equal(route.rows[0].is_deleted, true);
+  }
+});
+
+test("Users need CUSTOMER/DELETE to soft-delete and cannot restore", async () => {
+  const permittedUser = createCustomerMutationRoute({
+    role: "User",
+    allowedActions: ["DELETE"],
+    initialRows: [{
+      custno: "C-010",
+      custname: "Customer",
+      address: "Address",
+      payterm: "30D",
+      status: "Active",
+      is_deleted: false,
+      stamp: "ADD test",
+    }],
+  });
+  const deleteResponse = await permittedUser.DELETE(
+    new Request("http://localhost/api/customers/C-010", { method: "DELETE" }),
+    { params: Promise.resolve({ customerId: "C-010" }) }
+  );
+  assert.equal(deleteResponse.status, 200);
+
+  const deniedUser = createCustomerMutationRoute({
+    role: "User",
+    allowedActions: ["ADD"],
+    initialRows: [{
+      custno: "C-010",
+      is_deleted: false,
+    }],
+  });
+  const deniedDeleteResponse = await deniedUser.DELETE(
+    new Request("http://localhost/api/customers/C-010", { method: "DELETE" }),
+    { params: Promise.resolve({ customerId: "C-010" }) }
+  );
+  assert.equal(deniedDeleteResponse.status, 403);
+  assert.equal(deniedUser.calls.length, 0);
+
+  const restoreDespiteDeleteRight = createCustomerMutationRoute({
+    role: "User",
+    allowedActions: ["DELETE"],
+    initialRows: [{
+      custno: "C-010",
+      is_deleted: true,
+    }],
+  });
+  const restoreResponse = await restoreDespiteDeleteRight.PATCH(
+    new Request("http://localhost/api/customers/C-010", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ is_deleted: false }),
+    }),
+    { params: Promise.resolve({ customerId: "C-010" }) }
+  );
+  assert.equal(restoreResponse.status, 403);
+  assert.equal(restoreDespiteDeleteRight.calls.length, 0);
+});
+
+test("Admin and Superadmin can restore customers without changing trigger-managed fields", async () => {
+  for (const role of ["Admin", "Superadmin"]) {
+    const route = createCustomerMutationRoute({
+      role,
+      initialRows: [{
+        custno: "C-010",
+        custname: "Customer",
+        address: "Address",
+        payterm: "30D",
+        status: "Inactive",
+        is_deleted: true,
+        stamp: "DELETE test",
+      }],
+    });
+    const response = await route.PATCH(
+      new Request("http://localhost/api/customers/C-010", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ is_deleted: false }),
+      }),
+      { params: Promise.resolve({ customerId: "C-010" }) }
+    );
+    const update = route.calls[0];
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(update.values, { is_deleted: false });
+    assert.deepEqual(update.filters, [
+      ["custno", "C-010"],
+      ["is_deleted", true],
+    ]);
+    assert.equal(route.rows[0].status, "Active");
+    assert.equal(route.rows[0].stamp, "RESTORE test");
+    assert.equal(route.rows[0].is_deleted, false);
+  }
+});
+
+test("restore PATCH can be called without a request body", async () => {
+  const route = createCustomerMutationRoute({
+    role: "Superadmin",
+    initialRows: [{
+      custno: "C-010",
+      is_deleted: true,
+      status: "Inactive",
+      stamp: "DELETE test",
+    }],
+  });
+  const response = await route.PATCH(
+    new Request("http://localhost/api/customers/C-010", { method: "PATCH" }),
+    { params: Promise.resolve({ customerId: "C-010" }) }
+  );
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(route.calls[0].values, { is_deleted: false });
+});
+
+test("customer transitions reject missing, transitioned, and arbitrary requests", async () => {
+  const missing = createCustomerMutationRoute();
+  const missingResponse = await missing.DELETE(
+    new Request("http://localhost/api/customers/C-099", { method: "DELETE" }),
+    { params: Promise.resolve({ customerId: "C-099" }) }
+  );
+  assert.equal(missingResponse.status, 404);
+  assert.equal(missing.calls.length, 1);
+
+  const alreadyDeleted = createCustomerMutationRoute({
+    initialRows: [{ custno: "C-010", is_deleted: true }],
+  });
+  const alreadyDeletedResponse = await alreadyDeleted.DELETE(
+    new Request("http://localhost/api/customers/C-010", { method: "DELETE" }),
+    { params: Promise.resolve({ customerId: "C-010" }) }
+  );
+  assert.equal(alreadyDeletedResponse.status, 404);
+
+  const alreadyActive = createCustomerMutationRoute({
+    initialRows: [{ custno: "C-010", is_deleted: false }],
+  });
+  const alreadyActiveResponse = await alreadyActive.PATCH(
+    new Request("http://localhost/api/customers/C-010", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ is_deleted: false }),
+    }),
+    { params: Promise.resolve({ customerId: "C-010" }) }
+  );
+  assert.equal(alreadyActiveResponse.status, 404);
+
+  const arbitraryRestore = createCustomerMutationRoute({
+    initialRows: [{ custno: "C-010", is_deleted: true }],
+  });
+  const arbitraryRestoreResponse = await arbitraryRestore.PATCH(
+    new Request("http://localhost/api/customers/C-010", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ is_deleted: false, status: "Active" }),
+    }),
+    { params: Promise.resolve({ customerId: "C-010" }) }
+  );
+  assert.equal(arbitraryRestoreResponse.status, 400);
+  assert.equal(arbitraryRestore.calls.length, 0);
+});
+
+test("customer delete failures return a neutral message without database details", async () => {
+  const route = createCustomerMutationRoute({
+    databaseUpdateError: {
+      message: "private database details",
+    },
+    initialRows: [{ custno: "C-010", is_deleted: false }],
+  });
+  const response = await route.DELETE(
+    new Request("http://localhost/api/customers/C-010", { method: "DELETE" }),
+    { params: Promise.resolve({ customerId: "C-010" }) }
+  );
+  const body = await response.json();
+
+  assert.equal(response.status, 503);
+  assert.match(body.error, /Unable to deactivate this customer/);
+  assert.doesNotMatch(body.error, /Active Sales/);
+  assert.doesNotMatch(body.error, /private database details/);
+  assert.equal(route.rows[0].is_deleted, false);
+});
+
+test("active Sales trigger blocks deactivation with a safe conflict response", async () => {
+  const route = createCustomerMutationRoute({
+    databaseUpdateError: {
+      code: "P0001",
+      message: "Cannot delete customer row: 3 active related record(s) still exist.",
+    },
+    initialRows: [{ custno: "C-010", is_deleted: false }],
+  });
+  const response = await route.DELETE(
+    new Request("http://localhost/api/customers/C-010", { method: "DELETE" }),
+    { params: Promise.resolve({ customerId: "C-010" }) }
+  );
+  const body = await response.json();
+
+  assert.equal(response.status, 409);
+  assert.match(body.error, /active Sales records/);
+  assert.doesNotMatch(body.error, /3 active related record/);
+  assert.equal(route.rows[0].is_deleted, false);
 });
 
 test("customer creation writes all required fields to the constrained payterm column", async () => {

@@ -1,4 +1,5 @@
 export type CustomerStatusFilter = "active" | "inactive" | "all";
+export type CustomerDeletionFilter = "active" | "inactive" | "all";
 
 export type CustomerListItem = {
   customer_id: string;
@@ -6,6 +7,7 @@ export type CustomerListItem = {
   customer_address?: string | null;
   terms?: string | null;
   status?: string;
+  is_deleted?: boolean;
 };
 
 export function getCustomerStatusCounts(customers: readonly CustomerListItem[]) {
@@ -18,7 +20,8 @@ export function getCustomerStatusCounts(customers: readonly CustomerListItem[]) 
 export function filterCustomers<T extends CustomerListItem>(
   customers: readonly T[],
   status: CustomerStatusFilter,
-  search: string
+  search: string,
+  deletion: CustomerDeletionFilter = "active"
 ): T[] {
   const keyword = search.trim().toLocaleLowerCase();
 
@@ -28,6 +31,11 @@ export function filterCustomers<T extends CustomerListItem>(
       (customer.status === undefined
         ? status === "active"
         : customer.status.toLocaleLowerCase() === status);
+    const matchesDeletion =
+      deletion === "all" ||
+      (deletion === "inactive"
+        ? customer.is_deleted === true
+        : customer.is_deleted !== true);
     const matchesSearch =
       !keyword ||
       customer.customer_id.toLocaleLowerCase().includes(keyword) ||
@@ -35,6 +43,6 @@ export function filterCustomers<T extends CustomerListItem>(
       (customer.customer_address ?? "").toLocaleLowerCase().includes(keyword) ||
       (customer.terms ?? "").toLocaleLowerCase().includes(keyword);
 
-    return matchesStatus && matchesSearch;
+    return matchesDeletion && matchesStatus && matchesSearch;
   });
 }

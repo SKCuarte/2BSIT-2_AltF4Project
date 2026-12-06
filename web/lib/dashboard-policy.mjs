@@ -91,6 +91,27 @@ export function routeRequirement(pathname, method) {
 
   if (!entry) return null;
 
+  if (entry.code === "CUSTOMER" && pathname.startsWith("/api/")) {
+    if (/^\/api\/customers\/[^/]+$/.test(pathname)) {
+      if (method === "DELETE") {
+        return {
+          module: entry.code,
+          action: "DELETE",
+          unsupported: false,
+        };
+      }
+      if (method === "PATCH") {
+        return {
+          module: entry.code,
+          action: "DELETE",
+          adminOnly: true,
+          unsupported: false,
+        };
+      }
+      return { module: entry.code, unsupported: true };
+    }
+  }
+
   if (entry.code === "CUSTOMER" && pathname.startsWith("/api/") && !match[2]) {
     const customerActions = {
       POST: "ADD",
