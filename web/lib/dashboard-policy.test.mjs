@@ -252,12 +252,40 @@ test("every placeholder module has a description derived from its existing purpo
   assert.ok(MODULES.every((module) => typeof module.description === "string" && module.description.length > 0));
 });
 
-test("Admin module data is unavailable without reading business records", async () => {
+test("Admin module data access is implicit only for Customer", async () => {
   const access = await loadDashboardAccess(mockAdmin({ role: "Admin" }), "auth-id");
+  const customerAccess = {
+    ...access,
+    catalogue: [
+      ...access.catalogue,
+      { id: "customer-delete", module: "CUSTOMER", action: "DELETE", label: "Delete Customer" },
+    ],
+  };
+
   for (const entry of MODULES) {
-    assert.equal(canAccessModuleData(access, entry.code), false);
-    assert.equal(canAccessModuleData(access, entry.code, "ADD"), false);
+    const allowed = entry.code === "CUSTOMER";
+    assert.equal(canAccessModuleData(customerAccess, entry.code), allowed, entry.code);
+    for (const action of ["ADD", "EDIT", "DELETE"]) {
+      assert.equal(canAccessModuleData(customerAccess, entry.code, action), allowed, `${entry.code}.${action}`);
+    }
   }
+});
+
+test("regular Customer data access follows each assigned Customer right", () => {
+  const access = {
+    role: "User",
+    catalogue: [
+      { id: "add", module: "CUSTOMER", action: "ADD" },
+      { id: "edit", module: "CUSTOMER", action: "EDIT" },
+      { id: "delete", module: "CUSTOMER", action: "DELETE" },
+    ],
+    grants: [{ id: "edit", module: "CUSTOMER", action: "EDIT" }],
+  };
+
+  assert.equal(canAccessModuleData(access, "CUSTOMER"), true);
+  assert.equal(canAccessModuleData(access, "CUSTOMER", "EDIT"), true);
+  assert.equal(canAccessModuleData(access, "CUSTOMER", "ADD"), false);
+  assert.equal(canAccessModuleData(access, "CUSTOMER", "DELETE"), false);
 });
 
 test("inactive, blocked, pending, and rejected accounts and failed lookups fail closed", async () => {
@@ -292,7 +320,7 @@ test("inactive, blocked, pending, and rejected accounts and failed lookups fail 
   );
 });
 
-test("module routes guard reads and reject unmapped nested routes and writes", () => {
+test("Customer collection actions are mapped while nested and other writes remain guarded", () => {
   assert.deepEqual(
     routeRequirement("/dashboard/customers", "GET"),
     { module: "CUSTOMER", unsupported: false }
@@ -300,12 +328,25 @@ test("module routes guard reads and reject unmapped nested routes and writes", (
 
   assert.deepEqual(
     routeRequirement("/api/customers", "POST"),
-    { module: "CUSTOMER", unsupported: true }
+    { module: "CUSTOMER", action: "ADD", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/customers", "PATCH"),
+    { module: "CUSTOMER", action: "EDIT", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/customers", "DELETE"),
+    { module: "CUSTOMER", action: "DELETE", unsupported: false }
   );
 
   assert.deepEqual(
     routeRequirement("/api/customers/123", "GET"),
     { module: "CUSTOMER", unsupported: true }
+  );
+
+  assert.deepEqual(
+    routeRequirement("/api/products", "POST"),
+    { module: "PRODUCT", unsupported: true }
   );
 
   assert.equal(routeRequirement("/api/admin/users", "GET"), null);

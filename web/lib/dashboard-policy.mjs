@@ -76,7 +76,8 @@ export function getEffectiveModuleRights(access, module) {
 }
 
 export function canAccessModuleData(access, module, action) {
-  return access.role !== "Admin" && hasRight(access, module, action);
+  return (module === "CUSTOMER" || access.role !== "Admin") &&
+    hasRight(access, module, action);
 }
 
 export function routeRequirement(pathname, method) {
@@ -90,9 +91,25 @@ export function routeRequirement(pathname, method) {
 
   if (!entry) return null;
 
+  if (entry.code === "CUSTOMER" && pathname.startsWith("/api/") && !match[2]) {
+    const customerActions = {
+      POST: "ADD",
+      PUT: "EDIT",
+      PATCH: "EDIT",
+      DELETE: "DELETE",
+    };
+    const action = customerActions[method];
+    const supported = ["GET", "HEAD"].includes(method) || Boolean(action);
+    return {
+      module: entry.code,
+      ...(action ? { action } : {}),
+      unsupported: !supported,
+    };
+  }
+
   return {
     module: entry.code,
-    // Future nested routes and mutations must be explicitly mapped to an action.
+    // Other module writes and nested routes must be explicitly mapped.
     unsupported: Boolean(match[2]) || !["GET", "HEAD"].includes(method),
   };
 }

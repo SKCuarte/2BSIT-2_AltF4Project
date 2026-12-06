@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import Link from "next/link";
+import { CustomerList } from "@/components/customer-list";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
 import { getEffectiveModuleRights, MODULES } from "@/lib/dashboard-policy.mjs";
 import { getDashboardAccess } from "@/lib/require-right";
@@ -29,31 +30,35 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
   return <main className="um-page">
     <DashboardSidebar access={access} active={`/dashboard/${slug}`} />
     <div className="um-main">
-      <header className="um-topbar"><h1>{title}</h1><span className="um-role-badge">{access.role}</span></header>
+      <header className="um-topbar"><h1>{title}</h1><span className="um-role-badge" data-role={access.role}>{access.role}</span></header>
       <div className="um-content">
         {entry ? (
-          <div className="dashboard-module-placeholder">
-            <p>{entry.description}</p>
-            <section aria-labelledby="assigned-module-rights">
-              <h2 id="assigned-module-rights">
-                {access.role === "Admin" || access.role === "Superadmin"
-                  ? "Your effective permissions"
-                  : "Your assigned permissions"}
-              </h2>
-              <ul>
-                {permissions.map((permission: { id: string; label: string }) => (
-                  <li key={permission.id}>{permission.label}</li>
-                ))}
-              </ul>
-            </section>
-            <p>
-              These are permission assignments, not available actions. Module
-              operations and reports are not implemented yet.
-            </p>
-            <Link className="dashboard-return-link" href="/dashboard">
-              Return to Dashboard
-            </Link>
-          </div>
+          entry.code === "CUSTOMER" ? (
+            <CustomerList role={access.role} />
+          ) : (
+            <div className="dashboard-module-placeholder">
+              <p>{entry.description}</p>
+              <section aria-labelledby="assigned-module-rights">
+                <h2 id="assigned-module-rights">
+                  {access.role === "Admin" || access.role === "Superadmin"
+                    ? "Your effective permissions"
+                    : "Your assigned permissions"}
+                </h2>
+                <ul>
+                  {permissions.map((permission: { id: string; label: string }) => (
+                    <li key={permission.id}>{permission.label}</li>
+                  ))}
+                </ul>
+              </section>
+              <p>
+                These are permission assignments, not available actions. Module
+                operations and reports are not implemented yet.
+              </p>
+              <Link className="dashboard-return-link" href="/dashboard">
+                Return to Dashboard
+              </Link>
+            </div>
+          )
         ) : (
           <p>This module is not yet available.</p>
         )}

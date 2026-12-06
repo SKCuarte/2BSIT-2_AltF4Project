@@ -24,6 +24,9 @@ function renderModulePage(access, slug = "sales") {
     "@/components/dashboard-sidebar": {
       DashboardSidebar: () => React.createElement("aside", null, "Dashboard navigation"),
     },
+    "@/components/customer-list": {
+      CustomerList: ({ role }) => React.createElement("section", null, `Customer list for ${role}`),
+    },
     "@/lib/dashboard-policy.mjs": dashboardPolicy,
     "@/lib/require-right": { getDashboardAccess: async () => access },
   };
