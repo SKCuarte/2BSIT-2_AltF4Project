@@ -252,21 +252,23 @@ test("every placeholder module has a description derived from its existing purpo
   assert.ok(MODULES.every((module) => typeof module.description === "string" && module.description.length > 0));
 });
 
-test("Admin module data access is implicit only for Customer", async () => {
+test("Admin module data access is implicit for Customer and Product", async () => {
   const access = await loadDashboardAccess(mockAdmin({ role: "Admin" }), "auth-id");
-  const customerAccess = {
+  const customerAndProductAccess = {
     ...access,
     catalogue: [
       ...access.catalogue,
       { id: "customer-delete", module: "CUSTOMER", action: "DELETE", label: "Delete Customer" },
+      { id: "product-edit", module: "PRODUCT", action: "EDIT", label: "Edit Product" },
+      { id: "product-delete", module: "PRODUCT", action: "DELETE", label: "Delete Product" },
     ],
   };
 
   for (const entry of MODULES) {
-    const allowed = entry.code === "CUSTOMER";
-    assert.equal(canAccessModuleData(customerAccess, entry.code), allowed, entry.code);
+    const allowed = entry.code === "CUSTOMER" || entry.code === "PRODUCT";
+    assert.equal(canAccessModuleData(customerAndProductAccess, entry.code), allowed, entry.code);
     for (const action of ["ADD", "EDIT", "DELETE"]) {
-      assert.equal(canAccessModuleData(customerAccess, entry.code, action), allowed, `${entry.code}.${action}`);
+      assert.equal(canAccessModuleData(customerAndProductAccess, entry.code, action), allowed, `${entry.code}.${action}`);
     }
   }
 });
@@ -286,6 +288,21 @@ test("regular Customer data access follows each assigned Customer right", () => 
   assert.equal(canAccessModuleData(access, "CUSTOMER", "EDIT"), true);
   assert.equal(canAccessModuleData(access, "CUSTOMER", "ADD"), false);
   assert.equal(canAccessModuleData(access, "CUSTOMER", "DELETE"), false);
+});
+
+test("regular Product data access follows assigned Product rights", () => {
+  const access = {
+    role: "User",
+    catalogue: [
+      { id: "product-edit", module: "PRODUCT", action: "EDIT" },
+      { id: "product-delete", module: "PRODUCT", action: "DELETE" },
+    ],
+    grants: [{ id: "product-edit", module: "PRODUCT", action: "EDIT" }],
+  };
+
+  assert.equal(canAccessModuleData(access, "PRODUCT"), true);
+  assert.equal(canAccessModuleData(access, "PRODUCT", "EDIT"), true);
+  assert.equal(canAccessModuleData(access, "PRODUCT", "DELETE"), false);
 });
 
 test("inactive, blocked, pending, and rejected accounts and failed lookups fail closed", async () => {

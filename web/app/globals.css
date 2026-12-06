@@ -1199,6 +1199,10 @@ a.dashboard-tile:hover {
   background: var(--accent-dark);
 }
 
+.um-customer-add:disabled {
+  cursor: not-allowed;
+}
+
 .customer-list-form-open > :not(.um-customer-back):not(.um-customer-form-panel) {
   display: none;
 }
@@ -1550,6 +1554,11 @@ a.dashboard-tile:hover {
 
 .um-action:disabled {
   cursor: not-allowed;
+}
+
+.product-list .um-customer-add:disabled,
+.product-list .um-action:disabled {
+  opacity: 0.65;
 }
 
 .customer-list .um-action:disabled {

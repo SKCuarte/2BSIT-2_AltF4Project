@@ -76,7 +76,11 @@ export function getEffectiveModuleRights(access, module) {
 }
 
 export function canAccessModuleData(access, module, action) {
-  return (module === "CUSTOMER" || access.role !== "Admin") &&
+  return (
+    module === "CUSTOMER" ||
+    module === "PRODUCT" ||
+    access.role !== "Admin"
+  ) &&
     hasRight(access, module, action);
 }
 

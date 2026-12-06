@@ -546,10 +546,15 @@ test("user management page permits eligible administrators only in the proxy", a
   }
 });
 
-test("Admin cannot access unfinished non-Customer module APIs through direct requests", async () => {
-  const { imports } = fixture({ role: "Admin", hasGrant: true });
+test("Admin can read Product lists but cannot access unfinished module APIs", async () => {
+  const { imports, data } = fixture({ role: "Admin", hasGrant: true });
+  data.module.push({ id: 2, code: "PRODUCT", status: "Active" });
+  data.rights.push({
+    id: 4, module_id: 2, action: "ADD", label: "Add Product",
+    sort_order: 1, status: "Active",
+  });
   const { proxy } = loadRoute("proxy.ts", imports);
-  for (const slug of ["products", "human-resources", "sales", "reports"]) {
+  for (const slug of ["human-resources", "sales", "reports"]) {
     for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE"]) {
       for (const suffix of ["", "/1"]) {
         const response = await proxy(request(`/api/${slug}${suffix}`, method));
@@ -557,9 +562,16 @@ test("Admin cannot access unfinished non-Customer module APIs through direct req
       }
     }
   }
+  assert.equal((await proxy(request("/api/products", "GET"))).status, 200);
+  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+    assert.equal((await proxy(request("/api/products", method))).status, 403);
+  }
+  for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE"]) {
+    assert.equal((await proxy(request("/api/products/1", method))).status, 403);
+  }
 });
 
-test("server-side right checks enforce Customer actions and keep Admin non-Customer data denied", async () => {
+test("server-side right checks enforce Customer actions and allow Admin Product access", async () => {
   const adminFixture = fixture({ role: "Admin", hasGrant: false });
   adminFixture.data.module.push({ id: 2, code: "PRODUCT", status: "Active" });
   adminFixture.data.rights.push(
@@ -570,7 +582,7 @@ test("server-side right checks enforce Customer actions and keep Admin non-Custo
 
   assert.equal((await adminRights("CUSTOMER", "ADD")).status, "ok");
   assert.equal((await adminRights("CUSTOMER", "EDIT")).status, "ok");
-  assert.equal((await adminRights("PRODUCT", "ADD")).status, "forbidden");
+  assert.equal((await adminRights("PRODUCT", "ADD")).status, "ok");
 
   const superadminFixture = fixture({ role: "Superadmin", hasGrant: false });
   const superadminRights = loadRoute("lib/require-right.ts", superadminFixture.imports).requireRight;
@@ -630,6 +642,10 @@ test("Customer page renders CustomerList while other direct module pages render 
         "Customer Management"
       ),
   };
+  imports["@/components/product-list"] = {
+    ProductList: ({ role }) =>
+      React.createElement("section", { "data-product-list": "true", "data-role": role }, "Product Management"),
+  };
   const page = loadRoute("app/dashboard/[module]/page.tsx", imports).default;
   for (const entry of dashboardPolicy.MODULES) {
     const html = renderToStaticMarkup(await page({ params: Promise.resolve({ module: entry.slug }) }));
@@ -641,6 +657,13 @@ test("Customer page renders CustomerList while other direct module pages render 
       assert.match(html, /data-can-delete="true"/);
       assert.match(html, /data-can-restore="true"/);
       assert.match(html, /Customer Management/);
+      assert.doesNotMatch(html, /Module operations and reports are not implemented yet/);
+      continue;
+    }
+    if (entry.code === "PRODUCT") {
+      assert.match(html, /data-product-list="true"/);
+      assert.match(html, /data-role="Admin"/);
+      assert.match(html, /Product Management/);
       assert.doesNotMatch(html, /Module operations and reports are not implemented yet/);
       continue;
     }
