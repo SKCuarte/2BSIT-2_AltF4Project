@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   filterCustomers,
   getCustomerStatusCounts,
@@ -17,6 +17,18 @@ type Customer = {
   status?: string;
   stamp?: string;
 };
+
+type CustomerForm = {
+  mode: "create" | "edit";
+  customer_id: string;
+  customer_name: string;
+  customer_address: string;
+  terms: string;
+};
+
+type CustomerFieldErrors = Partial<
+  Record<"customer_id" | "customer_name" | "customer_address" | "terms", string>
+>;
 
 function isCustomerListResponse(value: unknown, includeAdministrativeFields: boolean): value is {
   customers: Customer[];
@@ -43,6 +55,19 @@ function isCustomerListResponse(value: unknown, includeAdministrativeFields: boo
     );
 }
 
+function isCustomerMutationResponse(
+    value: unknown,
+    includeAdministrativeFields: boolean
+): value is { customer: Customer } {
+    return typeof value === "object" &&
+      value !== null &&
+      "customer" in value &&
+      isCustomerListResponse(
+        { customers: [value.customer] },
+        includeAdministrativeFields
+      );
+}
+
 function isErrorResponse(value: unknown): value is { error: string } {
   return typeof value === "object" &&
     value !== null &&
@@ -50,13 +75,36 @@ function isErrorResponse(value: unknown): value is { error: string } {
     typeof value.error === "string";
 }
 
-export function CustomerList({ role }: { role: CustomerRole }) {
+function isFieldErrorResponse(value: unknown): value is {
+  fieldErrors: CustomerFieldErrors;
+} {
+  return typeof value === "object" &&
+    value !== null &&
+    "fieldErrors" in value &&
+    typeof value.fieldErrors === "object" &&
+    value.fieldErrors !== null;
+}
+
+export function CustomerList({
+  role,
+  canAddCustomer,
+  canEditCustomer,
+}: {
+  role: CustomerRole;
+  canAddCustomer: boolean;
+  canEditCustomer: boolean;
+}) {
   const canViewAdministrativeFields = role === "Admin" || role === "Superadmin";
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [status, setStatus] = useState<CustomerStatusFilter>("active");
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [search, setSearch] = useState("");
+  const [form, setForm] = useState<CustomerForm | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<CustomerFieldErrors>({});
+  const [formError, setFormError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -139,8 +187,238 @@ export function CustomerList({ role }: { role: CustomerRole }) {
     setStatus("active");
   }
 
+  function openCreateForm() {
+    setForm({
+      mode: "create",
+      customer_id: "",
+      customer_name: "",
+      customer_address: "",
+      terms: "",
+    });
+    setFieldErrors({});
+    setFormError("");
+    setSuccessMessage("");
+  }
+
+  function openEditForm(customer: Customer) {
+    setForm({
+      mode: "edit",
+      customer_id: customer.customer_id,
+      customer_name: customer.customer_name,
+      customer_address: customer.customer_address ?? "",
+      terms: customer.terms ?? "",
+    });
+    setFieldErrors({});
+    setFormError("");
+    setSuccessMessage("");
+  }
+
+  function closeForm() {
+    setForm(null);
+    setFieldErrors({});
+    setFormError("");
+  }
+
+  async function saveCustomer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!form) return;
+
+    setSaving(true);
+    setFieldErrors({});
+    setFormError("");
+    try {
+      const response = await fetch("/api/customers", {
+        method: form.mode === "create" ? "POST" : "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customer_id: form.customer_id,
+          customer_name: form.customer_name,
+          customer_address: form.customer_address,
+          terms: form.terms,
+        }),
+      });
+      const result: unknown = await response.json();
+
+      if (!response.ok) {
+        setFieldErrors(isFieldErrorResponse(result) ? result.fieldErrors : {});
+        setFormError(
+          isErrorResponse(result)
+            ? result.error
+            : "Unable to save this customer. Please try again."
+        );
+        return;
+      }
+
+      if (!isCustomerMutationResponse(result, canViewAdministrativeFields)) {
+        setFormError("The saved customer response was invalid. Please refresh the list.");
+        return;
+      }
+
+      const savedCustomer = result.customer;
+      setCustomers((current) => {
+        const remaining = current.filter(
+          (customer) => customer.customer_id !== savedCustomer.customer_id
+        );
+        return [...remaining, savedCustomer].sort(
+          (left, right) => left.customer_id.localeCompare(right.customer_id)
+        );
+      });
+      setForm(null);
+      setFieldErrors({});
+      setFormError("");
+      setSuccessMessage(
+        form.mode === "create" ? "Customer added." : "Changes saved."
+      );
+      if (form.mode === "create") setStatus("active");
+    } catch {
+      setFormError("Unable to save this customer. Please check your connection and try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
-    <section aria-labelledby="customer-list-heading" className="customer-list">
+    <section
+      aria-labelledby={form ? "customer-form-heading" : "customer-list-heading"}
+      className={`customer-list${form ? " customer-list-form-open" : ""}`}
+    >
+      {form && (
+        <>
+        <button className="um-customer-back" onClick={closeForm} type="button">
+          <span aria-hidden="true">←</span>
+          Back to customer list
+        </button>
+        <form
+          aria-labelledby="customer-form-heading"
+          className="um-customer-form-panel"
+          onSubmit={saveCustomer}
+        >
+          <div className="um-customer-form-heading">
+            <div>
+              <h3 id="customer-form-heading">
+                {form.mode === "create" ? "Add customer" : "Edit customer"}
+              </h3>
+              <p>
+                {form.mode === "create"
+                  ? "Fields marked * are required."
+                  : `${form.customer_name || "Customer"} · ${form.customer_id}`}
+              </p>
+            </div>
+          </div>
+          {formError && <p className="um-customer-form-error" role="alert">{formError}</p>}
+          <div className="um-customer-form-grid">
+            <label className="um-customer-form-field">
+              <span>Customer ID <span aria-hidden="true">*</span></span>
+              <input
+                aria-describedby={fieldErrors.customer_id ? "customer-id-hint customer-id-error" : "customer-id-hint"}
+                aria-invalid={Boolean(fieldErrors.customer_id)}
+                autoFocus={form.mode === "create"}
+                maxLength={form.mode === "create" ? 5 : 10}
+                onChange={(event) => {
+                  setForm({ ...form, customer_id: event.target.value });
+                  setFieldErrors((current) => ({ ...current, customer_id: undefined }));
+                }}
+                placeholder="e.g. C-006"
+                readOnly={form.mode === "edit"}
+                required
+                value={form.customer_id}
+              />
+              <span className="um-customer-field-hint" id="customer-id-hint">
+                {form.mode === "create" ? "Up to 5 characters." : "Customer number cannot be changed."}
+              </span>
+              {fieldErrors.customer_id && (
+                <span className="um-customer-field-error" id="customer-id-error">
+                  {fieldErrors.customer_id}
+                </span>
+              )}
+            </label>
+            <label className="um-customer-form-field">
+              <span>Customer name <span aria-hidden="true">*</span></span>
+              <input
+                aria-describedby={fieldErrors.customer_name ? "customer-name-hint customer-name-error" : "customer-name-hint"}
+                aria-invalid={Boolean(fieldErrors.customer_name)}
+                maxLength={100}
+                onChange={(event) => {
+                  setForm({ ...form, customer_name: event.target.value });
+                  setFieldErrors((current) => ({ ...current, customer_name: undefined }));
+                }}
+                placeholder="e.g. Acme Corporation"
+                required
+                value={form.customer_name}
+              />
+              <span className="um-customer-field-hint" id="customer-name-hint">
+                Up to 100 characters.
+              </span>
+              {fieldErrors.customer_name && (
+                <span className="um-customer-field-error" id="customer-name-error">
+                  {fieldErrors.customer_name}
+                </span>
+              )}
+            </label>
+            <label className="um-customer-form-field">
+              <span>Payment terms <span aria-hidden="true">*</span></span>
+              <input
+                aria-describedby={fieldErrors.terms ? "customer-terms-hint customer-terms-error" : "customer-terms-hint"}
+                aria-invalid={Boolean(fieldErrors.terms)}
+                onChange={(event) => {
+                  setForm({ ...form, terms: event.target.value });
+                  setFieldErrors((current) => ({ ...current, terms: undefined }));
+                }}
+                maxLength={20}
+                placeholder="COD, 30D, 45D"
+                required
+                type="text"
+                value={form.terms}
+              />
+              <span className="um-customer-field-hint" id="customer-terms-hint">
+                Use an allowed payment term.
+              </span>
+              {fieldErrors.terms && (
+                <span className="um-customer-field-error" id="customer-terms-error">
+                  {fieldErrors.terms}
+                </span>
+              )}
+            </label>
+            <label className="um-customer-form-field">
+              <span>Address <span aria-hidden="true">*</span></span>
+              <input
+                aria-describedby={fieldErrors.customer_address ? "customer-address-hint customer-address-error" : "customer-address-hint"}
+                aria-invalid={Boolean(fieldErrors.customer_address)}
+                maxLength={200}
+                onChange={(event) => {
+                  setForm({ ...form, customer_address: event.target.value });
+                  setFieldErrors((current) => ({ ...current, customer_address: undefined }));
+                }}
+                placeholder="Street, city"
+                required
+                value={form.customer_address}
+              />
+              <span className="um-customer-field-hint" id="customer-address-hint">
+                Up to 200 characters.
+              </span>
+              {fieldErrors.customer_address && (
+                <span className="um-customer-field-error" id="customer-address-error">
+                  {fieldErrors.customer_address}
+                </span>
+              )}
+            </label>
+          </div>
+          <div className="um-customer-form-footer">
+            <button className="um-customer-form-submit" disabled={saving} type="submit">
+              {saving ? "Saving…" : form.mode === "create" ? "Save customer" : "Save changes"}
+            </button>
+            <button
+              className="um-customer-form-cancel"
+              disabled={saving}
+              onClick={closeForm}
+              type="button"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+        </>
+      )}
       <div className="um-directory-heading">
         <h2 id="customer-list-heading">Customer Management</h2>
         <div className="um-customer-filter-actions">
@@ -170,13 +448,16 @@ export function CustomerList({ role }: { role: CustomerRole }) {
               value={search}
             />
           </label>
-          <button className="um-customer-add" disabled type="button">
-            <span aria-hidden="true" className="um-customer-add-icon">+</span>
-            Add Customer
-          </button>
+          {canAddCustomer && (
+            <button className="um-customer-add" onClick={openCreateForm} type="button">
+              <span aria-hidden="true" className="um-customer-add-icon">+</span>
+              Add Customer
+            </button>
+          )}
         </div>
       </div>
 
+      {successMessage && <p className="um-customer-success" role="status">{successMessage}</p>}
       <div className="um-customer-controls">
         {hasActiveFilters && (
           <button className="um-customer-clear" onClick={clearFilters} type="button">
@@ -246,24 +527,28 @@ export function CustomerList({ role }: { role: CustomerRole }) {
                     )}
                     <td>
                       <div aria-label={`Actions for ${customer.customer_name}`} className="um-actions">
-                        {customer.status === "Active" ? (
+                        {customer.status === "Active" || customer.status === undefined ? (
                           <>
-                            <button
-                              aria-label={`Edit ${customer.customer_name}`}
-                              className="um-action um-action-edit"
-                              disabled
-                              type="button"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              aria-label={`Delete ${customer.customer_name}`}
-                              className="um-action um-action-block"
-                              disabled
-                              type="button"
-                            >
-                              Delete
-                            </button>
+                            {canEditCustomer && (
+                              <button
+                                aria-label={`Edit ${customer.customer_name}`}
+                                className="um-action um-action-edit"
+                                onClick={() => openEditForm(customer)}
+                                type="button"
+                              >
+                                Edit
+                              </button>
+                            )}
+                            {customer.status === "Active" && (
+                              <button
+                                aria-label={`Delete ${customer.customer_name}`}
+                                className="um-action um-action-block"
+                                disabled
+                                type="button"
+                              >
+                                Delete
+                              </button>
+                            )}
                           </>
                         ) : customer.status === "Inactive" ? (
                           <button

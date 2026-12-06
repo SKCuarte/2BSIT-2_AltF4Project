@@ -17,6 +17,12 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
   const permissions = access.status === "ok" && entry
     ? getEffectiveModuleRights(access, entry.code)
     : [];
+  const canAddCustomer = permissions.some(
+    (permission: { action: string }) => permission.action === "ADD"
+  );
+  const canEditCustomer = permissions.some(
+    (permission: { action: string }) => permission.action === "EDIT"
+  );
   if (access.status === "unauthenticated") redirect("/login");
   if (access.status === "password") redirect("/login?error=setup_required");
   if (access.status === "forbidden" || (access.status === "ok" &&
@@ -26,7 +32,9 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
       <h1>Module unavailable</h1><p>Unable to verify your access. Please try again later.</p>
     </section></main>;
   }
-  const title = entry?.name ?? "System Settings";
+  const title = entry?.code === "CUSTOMER"
+    ? "Customer"
+    : entry?.name ?? "System Settings";
   return <main className="um-page">
     <DashboardSidebar access={access} active={`/dashboard/${slug}`} />
     <div className="um-main">
@@ -34,7 +42,11 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
       <div className="um-content">
         {entry ? (
           entry.code === "CUSTOMER" ? (
-            <CustomerList role={access.role} />
+            <CustomerList
+              canAddCustomer={canAddCustomer}
+              canEditCustomer={canEditCustomer}
+              role={access.role}
+            />
           ) : (
             <div className="dashboard-module-placeholder">
               <p>{entry.description}</p>

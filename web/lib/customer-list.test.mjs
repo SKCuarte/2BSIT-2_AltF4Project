@@ -39,7 +39,7 @@ function createCustomerRoute({ role = "Admin", accessStatus = "ok" } = {}) {
       custno: "C-010",
       custname: "Zenith Co",
       address: "10 Oak St",
-      payterms: "Net 30",
+      payterm: "Net 30",
       status: "Active",
       stamp: "2026-01-01",
       is_deleted: false,
@@ -48,7 +48,7 @@ function createCustomerRoute({ role = "Admin", accessStatus = "ok" } = {}) {
       custno: "C-003",
       custname: "Harbor Supply",
       address: "3 Bay St",
-      payterms: "COD",
+      payterm: "COD",
       status: "Inactive",
       stamp: "2026-01-02",
       is_deleted: false,
@@ -57,7 +57,7 @@ function createCustomerRoute({ role = "Admin", accessStatus = "ok" } = {}) {
       custno: "C-002",
       custname: "Acme Harbor",
       address: "2 Bay St",
-      payterms: "Net 15",
+      payterm: "Net 15",
       status: "Active",
       stamp: "2026-01-03",
       is_deleted: false,
@@ -152,6 +152,114 @@ function createCustomerRoute({ role = "Admin", accessStatus = "ok" } = {}) {
   );
 
   return { GET: route.GET, calls };
+}
+
+function createCustomerMutationRoute({
+  accessStatus = "ok",
+  allowedActions = ["ADD", "EDIT"],
+  initialRows = [],
+} = {}) {
+  const rows = initialRows.map((row) => ({ ...row }));
+  const calls = [];
+
+  function selectedRow(call, row) {
+    return Object.fromEntries(
+      call.columns.split(",").map((column) => [column, row[column]])
+    );
+  }
+
+  const admin = {
+    from(table) {
+      const call = {
+        table,
+        operation: "select",
+        filters: [],
+        columns: "",
+        values: null,
+      };
+      calls.push(call);
+
+      const query = {
+        select(columns) {
+          call.columns = columns;
+          return query;
+        },
+        eq(column, value) {
+          call.filters.push([column, value]);
+          return query;
+        },
+        insert(values) {
+          call.operation = "insert";
+          call.values = values;
+          return query;
+        },
+        update(values) {
+          call.operation = "update";
+          call.values = values;
+          return query;
+        },
+        maybeSingle() {
+          if (call.operation === "select") {
+            const row = rows.find((candidate) =>
+              call.filters.every(([column, value]) => candidate[column] === value)
+            );
+            return Promise.resolve({
+              data: row ? selectedRow(call, row) : null,
+              error: null,
+            });
+          }
+
+          if (call.operation === "insert") {
+            if (rows.some((row) => row.custno === call.values.custno)) {
+              return Promise.resolve({
+                data: null,
+                error: { code: "23505" },
+              });
+            }
+            const row = {
+              ...call.values,
+              status: "Active",
+              is_deleted: false,
+              stamp: "ADD test",
+            };
+            rows.push(row);
+            return Promise.resolve({ data: selectedRow(call, row), error: null });
+          }
+
+          const row = rows.find((candidate) =>
+            call.filters.every(([column, value]) => candidate[column] === value)
+          );
+          if (!row) return Promise.resolve({ data: null, error: null });
+          Object.assign(row, call.values, { stamp: "EDIT test" });
+          return Promise.resolve({ data: selectedRow(call, row), error: null });
+        },
+      };
+
+      return query;
+    },
+  };
+
+  const route = loadTypeScript(
+    fileURLToPath(new URL("../app/api/customers/route.ts", import.meta.url)),
+    {
+      "next/server": {
+        NextResponse: {
+          json: (body, init) => Response.json(body, init),
+        },
+      },
+      "@/lib/require-right": {
+        requireRight: async (_module, action) => {
+          if (accessStatus !== "ok") return { status: accessStatus };
+          if (action && !allowedActions.includes(action)) {
+            return { status: "forbidden" };
+          }
+          return { status: "ok", role: "Admin", admin };
+        },
+      },
+    }
+  );
+
+  return { POST: route.POST, PUT: route.PUT, calls, rows };
 }
 
 const listRecords = [
@@ -322,7 +430,7 @@ test("customer API searches address and payment terms", async () => {
 
   assert.deepEqual(
     addressRoute.calls.map((call) => call.searches[0]?.[0]),
-    ["custno", "custname", "address", "payterms"]
+    ["custno", "custname", "address", "payterm"]
   );
 });
 
@@ -374,4 +482,262 @@ test("customer API keeps unauthenticated and unauthorized access blocked", async
       (customer) => !("status" in customer) && !("stamp" in customer)
     )
   );
+});
+
+test("customer creation writes all required fields to the constrained payterm column", async () => {
+  const route = createCustomerMutationRoute();
+  const response = await route.POST(
+    new Request("http://localhost/api/customers", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        customer_id: "C-011",
+        customer_name: "New Customer",
+        customer_address: "11 Main Street",
+        terms: "Net 30",
+      }),
+    })
+  );
+  const body = await response.json();
+
+  assert.equal(response.status, 201);
+  assert.equal(body.customer.customer_id, "C-011");
+  assert.equal(body.customer.terms, "Net 30");
+  assert.deepEqual(route.calls[1].values, {
+    custno: "C-011",
+    custname: "New Customer",
+    address: "11 Main Street",
+    payterm: "Net 30",
+  });
+  assert.equal("payterms" in route.calls[1].values, false);
+  assert.equal("status" in route.calls[1].values, false);
+  assert.equal("is_deleted" in route.calls[1].values, false);
+});
+
+test("customer creation rejects duplicate numbers including deleted records", async () => {
+  const route = createCustomerMutationRoute({
+    initialRows: [{
+      custno: "C-011",
+      is_deleted: true,
+      status: "Inactive",
+    }],
+  });
+  const response = await route.POST(
+    new Request("http://localhost/api/customers", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        customer_id: "C-011",
+        customer_name: "Existing customer",
+        customer_address: "11 Main Street",
+        terms: "30D",
+      }),
+    })
+  );
+  const body = await response.json();
+
+  assert.equal(response.status, 409);
+  assert.equal(body.fieldErrors.customer_id, "This customer number is already in use.");
+  assert.equal(route.calls.length, 1);
+});
+
+test("customer mutations validate actual field lengths and constrained payment terms", async () => {
+  const validCustomer = {
+    customer_id: "C-013",
+    customer_name: "Valid customer",
+    customer_address: "13 Main Street",
+    terms: "30D",
+  };
+  const invalidPayloads = [
+    { ...validCustomer, customer_id: "C12345" },
+    { ...validCustomer, customer_name: "n".repeat(101) },
+    { ...validCustomer, customer_address: "a".repeat(201) },
+    { ...validCustomer, terms: "Net 60" },
+  ];
+
+  for (const payload of invalidPayloads) {
+    const route = createCustomerMutationRoute();
+    const response = await route.POST(
+      new Request("http://localhost/api/customers", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      })
+    );
+    const body = await response.json();
+
+    assert.equal(response.status, 400);
+    assert.equal(typeof body.error, "string");
+    assert.equal(route.calls.length, 0);
+    if (payload.customer_id === "C12345") {
+      assert.equal(
+        body.fieldErrors.customer_id,
+        "Customer number must be 5 characters or fewer."
+      );
+    }
+  }
+});
+
+test("customer create and edit require a nonblank name, address, and payment term", async () => {
+  const validCustomer = {
+    customer_id: "C-012",
+    customer_name: "Valid customer",
+    customer_address: "12 Main Street",
+    terms: "30D",
+  };
+  const invalidPayloads = [
+    { customer_id: "C-012", customer_address: "12 Main Street", terms: "30D" },
+    { ...validCustomer, customer_name: " " },
+    { customer_id: "C-012", customer_name: "Valid customer", terms: "30D" },
+    { ...validCustomer, customer_address: " " },
+    { customer_id: "C-012", customer_name: "Valid customer", customer_address: "12 Main Street" },
+    { ...validCustomer, terms: " " },
+  ];
+
+  for (const method of ["POST", "PUT"]) {
+    for (const payload of invalidPayloads) {
+      const route = createCustomerMutationRoute({
+        initialRows: method === "PUT" ? [{
+          custno: "C-012",
+          custname: "Valid customer",
+          address: "12 Main Street",
+          payterm: "30D",
+          status: "Active",
+          is_deleted: false,
+          stamp: "ADD test",
+        }] : [],
+      });
+      const mutation = method === "POST" ? route.POST : route.PUT;
+      const response = await mutation(
+        new Request("http://localhost/api/customers", {
+          method,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        })
+      );
+      const body = await response.json();
+
+      assert.equal(response.status, 400);
+      assert.ok(Object.keys(body.fieldErrors).length > 0);
+      assert.equal(route.calls.length, 0);
+    }
+  }
+});
+
+test("customer create and edit reject caller-supplied status and deletion fields", async () => {
+  const existingCustomer = {
+    custno: "C-010",
+    custname: "Customer",
+    address: "Address",
+    payterm: "30D",
+    status: "Active",
+    is_deleted: false,
+    stamp: "ADD test",
+  };
+
+  for (const method of ["POST", "PUT"]) {
+    const route = createCustomerMutationRoute({
+      initialRows: method === "PUT" ? [existingCustomer] : [],
+    });
+    const mutation = method === "POST" ? route.POST : route.PUT;
+    const response = await mutation(
+      new Request("http://localhost/api/customers", {
+        method,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          customer_id: "C-010",
+          customer_name: "Customer",
+          customer_address: "Address",
+          terms: "30D",
+          status: "Inactive",
+          is_deleted: true,
+        }),
+      })
+    );
+
+    assert.equal(response.status, 400);
+    assert.equal(route.calls.length, 0);
+    if (method === "PUT") {
+      assert.deepEqual(route.rows[0], existingCustomer);
+    }
+  }
+});
+
+test("customer editing leaves the customer number and status fields unchanged", async () => {
+  const route = createCustomerMutationRoute({
+    initialRows: [{
+      custno: "C123456789",
+      custname: "Old Name",
+      address: "Old address",
+      payterm: "30D",
+      status: "Active",
+      is_deleted: false,
+      stamp: "ADD test",
+    }],
+  });
+  const response = await route.PUT(
+    new Request("http://localhost/api/customers", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        customer_id: "C123456789",
+        customer_name: "Updated Name",
+        customer_address: "New address",
+        terms: "Prepaid",
+      }),
+    })
+  );
+  const body = await response.json();
+  const update = route.calls[0];
+
+  assert.equal(response.status, 200);
+  assert.equal(body.customer.customer_name, "Updated Name");
+  assert.equal(body.customer.terms, "Prepaid");
+  assert.deepEqual(update.values, {
+    custname: "Updated Name",
+    address: "New address",
+    payterm: "Prepaid",
+  });
+  assert.deepEqual(update.filters, [
+    ["custno", "C123456789"],
+    ["is_deleted", false],
+    ["status", "Active"],
+  ]);
+  assert.equal(route.rows[0].custno, "C123456789");
+  assert.equal(route.rows[0].status, "Active");
+  assert.equal(route.rows[0].is_deleted, false);
+});
+
+test("customer create and edit APIs reject requests without the matching right", async () => {
+  for (const accessStatus of ["unauthenticated", "forbidden"]) {
+    for (const [method, expectedStatus] of [
+      ["POST", accessStatus === "unauthenticated" ? 401 : 403],
+      ["PUT", accessStatus === "unauthenticated" ? 401 : 403],
+    ]) {
+      const route = createCustomerMutationRoute({ accessStatus });
+      const response = await route[method](
+        new Request("http://localhost/api/customers", {
+          method,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ customer_id: "C-014" }),
+        })
+      );
+
+      assert.equal(response.status, expectedStatus);
+      assert.equal(route.calls.length, 0);
+    }
+  }
+
+  const missingEditRight = createCustomerMutationRoute({
+    allowedActions: ["ADD"],
+  });
+  const editResponse = await missingEditRight.PUT(
+    new Request("http://localhost/api/customers", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ customer_id: "C-010" }),
+    })
+  );
+  assert.equal(editResponse.status, 403);
+  assert.equal(missingEditRight.calls.length, 0);
 });

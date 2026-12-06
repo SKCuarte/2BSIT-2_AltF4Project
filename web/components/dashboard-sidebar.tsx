@@ -26,7 +26,7 @@ export function DashboardSidebar({
   const links = [
     { name: "Dashboard", href: "/dashboard" },
     ...MODULES.filter((module) => access.role === "Admin" || hasRight(access, module.code)).map((module) => ({
-      name: module.name,
+      name: module.code === "CUSTOMER" ? "Customer" : module.name,
       href: `/dashboard/${module.slug}`,
     })),
     ...(access.role === "Superadmin" || access.role === "Admin"
