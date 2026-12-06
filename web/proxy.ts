@@ -116,8 +116,12 @@ export async function proxy(request: NextRequest) {
 
   if (profileError) {
     console.error("Authentication profile lookup failed:", {
-      code: profileError.code,
-    });
+  name: profileError.name,
+  message: profileError.message,
+  code: profileError.code,
+  details: profileError.details,
+  hint: profileError.hint,
+});
     if (isLoginPage) return response;
     if (isApi) return copyCookies(response, NextResponse.json({ error: "Access verification is unavailable." }, { status: 503 }));
     return new NextResponse("Unable to verify your account. Please try again.", {
@@ -165,7 +169,9 @@ export async function proxy(request: NextRequest) {
     }
     const allowed = access.status === "ok" && (
       requirement ? !requirement.unsupported &&
-        (isApi ? canAccessModuleData(access, requirement.module) : hasRight(access, requirement.module)) :
+        (isApi
+          ? canAccessModuleData(access, requirement.module, requirement.action)
+          : hasRight(access, requirement.module)) :
       isUsers ? access.role === "Superadmin" || access.role === "Admin" :
       access.role === "Superadmin"
     );
