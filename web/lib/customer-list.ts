@@ -3,6 +3,8 @@ export type CustomerStatusFilter = "active" | "inactive" | "all";
 export type CustomerListItem = {
   customer_id: string;
   customer_name: string;
+  customer_address?: string | null;
+  terms?: string | null;
   status?: string;
 };
 

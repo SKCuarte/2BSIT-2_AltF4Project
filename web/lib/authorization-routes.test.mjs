@@ -177,8 +177,8 @@ test("module API proxy checks authenticated roles, grants, account state, and ma
     ["User without grant", { hasGrant: false }, "/api/customers", "GET", 403],
     ["User with active grant", {}, "/api/customers", "GET", 200],
     ["User with inactive grant", { grantStatus: "Inactive" }, "/api/customers", "GET", 403],
-    ["Admin without grant", { role: "Admin", hasGrant: false }, "/api/customers", "GET", 403],
-    ["Admin with grant", { role: "Admin", hasGrant: true }, "/api/customers", "GET", 403],
+    ["Admin without grant has implicit Customer access", { role: "Admin", hasGrant: false }, "/api/customers", "GET", 200],
+    ["Admin with grant has Customer access", { role: "Admin", hasGrant: true }, "/api/customers", "GET", 200],
     ["Admin sees unavailable module", { role: "Admin", hasGrant: false }, "/dashboard/customers", "GET", 200],
     ["Superadmin", { role: "Superadmin", hasGrant: false }, "/api/customers", "GET", 200],
     ["inactive account", { status: "Inactive" }, "/api/customers", "GET", 401],
@@ -188,7 +188,8 @@ test("module API proxy checks authenticated roles, grants, account state, and ma
     ["password change required", { mustChangePassword: true }, "/api/customers", "GET", 403],
     ["inactive module", { role: "Superadmin", moduleActive: false }, "/api/customers", "GET", 403],
     ["unmapped nested API", {}, "/api/customers/1", "GET", 403],
-    ["unauthorized mutation", {}, "/api/customers", "POST", 403],
+    ["User without EDIT right", {}, "/api/customers", "PUT", 403],
+    ["unauthorized mutation", { hasGrant: false }, "/api/customers", "POST", 403],
   ];
   for (const [label, options, path, method, expected] of cases) {
     await t.test(label, async () => {
@@ -527,10 +528,10 @@ test("user management page permits eligible administrators only in the proxy", a
   }
 });
 
-test("Admin cannot access unfinished module APIs through direct requests", async () => {
+test("Admin cannot access unfinished non-Customer module APIs through direct requests", async () => {
   const { imports } = fixture({ role: "Admin", hasGrant: true });
   const { proxy } = loadRoute("proxy.ts", imports);
-  for (const slug of ["customers", "products", "human-resources", "sales", "reports"]) {
+  for (const slug of ["products", "human-resources", "sales", "reports"]) {
     for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE"]) {
       for (const suffix of ["", "/1"]) {
         const response = await proxy(request(`/api/${slug}${suffix}`, method));
@@ -540,15 +541,30 @@ test("Admin cannot access unfinished module APIs through direct requests", async
   }
 });
 
-test("server-side right checks deny Admin data access even with implicit rights", async () => {
-  for (const [role, expected] of [["Admin", "forbidden"], ["Superadmin", "ok"], ["User", "ok"]]) {
-    const { imports } = fixture({ role, hasGrant: true });
-    const { requireRight } = loadRoute("lib/require-right.ts", imports);
-    assert.equal((await requireRight("CUSTOMER", "ADD")).status, expected, role);
-  }
+test("server-side right checks enforce Customer actions and keep Admin non-Customer data denied", async () => {
+  const adminFixture = fixture({ role: "Admin", hasGrant: false });
+  adminFixture.data.module.push({ id: 2, code: "PRODUCT", status: "Active" });
+  adminFixture.data.rights.push(
+    { id: 2, module_id: 1, action: "EDIT", label: "Edit Customer", sort_order: 2, status: "Active" },
+    { id: 3, module_id: 2, action: "ADD", label: "Add Product", sort_order: 1, status: "Active" },
+  );
+  const adminRights = loadRoute("lib/require-right.ts", adminFixture.imports).requireRight;
+
+  assert.equal((await adminRights("CUSTOMER", "ADD")).status, "ok");
+  assert.equal((await adminRights("CUSTOMER", "EDIT")).status, "ok");
+  assert.equal((await adminRights("PRODUCT", "ADD")).status, "forbidden");
+
+  const superadminFixture = fixture({ role: "Superadmin", hasGrant: false });
+  const superadminRights = loadRoute("lib/require-right.ts", superadminFixture.imports).requireRight;
+  assert.equal((await superadminRights("CUSTOMER", "ADD")).status, "ok");
+
+  const userFixture = fixture({ role: "User", hasGrant: true });
+  const userRights = loadRoute("lib/require-right.ts", userFixture.imports).requireRight;
+  assert.equal((await userRights("CUSTOMER", "ADD")).status, "ok");
+  assert.equal((await userRights("CUSTOMER", "EDIT")).status, "forbidden");
 });
 
-test("Admin direct module pages render protected dynamic placeholders without business data", async () => {
+test("Customer page renders CustomerList while other direct module pages render placeholders", async () => {
   const { imports, data } = fixture({ role: "Admin", hasGrant: false });
   data.module = dashboardPolicy.MODULES.map((module, index) => ({
     id: index + 1, code: module.code, status: "Active",
@@ -571,9 +587,31 @@ test("Admin direct module pages render protected dynamic placeholders without bu
   };
   imports["@/lib/require-right"] = { getDashboardAccess: async () => access };
   imports["@/components/dashboard-sidebar"] = { DashboardSidebar: () => null };
+  imports["@/components/customer-list"] = {
+    CustomerList: ({ role, canAddCustomer, canEditCustomer }) =>
+      React.createElement(
+        "section",
+        {
+          "data-customer-list": "true",
+          "data-role": role,
+          "data-can-add": String(canAddCustomer),
+          "data-can-edit": String(canEditCustomer),
+        },
+        "Customer Management"
+      ),
+  };
   const page = loadRoute("app/dashboard/[module]/page.tsx", imports).default;
   for (const entry of dashboardPolicy.MODULES) {
     const html = renderToStaticMarkup(await page({ params: Promise.resolve({ module: entry.slug }) }));
+    if (entry.code === "CUSTOMER") {
+      assert.match(html, /data-customer-list="true"/);
+      assert.match(html, /data-role="Admin"/);
+      assert.match(html, /data-can-add="false"/);
+      assert.match(html, /data-can-edit="false"/);
+      assert.match(html, /Customer Management/);
+      assert.doesNotMatch(html, /Module operations and reports are not implemented yet/);
+      continue;
+    }
     assert.match(html, new RegExp(entry.description));
     assert.match(html, new RegExp(`View ${entry.name}`));
     assert.match(html, /These are permission assignments, not available actions/);
