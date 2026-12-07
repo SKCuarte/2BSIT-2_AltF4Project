@@ -2,13 +2,25 @@
 
 Add forward-only PostgreSQL migrations here as `NNN_description.sql` (for example, `001_create_users.sql`).
 Files are applied in lexical filename order and each file plus its tracking row commits in one transaction.
- Migrations `001` and `002` create and seed the HOPE base tables, `003` creates the role/rights catalogue,
+Migrations `001` and `002` create and seed the HOPE base tables, `003` creates the role/rights catalogue,
 `004` links profiles to Supabase Auth, `005` gates effective rights on application approval, `006` protects
- user-management tables from direct API-role writes, and `007` creates protected password reset/setup tokens.
- Migration `017` adds the approval notification outbox and setup-token tables; `018` adds recoverable setup-
+user-management tables from direct API-role writes, and `007` creates protected password reset/setup tokens.
+Migration `017` adds the approval notification outbox and setup-token tables; `018` adds recoverable setup-
 token redemption around the external Supabase Auth password update; `024` extends that same outbox to
- rejection notices, snapshots registered recipients, and allows unverified manual registrations to be approved
- using the email setup link as the verification step.
+rejection notices, snapshots registered recipients, and allows unverified manual registrations to be approved
+using the email setup link as the verification step.
+
+Migration `031_active_customer_product_views.sql` creates the active Customer and Product views and
+lookup indexes. Migration `032_active_view_role_permissions.sql` applies the approved-role and module-right
+access rules to those views, denies direct table access to `anon` and `authenticated`, and preserves
+server-only `service_role` reads. The CI workflow runs `db/verification/active_views_verification.sql`
+after all migrations; it checks active fixture counts, view filtering, lookup indexes, and role access.
+
+The effective-rights migrations originally proposed in #107 are present on main. Migration `021` grants
+eligible Admins implicit active rights, so `032_active_view_role_permissions.sql` uses the current
+`v_user_effective_rights` policy for Customer access and the verification covers implicit Admin access.
+Migrations `016` through `030` are occupied, so #115 uses `031` and `032` rather than renumbering
+existing migrations. Apply migrations in lexical filename order and rerun CI after syncing with main.
 
 Never change or remove an applied migration. Add a new numbered migration instead. Do not put `BEGIN` or `COMMIT` inside migration files; the runner owns the transaction. Audit logging objects are excluded here and reserved for Task 6.
 
