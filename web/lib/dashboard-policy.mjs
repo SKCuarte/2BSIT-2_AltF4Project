@@ -132,6 +132,20 @@ export function routeRequirement(pathname, method) {
     };
   }
 
+  if (entry.code === "PRODUCT" && pathname.startsWith("/api/") && !match[2]) {
+    const productActions = {
+      POST: "ADD",
+      PUT: "EDIT",
+    };
+    const action = productActions[method];
+    const supported = ["GET", "HEAD"].includes(method) || Boolean(action);
+    return {
+      module: entry.code,
+      ...(action ? { action } : {}),
+      unsupported: !supported,
+    };
+  }
+
   return {
     module: entry.code,
     // Other module writes and nested routes must be explicitly mapped.

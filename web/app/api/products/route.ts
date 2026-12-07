@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireRight } from "@/lib/require-right";
+import { PRODUCT_UNITS } from "@/lib/product-list";
 
 const MAX_SEARCH_LENGTH = 100;
 const PRODUCT_SEARCH_COLUMNS = ["prodcode", "description", "unit"] as const;
+const MAX_PRODUCT_CODE_LENGTH = 6;
+const MAX_DESCRIPTION_LENGTH = 30;
 
 type ProductListRow = {
   product_id: string;
@@ -67,6 +70,148 @@ function escapeLikePattern(value: string) {
 function invalidProductList() {
   return NextResponse.json(
     { error: "Unable to load products. Please try again." },
+    { status: 503 }
+  );
+}
+
+type ProductMutationInput = {
+  product_code: string;
+  description: string;
+  unit: string;
+};
+
+type ProductFieldErrors = Partial<Record<keyof ProductMutationInput, string>>;
+
+function characterLength(value: string) {
+  return Array.from(value).length;
+}
+
+function parseProductMutation(value: unknown):
+  | { input: ProductMutationInput; fieldErrors: ProductFieldErrors }
+  | { input: null; fieldErrors: ProductFieldErrors } {
+  const fieldErrors: ProductFieldErrors = {};
+  const allowedFields = new Set(["product_code", "description", "unit"]);
+  if (!isRecord(value) || Object.keys(value).some((field) => !allowedFields.has(field))) {
+    return { input: null, fieldErrors };
+  }
+
+  const productCode =
+    typeof value.product_code === "string" ? value.product_code.trim() : "";
+  if (!productCode) {
+    fieldErrors.product_code = "Product Code is required.";
+  } else if (
+    characterLength(productCode) > MAX_PRODUCT_CODE_LENGTH ||
+    productCode.includes("\u0000")
+  ) {
+    fieldErrors.product_code =
+      `Product Code must be ${MAX_PRODUCT_CODE_LENGTH} characters or fewer.`;
+  }
+
+  const description =
+    typeof value.description === "string" ? value.description.trim() : "";
+  if (!description) {
+    fieldErrors.description = "Description is required.";
+  } else if (
+    characterLength(description) > MAX_DESCRIPTION_LENGTH ||
+    description.includes("\u0000")
+  ) {
+    fieldErrors.description =
+      `Description must be ${MAX_DESCRIPTION_LENGTH} characters or fewer.`;
+  }
+
+  const unit =
+    typeof value.unit === "string" ? value.unit.trim() : "";
+  if (!unit) {
+    fieldErrors.unit = "Unit is required.";
+  } else if (!PRODUCT_UNITS.includes(unit)) {
+    fieldErrors.unit = "Select one of the allowed unit values.";
+  }
+
+  if (Object.keys(fieldErrors).length > 0) {
+    return { input: null, fieldErrors };
+  }
+
+  return {
+    input: { product_code: productCode, description, unit },
+    fieldErrors,
+  };
+}
+
+function mutationAuthorizationError(
+  authorization: Exclude<
+    Awaited<ReturnType<typeof requireRight>>,
+    { status: "ok" }
+  >
+) {
+  const status =
+    authorization.status === "unauthenticated"
+      ? 401
+      : authorization.status === "unavailable"
+        ? 503
+        : 403;
+
+  return NextResponse.json(
+    {
+      error:
+        status === 401
+          ? "Sign in to change products."
+          : status === 403
+            ? "You do not have permission to change products."
+            : "Product access is temporarily unavailable.",
+    },
+    { status }
+  );
+}
+
+async function readMutationBody(request: Request) {
+  try {
+    return { body: await request.json(), error: null };
+  } catch (error) {
+    if (error instanceof SyntaxError || error instanceof TypeError) {
+      return { body: null, error: "Submit valid product data." };
+    }
+    throw error;
+  }
+}
+
+function mutationColumns(role: "User" | "Admin" | "Superadmin") {
+  return role === "Admin" || role === "Superadmin"
+    ? "prodcode,description,unit,is_deleted,status,stamp"
+    : "prodcode,description,unit";
+}
+
+function databaseMutationError(operation: "create" | "edit", code: string | undefined) {
+  if (code === "23505") {
+    return NextResponse.json(
+      {
+        error: "A product with this code already exists.",
+        fieldErrors: {
+          product_code: "This Product Code is already in use.",
+        },
+      },
+      { status: 409 }
+    );
+  }
+  if (code === "23514") {
+    return NextResponse.json(
+      { error: "Check the product fields and try again." },
+      { status: 400 }
+    );
+  }
+  if (code === "22001") {
+    return NextResponse.json(
+      { error: "One or more product fields exceed the allowed length." },
+      { status: 400 }
+    );
+  }
+
+  console.error(`Product ${operation} query failed:`, {
+    code: code ?? "unknown",
+  });
+  return NextResponse.json(
+    {
+      error: `Unable to ${operation === "create" ? "add" : "save"} this product. Please try again.`,
+    },
     { status: 503 }
   );
 }
@@ -258,4 +403,163 @@ export async function GET(request: Request) {
     { products: productsWithPrices },
     { headers: { "Cache-Control": "private, no-store" } }
   );
+}
+
+export async function POST(request: Request) {
+  const authorization = await requireRight("PRODUCT", "ADD");
+  if (authorization.status !== "ok") {
+    return mutationAuthorizationError(authorization);
+  }
+
+  const parsedBody = await readMutationBody(request);
+  if (parsedBody.error) {
+    return NextResponse.json({ error: parsedBody.error }, { status: 400 });
+  }
+
+  const parsed = parseProductMutation(parsedBody.body);
+  if (!parsed.input) {
+    return NextResponse.json(
+      {
+        error: "Correct the highlighted product fields.",
+        fieldErrors: parsed.fieldErrors,
+      },
+      { status: 400 }
+    );
+  }
+
+  const { admin, role } = authorization;
+  let existing;
+  try {
+    existing = await admin
+      .from("product")
+      .select("prodcode")
+      .eq("prodcode", parsed.input.product_code)
+      .maybeSingle();
+  } catch {
+    console.error("Product duplicate check failed.");
+    return NextResponse.json(
+      { error: "Unable to verify the Product Code. Please try again." },
+      { status: 503 }
+    );
+  }
+
+  if (existing.error) {
+    console.error("Product duplicate check failed:", {
+      code: existing.error.code ?? "unknown",
+    });
+    return NextResponse.json(
+      { error: "Unable to verify the Product Code. Please try again." },
+      { status: 503 }
+    );
+  }
+  if (existing.data) {
+    return NextResponse.json(
+      {
+        error: "A product with this code already exists.",
+        fieldErrors: {
+          product_code: "This Product Code is already in use.",
+        },
+      },
+      { status: 409 }
+    );
+  }
+
+  let result;
+  try {
+    result = await admin
+      .from("product")
+      .insert({
+        prodcode: parsed.input.product_code,
+        description: parsed.input.description,
+        unit: parsed.input.unit,
+      })
+      .select(mutationColumns(role))
+      .maybeSingle();
+  } catch {
+    console.error("Product create query failed.");
+    return NextResponse.json(
+      { error: "Unable to add this product. Please try again." },
+      { status: 503 }
+    );
+  }
+
+  if (result.error) {
+    return databaseMutationError("create", result.error.code);
+  }
+
+  const product = projectProduct(result.data, role === "Admin" || role === "Superadmin");
+  if (!product) {
+    console.error("Product create query returned an invalid row.");
+    return NextResponse.json(
+      { error: "Unable to add this product. Please try again." },
+      { status: 503 }
+    );
+  }
+
+  return NextResponse.json({ product }, { status: 201 });
+}
+
+export async function PUT(request: Request) {
+  const authorization = await requireRight("PRODUCT", "EDIT");
+  if (authorization.status !== "ok") {
+    return mutationAuthorizationError(authorization);
+  }
+
+  const parsedBody = await readMutationBody(request);
+  if (parsedBody.error) {
+    return NextResponse.json({ error: parsedBody.error }, { status: 400 });
+  }
+
+  const parsed = parseProductMutation(parsedBody.body);
+  if (!parsed.input) {
+    return NextResponse.json(
+      {
+        error: "Correct the highlighted product fields.",
+        fieldErrors: parsed.fieldErrors,
+      },
+      { status: 400 }
+    );
+  }
+
+  const { admin, role } = authorization;
+  let result;
+  try {
+    result = await admin
+      .from("product")
+      .update({
+        description: parsed.input.description,
+        unit: parsed.input.unit,
+      })
+      .eq("prodcode", parsed.input.product_code)
+      .eq("is_deleted", false)
+      .select(mutationColumns(role))
+      .maybeSingle();
+  } catch {
+    console.error("Product edit query failed.");
+    return NextResponse.json(
+      { error: "Unable to save this product. Please try again." },
+      { status: 503 }
+    );
+  }
+
+  if (result.error) {
+    return databaseMutationError("edit", result.error.code);
+  }
+  if (!result.data) {
+    return NextResponse.json(
+      { error: "This active product could not be found. Refresh the list and try again." },
+      { status: 404 }
+    );
+  }
+
+  const product = projectProduct(result.data, role === "Admin" || role === "Superadmin");
+  if (!product) {
+    console.error("Product edit query returned an invalid row.");
+    return NextResponse.json(
+      { error: "Unable to save this product. Please try again." },
+      { status: 503 }
+    );
+  }
+
+  return NextResponse.json({ product });
 }
