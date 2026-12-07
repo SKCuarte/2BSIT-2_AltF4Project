@@ -27,6 +27,9 @@ function renderModulePage(access, slug = "sales") {
     "@/components/customer-list": {
       CustomerList: ({ role }) => React.createElement("section", null, `Customer list for ${role}`),
     },
+    "@/components/product-list": {
+      ProductList: ({ role }) => React.createElement("section", null, `Product list for ${role}`),
+    },
     "@/lib/dashboard-policy.mjs": dashboardPolicy,
     "@/lib/require-right": { getDashboardAccess: async () => access },
   };
@@ -106,6 +109,23 @@ test("module placeholder follows the existing implicit Admin catalogue rights", 
   assert.match(html, /Your effective permissions/);
   assert.match(html, /Add Sale/);
   assert.match(html, /Delete Sale/);
+});
+
+test("Product module renders the Product list for an assigned user", async () => {
+  const page = await renderModulePage({
+    status: "ok",
+    role: "User",
+    catalogue: [
+      { id: "1", module: "PRODUCT", action: "EDIT", label: "Edit Product" },
+    ],
+    grants: [
+      { id: "1", module: "PRODUCT", action: "EDIT", label: "Edit Product" },
+    ],
+  }, "products");
+  const html = require("react-dom/server").renderToStaticMarkup(page);
+
+  assert.match(html, /Product list for User/);
+  assert.doesNotMatch(html, /Module operations and reports are not implemented yet\./);
 });
 
 test("unauthenticated module access redirects to sign in", async () => {

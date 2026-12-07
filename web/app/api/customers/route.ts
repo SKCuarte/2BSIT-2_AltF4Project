@@ -16,6 +16,7 @@ type CustomerListRow = {
   terms: string | null;
   status?: string;
   stamp?: string;
+  is_deleted?: boolean;
 };
 
 type CustomerQueryResult = {
@@ -25,7 +26,8 @@ type CustomerQueryResult = {
 
 function projectCustomer(
   value: unknown,
-  includeAdministrativeFields: boolean
+  includeAdministrativeFields: boolean,
+  includeDeletionState = false
 ): CustomerListRow | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return null;
@@ -66,6 +68,12 @@ function projectCustomer(
 
   customer.status = value.status;
   customer.stamp = value.stamp ?? "";
+  if (includeDeletionState) {
+    if (!("is_deleted" in value) || typeof value.is_deleted !== "boolean") {
+      return null;
+    }
+    customer.is_deleted = value.is_deleted;
+  }
 
   return customer;
 }
@@ -301,11 +309,21 @@ export async function GET(request: Request) {
   const role = authorization.role;
   const params = new URL(request.url).searchParams;
 
-  const statusFilter = (params.get("status") ?? "active").toLowerCase();
+  const deletionFilter = (params.get("deletion") ?? "active").toLowerCase();
+  const statusFilter = (
+    params.get("status") ?? (deletionFilter === "inactive" ? "all" : "active")
+  ).toLowerCase();
 
   if (!["active", "inactive", "all"].includes(statusFilter)) {
     return NextResponse.json(
       { error: "Select a valid customer status filter." },
+      { status: 400 }
+    );
+  }
+
+  if (!["active", "inactive", "all"].includes(deletionFilter)) {
+    return NextResponse.json(
+      { error: "Select a valid customer deletion filter." },
       { status: 400 }
     );
   }
@@ -325,7 +343,10 @@ export async function GET(request: Request) {
   const canViewAdministrativeFields =
     role === "Admin" || role === "Superadmin";
 
-  if (!canViewAdministrativeFields && statusFilter !== "active") {
+  if (
+    !canViewAdministrativeFields &&
+    (statusFilter !== "active" || deletionFilter !== "active")
+  ) {
     return NextResponse.json(
       {
         error:
@@ -345,7 +366,7 @@ export async function GET(request: Request) {
   const searchPattern = `%${escapeLikePattern(search)}%`;
 
   const columns = canViewAdministrativeFields
-    ? "custno,custname,address,payterm,status,stamp"
+    ? "custno,custname,address,payterm,status,stamp,is_deleted"
     : "custno,custname,address,payterm";
 
   async function customerQuery(
@@ -353,8 +374,11 @@ export async function GET(request: Request) {
   ): Promise<CustomerQueryResult> {
     let query = admin
       .from("customer")
-      .select(columns)
-      .eq("is_deleted", false);
+      .select(columns);
+
+    if (deletionFilter !== "all") {
+      query = query.eq("is_deleted", deletionFilter === "inactive");
+    }
 
     if (databaseStatus) {
       query = query.eq("status", databaseStatus);
@@ -413,6 +437,7 @@ export async function GET(request: Request) {
     for (const row of result.data) {
       const customer = projectCustomer(
         row,
+        canViewAdministrativeFields,
         canViewAdministrativeFields
       );
 

@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import Link from "next/link";
 import { CustomerList } from "@/components/customer-list";
+import { ProductList } from "@/components/product-list";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
 import { getEffectiveModuleRights, MODULES } from "@/lib/dashboard-policy.mjs";
 import { getDashboardAccess } from "@/lib/require-right";
@@ -23,6 +24,11 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
   const canEditCustomer = permissions.some(
     (permission: { action: string }) => permission.action === "EDIT"
   );
+  const canDeleteCustomer = permissions.some(
+    (permission: { action: string }) => permission.action === "DELETE"
+  );
+  const canRestoreCustomer = access.status === "ok" &&
+    (access.role === "Admin" || access.role === "Superadmin");
   if (access.status === "unauthenticated") redirect("/login");
   if (access.status === "password") redirect("/login?error=setup_required");
   if (access.status === "forbidden" || (access.status === "ok" &&
@@ -45,8 +51,12 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
             <CustomerList
               canAddCustomer={canAddCustomer}
               canEditCustomer={canEditCustomer}
+              canDeleteCustomer={canDeleteCustomer}
+              canRestoreCustomer={canRestoreCustomer}
               role={access.role}
             />
+          ) : entry.code === "PRODUCT" ? (
+            <ProductList role={access.role} />
           ) : (
             <div className="dashboard-module-placeholder">
               <p>{entry.description}</p>

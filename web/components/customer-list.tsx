@@ -16,6 +16,7 @@ type Customer = {
   terms: string | null;
   status?: string;
   stamp?: string;
+  is_deleted?: boolean;
 };
 
 type CustomerForm = {
@@ -30,7 +31,11 @@ type CustomerFieldErrors = Partial<
   Record<"customer_id" | "customer_name" | "customer_address" | "terms", string>
 >;
 
-function isCustomerListResponse(value: unknown, includeAdministrativeFields: boolean): value is {
+function isCustomerListResponse(
+  value: unknown,
+  includeAdministrativeFields: boolean,
+  requireDeletionState = true
+): value is {
   customers: Customer[];
 } {
   return typeof value === "object" &&
@@ -50,8 +55,12 @@ function isCustomerListResponse(value: unknown, includeAdministrativeFields: boo
       (typeof customer.terms === "string" || customer.terms === null) &&
       (includeAdministrativeFields
         ? "status" in customer && typeof customer.status === "string" &&
-          "stamp" in customer && typeof customer.stamp === "string"
-        : !("status" in customer) && !("stamp" in customer))
+          "stamp" in customer && typeof customer.stamp === "string" &&
+          (requireDeletionState
+            ? "is_deleted" in customer && typeof customer.is_deleted === "boolean"
+            : !("is_deleted" in customer) || typeof customer.is_deleted === "boolean")
+        : !("status" in customer) && !("stamp" in customer) &&
+          !("is_deleted" in customer))
     );
 }
 
@@ -64,8 +73,18 @@ function isCustomerMutationResponse(
       "customer" in value &&
       isCustomerListResponse(
         { customers: [value.customer] },
-        includeAdministrativeFields
+          includeAdministrativeFields,
+          false
       );
+}
+
+function isCustomerTransitionResponse(
+  value: unknown
+): value is { customer_id: string } {
+  return typeof value === "object" &&
+    value !== null &&
+    "customer_id" in value &&
+    typeof value.customer_id === "string";
 }
 
 function isErrorResponse(value: unknown): value is { error: string } {
@@ -89,10 +108,14 @@ export function CustomerList({
   role,
   canAddCustomer,
   canEditCustomer,
+  canDeleteCustomer,
+  canRestoreCustomer,
 }: {
   role: CustomerRole;
   canAddCustomer: boolean;
   canEditCustomer: boolean;
+  canDeleteCustomer: boolean;
+  canRestoreCustomer: boolean;
 }) {
   const canViewAdministrativeFields = role === "Admin" || role === "Superadmin";
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -105,6 +128,9 @@ export function CustomerList({
   const [formError, setFormError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const [transitioningCustomerId, setTransitioningCustomerId] = useState<string | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -115,6 +141,7 @@ export function CustomerList({
       setErrorMessage("");
       const params = new URLSearchParams({
         status: canViewAdministrativeFields ? "all" : "active",
+        deletion: canViewAdministrativeFields ? "all" : "active",
       });
 
       try {
@@ -159,9 +186,16 @@ export function CustomerList({
       cancelled = true;
       controller.abort();
     };
-  }, [canViewAdministrativeFields]);
+  }, [canViewAdministrativeFields, refreshVersion]);
 
-  const visibleCustomers = filterCustomers(customers, status, search);
+  const deletionFilter =
+    status === "active" ? "active" : status === "inactive" ? "inactive" : "all";
+  const visibleCustomers = filterCustomers(
+    customers,
+    status,
+    search,
+    deletionFilter
+  );
   const customerCounts = getCustomerStatusCounts(customers);
   const countLabel = loading || errorMessage ? "—" : undefined;
   const trimmedSearch = search.trim();
@@ -274,6 +308,68 @@ export function CustomerList({
       setFormError("Unable to save this customer. Please check your connection and try again.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function transitionCustomer(
+    customer: Customer,
+    action: "delete" | "restore"
+  ) {
+    if (transitioningCustomerId) return;
+    const actionLabel = action === "delete" ? "deactivate" : "restore";
+    if (!window.confirm(
+      action === "delete"
+        ? `Deactivate ${customer.customer_name}? Active Sales may prevent this change.`
+        : `Restore ${customer.customer_name} to the active customer list?`
+    )) {
+      return;
+    }
+
+    setTransitioningCustomerId(customer.customer_id);
+    setActionError("");
+    setSuccessMessage("");
+    try {
+      const response = await fetch(
+        `/api/customers/${encodeURIComponent(customer.customer_id)}`,
+        {
+          method: action === "delete" ? "DELETE" : "PATCH",
+          ...(action === "restore"
+            ? {
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ is_deleted: false }),
+            }
+            : {}),
+        }
+      );
+      const result: unknown = await response.json();
+
+      if (!response.ok) {
+        setActionError(
+          isErrorResponse(result)
+            ? result.error
+            : `Unable to ${actionLabel} this customer. Please try again.`
+        );
+        return;
+      }
+
+      if (
+        !isCustomerTransitionResponse(result) ||
+        result.customer_id !== customer.customer_id
+      ) {
+        setActionError("The customer update response was invalid. Refresh the list and try again.");
+        return;
+      }
+
+      setSuccessMessage(
+        action === "delete" ? "Customer deactivated." : "Customer restored."
+      );
+      setRefreshVersion((current) => current + 1);
+    } catch {
+      setActionError(
+        `Unable to ${actionLabel} this customer. Please check your connection and try again.`
+      );
+    } finally {
+      setTransitioningCustomerId(null);
     }
   }
 
@@ -458,6 +554,7 @@ export function CustomerList({
       </div>
 
       {successMessage && <p className="um-customer-success" role="status">{successMessage}</p>}
+      {actionError && <p className="msg" role="alert">{actionError}</p>}
       <div className="um-customer-controls">
         {hasActiveFilters && (
           <button className="um-customer-clear" onClick={clearFilters} type="button">
@@ -527,39 +624,39 @@ export function CustomerList({
                     )}
                     <td>
                       <div aria-label={`Actions for ${customer.customer_name}`} className="um-actions">
-                        {customer.status === "Active" || customer.status === undefined ? (
-                          <>
-                            {canEditCustomer && (
-                              <button
-                                aria-label={`Edit ${customer.customer_name}`}
-                                className="um-action um-action-edit"
-                                onClick={() => openEditForm(customer)}
-                                type="button"
-                              >
-                                Edit
-                              </button>
-                            )}
-                            {customer.status === "Active" && (
-                              <button
-                                aria-label={`Delete ${customer.customer_name}`}
-                                className="um-action um-action-block"
-                                disabled
-                                type="button"
-                              >
-                                Delete
-                              </button>
-                            )}
-                          </>
-                        ) : customer.status === "Inactive" ? (
+                        {(customer.status === "Active" || customer.status === undefined) &&
+                          canEditCustomer && (
+                            <button
+                              aria-label={`Edit ${customer.customer_name}`}
+                              className="um-action um-action-edit"
+                              onClick={() => openEditForm(customer)}
+                              type="button"
+                            >
+                              Edit
+                            </button>
+                          )}
+                        {!customer.is_deleted && canDeleteCustomer && (
+                          <button
+                            aria-label={`Delete ${customer.customer_name}`}
+                            className="um-action um-action-block"
+                            disabled={transitioningCustomerId !== null}
+                            onClick={() => void transitionCustomer(customer, "delete")}
+                            type="button"
+                          >
+                            {transitioningCustomerId === customer.customer_id ? "Deleting…" : "Delete"}
+                          </button>
+                        )}
+                        {customer.is_deleted === true && canRestoreCustomer && (
                           <button
                             aria-label={`Restore ${customer.customer_name}`}
                             className="um-action um-action-unblock"
-                            disabled
+                            disabled={transitioningCustomerId !== null}
+                            onClick={() => void transitionCustomer(customer, "restore")}
                             type="button"
                           >
-                            Restore
+                            {transitioningCustomerId === customer.customer_id ? "Restoring…" : "Restore"}
                           </button>
-                        ) : null}
+                        )}
                       </div>
                     </td>
                   </tr>

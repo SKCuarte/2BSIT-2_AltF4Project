@@ -76,7 +76,11 @@ export function getEffectiveModuleRights(access, module) {
 }
 
 export function canAccessModuleData(access, module, action) {
-  return (module === "CUSTOMER" || access.role !== "Admin") &&
+  return (
+    module === "CUSTOMER" ||
+    module === "PRODUCT" ||
+    access.role !== "Admin"
+  ) &&
     hasRight(access, module, action);
 }
 
@@ -90,6 +94,27 @@ export function routeRequirement(pathname, method) {
   const entry = MODULES.find((item) => item.slug === match[1]);
 
   if (!entry) return null;
+
+  if (entry.code === "CUSTOMER" && pathname.startsWith("/api/")) {
+    if (/^\/api\/customers\/[^/]+$/.test(pathname)) {
+      if (method === "DELETE") {
+        return {
+          module: entry.code,
+          action: "DELETE",
+          unsupported: false,
+        };
+      }
+      if (method === "PATCH") {
+        return {
+          module: entry.code,
+          action: "DELETE",
+          adminOnly: true,
+          unsupported: false,
+        };
+      }
+      return { module: entry.code, unsupported: true };
+    }
+  }
 
   if (entry.code === "CUSTOMER" && pathname.startsWith("/api/") && !match[2]) {
     const customerActions = {

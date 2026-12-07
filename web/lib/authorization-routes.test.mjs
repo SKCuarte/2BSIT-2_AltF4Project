@@ -46,6 +46,7 @@ function fixture(options = {}) {
     role = "User", signedIn = true, status = "Active", approval = "Approved",
     blocked = false, mustChangePassword = false, moduleActive = true,
     grantStatus = "Active", hasGrant = true, statusColumnMissing = false,
+    grantActions = ["ADD"],
   } = options;
   const calls = [];
   const account = { id: 7, role_id: 1, status, is_blocked: blocked, approval_status: approval };
@@ -53,11 +54,18 @@ function fixture(options = {}) {
     app_user: [account],
     role: [{ id: 1, name: role, status: "Active" }],
     module: [{ id: 1, code: "CUSTOMER", status: moduleActive ? "Active" : "Inactive" }],
-    rights: [{
-      id: 1, module_id: 1, action: "ADD", label: "Add Customer",
-      sort_order: 1, status: "Active",
-    }],
-    user_permission: hasGrant ? [{ user_id: 7, right_id: 1, status: grantStatus }] : [],
+    rights: [
+      { id: 1, module_id: 1, action: "ADD", label: "Add Customer", sort_order: 1, status: "Active" },
+      { id: 2, module_id: 1, action: "EDIT", label: "Edit Customer", sort_order: 2, status: "Active" },
+      { id: 3, module_id: 1, action: "DELETE", label: "Delete Customer", sort_order: 3, status: "Active" },
+    ],
+    user_permission: hasGrant
+      ? grantActions.map((action) => ({
+        user_id: 7,
+        right_id: { ADD: 1, EDIT: 2, DELETE: 3 }[action],
+        status: grantStatus,
+      }))
+      : [],
   };
   const admin = {
     rpc: async (name) => ({
@@ -187,7 +195,17 @@ test("module API proxy checks authenticated roles, grants, account state, and ma
     ["blocked account", { blocked: true }, "/api/customers", "GET", 401],
     ["password change required", { mustChangePassword: true }, "/api/customers", "GET", 403],
     ["inactive module", { role: "Superadmin", moduleActive: false }, "/api/customers", "GET", 403],
+    ["User cannot access the inactive customer list", {}, "/api/customers?deletion=inactive", "GET", 403],
+    ["Admin can access the inactive customer list", { role: "Admin", hasGrant: false }, "/api/customers?deletion=inactive", "GET", 200],
+    ["Superadmin can access the inactive customer list", { role: "Superadmin", hasGrant: false }, "/api/customers?deletion=inactive", "GET", 200],
     ["unmapped nested API", {}, "/api/customers/1", "GET", 403],
+    ["User with DELETE right can delete", { grantActions: ["ADD", "DELETE"] }, "/api/customers/C-010", "DELETE", 200],
+    ["User without DELETE right cannot delete", {}, "/api/customers/C-010", "DELETE", 403],
+    ["Admin can delete", { role: "Admin", hasGrant: false }, "/api/customers/C-010", "DELETE", 200],
+    ["Superadmin can delete", { role: "Superadmin", hasGrant: false }, "/api/customers/C-010", "DELETE", 200],
+    ["User with DELETE right cannot restore", { grantActions: ["ADD", "DELETE"] }, "/api/customers/C-010", "PATCH", 403],
+    ["Admin can restore", { role: "Admin", hasGrant: false }, "/api/customers/C-010", "PATCH", 200],
+    ["Superadmin can restore", { role: "Superadmin", hasGrant: false }, "/api/customers/C-010", "PATCH", 200],
     ["User without EDIT right", {}, "/api/customers", "PUT", 403],
     ["unauthorized mutation", { hasGrant: false }, "/api/customers", "POST", 403],
   ];
@@ -528,10 +546,15 @@ test("user management page permits eligible administrators only in the proxy", a
   }
 });
 
-test("Admin cannot access unfinished non-Customer module APIs through direct requests", async () => {
-  const { imports } = fixture({ role: "Admin", hasGrant: true });
+test("Admin can read Product lists but cannot access unfinished module APIs", async () => {
+  const { imports, data } = fixture({ role: "Admin", hasGrant: true });
+  data.module.push({ id: 2, code: "PRODUCT", status: "Active" });
+  data.rights.push({
+    id: 4, module_id: 2, action: "ADD", label: "Add Product",
+    sort_order: 1, status: "Active",
+  });
   const { proxy } = loadRoute("proxy.ts", imports);
-  for (const slug of ["products", "human-resources", "sales", "reports"]) {
+  for (const slug of ["human-resources", "sales", "reports"]) {
     for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE"]) {
       for (const suffix of ["", "/1"]) {
         const response = await proxy(request(`/api/${slug}${suffix}`, method));
@@ -539,9 +562,16 @@ test("Admin cannot access unfinished non-Customer module APIs through direct req
       }
     }
   }
+  assert.equal((await proxy(request("/api/products", "GET"))).status, 200);
+  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+    assert.equal((await proxy(request("/api/products", method))).status, 403);
+  }
+  for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE"]) {
+    assert.equal((await proxy(request("/api/products/1", method))).status, 403);
+  }
 });
 
-test("server-side right checks enforce Customer actions and keep Admin non-Customer data denied", async () => {
+test("server-side right checks enforce Customer actions and allow Admin Product access", async () => {
   const adminFixture = fixture({ role: "Admin", hasGrant: false });
   adminFixture.data.module.push({ id: 2, code: "PRODUCT", status: "Active" });
   adminFixture.data.rights.push(
@@ -552,7 +582,7 @@ test("server-side right checks enforce Customer actions and keep Admin non-Custo
 
   assert.equal((await adminRights("CUSTOMER", "ADD")).status, "ok");
   assert.equal((await adminRights("CUSTOMER", "EDIT")).status, "ok");
-  assert.equal((await adminRights("PRODUCT", "ADD")).status, "forbidden");
+  assert.equal((await adminRights("PRODUCT", "ADD")).status, "ok");
 
   const superadminFixture = fixture({ role: "Superadmin", hasGrant: false });
   const superadminRights = loadRoute("lib/require-right.ts", superadminFixture.imports).requireRight;
@@ -573,7 +603,11 @@ test("Customer page renders CustomerList while other direct module pages render 
     id: index + 1, module_id: index + 1, action: "VIEW",
     label: `View ${module.name}`, sort_order: 1, status: "Active",
   }));
-  const access = await dashboardAccess.loadDashboardAccess(
+  data.rights.push({
+    id: 100, module_id: 1, action: "DELETE", label: "Delete Customer",
+    sort_order: 3, status: "Active",
+  });
+  let access = await dashboardAccess.loadDashboardAccess(
     imports["@/lib/supabase-admin"].createSupabaseAdminClient(), "auth-id"
   );
   const React = require("react");
@@ -588,7 +622,13 @@ test("Customer page renders CustomerList while other direct module pages render 
   imports["@/lib/require-right"] = { getDashboardAccess: async () => access };
   imports["@/components/dashboard-sidebar"] = { DashboardSidebar: () => null };
   imports["@/components/customer-list"] = {
-    CustomerList: ({ role, canAddCustomer, canEditCustomer }) =>
+    CustomerList: ({
+      role,
+      canAddCustomer,
+      canEditCustomer,
+      canDeleteCustomer,
+      canRestoreCustomer,
+    }) =>
       React.createElement(
         "section",
         {
@@ -596,9 +636,15 @@ test("Customer page renders CustomerList while other direct module pages render 
           "data-role": role,
           "data-can-add": String(canAddCustomer),
           "data-can-edit": String(canEditCustomer),
+          "data-can-delete": String(canDeleteCustomer),
+          "data-can-restore": String(canRestoreCustomer),
         },
         "Customer Management"
       ),
+  };
+  imports["@/components/product-list"] = {
+    ProductList: ({ role }) =>
+      React.createElement("section", { "data-product-list": "true", "data-role": role }, "Product Management"),
   };
   const page = loadRoute("app/dashboard/[module]/page.tsx", imports).default;
   for (const entry of dashboardPolicy.MODULES) {
@@ -608,7 +654,16 @@ test("Customer page renders CustomerList while other direct module pages render 
       assert.match(html, /data-role="Admin"/);
       assert.match(html, /data-can-add="false"/);
       assert.match(html, /data-can-edit="false"/);
+      assert.match(html, /data-can-delete="true"/);
+      assert.match(html, /data-can-restore="true"/);
       assert.match(html, /Customer Management/);
+      assert.doesNotMatch(html, /Module operations and reports are not implemented yet/);
+      continue;
+    }
+    if (entry.code === "PRODUCT") {
+      assert.match(html, /data-product-list="true"/);
+      assert.match(html, /data-role="Admin"/);
+      assert.match(html, /Product Management/);
       assert.doesNotMatch(html, /Module operations and reports are not implemented yet/);
       continue;
     }
@@ -618,6 +673,19 @@ test("Customer page renders CustomerList while other direct module pages render 
     assert.match(html, /Module operations and reports are not implemented yet/);
     assert.match(html, /Return to Dashboard/);
   }
+
+  data.role[0].name = "User";
+  data.user_permission = [{ user_id: 7, right_id: 100, status: "Active" }];
+  access = await dashboardAccess.loadDashboardAccess(
+    imports["@/lib/supabase-admin"].createSupabaseAdminClient(), "auth-id"
+  );
+  const userHtml = renderToStaticMarkup(
+    await page({ params: Promise.resolve({ module: "customers" }) })
+  );
+  assert.match(userHtml, /data-role="User"/);
+  assert.match(userHtml, /data-can-delete="true"/);
+  assert.match(userHtml, /data-can-restore="false"/);
+
   await assert.rejects(() => page({ params: Promise.resolve({ module: "system-settings" }) }), /redirect:\/no-access/);
 });
 
