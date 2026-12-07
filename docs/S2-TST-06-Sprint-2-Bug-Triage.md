@@ -2,7 +2,7 @@
 
 ## Summary
 
-At base commit `30fb62c`, no separately reported Sprint 2 bug issues were present in the Sprint 2 tracker, and the completed automated unit suite produced no confirmed product defects. No bug issue was created without a reproducible product failure.
+At base commit `0a7a8fa`, no separately reported Sprint 2 bug issues were present in the Sprint 2 tracker, and the completed automated unit suite produced no confirmed product defects. No bug issue was created without a reproducible product failure.
 
 This is not a Sprint 2 sign-off. Existing QA records identify live database and browser checks that have not been completed, so they could still uncover defects.
 
@@ -10,10 +10,10 @@ This is not a Sprint 2 sign-off. Existing QA records identify live database and 
 
 | Evidence | Result |
 | --- | --- |
-| Full web unit suite, from `web/`: `npm.cmd test` | PASS: 354 tests, 0 failures |
-| GitHub Actions Web smoke tests on `30fb62c` | PASS: [run #47933643962](https://github.com/SKCuarte/2BSIT-2_AltF4Project/actions/runs/47933643962) |
-| GitHub Actions HOPE migrations on `30fb62c` | PASS: [run #47933643845](https://github.com/SKCuarte/2BSIT-2_AltF4Project/actions/runs/47933643845) |
-| Local browser tests, from `web/`: `npm.cmd run test:e2e -- --reporter=list` | BLOCKED by local environment: 1 passed, 1 failed, 2 skipped. The unauthenticated User Management request returned `503` instead of the test's expected `401` because the local server had no Supabase/admin route configuration. The authenticated tests were skipped because no smoke-test account was configured. No credentials or real accounts were used. |
+| Full web unit suite, from `web/`: `npm.cmd test` | PASS on the updated main baseline: 355 tests, 0 failures |
+| GitHub Actions Web smoke tests on `0a7a8fa` | PASS: [run #47934498750](https://github.com/SKCuarte/2BSIT-2_AltF4Project/actions/runs/47934498750) |
+| GitHub Actions HOPE migrations on `0a7a8fa` | PASS: [run #47934498812](https://github.com/SKCuarte/2BSIT-2_AltF4Project/actions/runs/47934498812) |
+| Local browser tests on `30fb62c`, from `web/`: `npm.cmd run test:e2e -- --reporter=list` | BLOCKED by local environment: 1 passed, 1 failed, 2 skipped. The unauthenticated User Management request returned `503` instead of the test's expected `401` because the local server had no Supabase/admin route configuration. The authenticated tests were deliberately skipped without smoke-test credentials; no credentials or real accounts were used. |
 
 The local `503` is not classified as a product defect: it occurred with required server configuration deliberately absent, while the configured CI smoke run passed. Re-test this endpoint with the intended isolated DEV configuration before drawing conclusions about its configured behavior.
 
