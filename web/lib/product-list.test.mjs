@@ -649,9 +649,13 @@ function createProductMutationRoute({
   role = "Admin",
   accessStatus = "ok",
   rights = [],
+  existingProduct = null,
 } = {}) {
   const calls = [];
-  const existing = { data: null, error: null };
+  const existing = {
+    data: existingProduct ? { prodcode: existingProduct } : null,
+    error: null,
+  };
   let savedRow = {
     prodcode: "P-100",
     description: "Packing Tape",
@@ -801,6 +805,29 @@ test("Product POST and PUT validate live fields and update without Price History
     column === "prodcode" && value === "P-100"
   ));
   assert.equal(edited.calls.some((call) => call.table === "pricehist"), false);
+});
+
+test("Product POST rejects a duplicate Product Code before inserting", async () => {
+  const duplicate = createProductMutationRoute({ existingProduct: "P-100" });
+  const response = await duplicate.POST(
+    new Request("http://localhost/api/products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        product_code: "P-100",
+        description: "Duplicate Product",
+        unit: "pkg",
+      }),
+    })
+  );
+  const body = await response.json();
+
+  assert.equal(response.status, 409);
+  assert.equal(body.fieldErrors.product_code, "This Product Code is already in use.");
+  assert.equal(
+    duplicate.calls.some((call) => call.operation === "insert"),
+    false
+  );
 });
 
 test("Product mutation authorization rejects unauthenticated and forbidden requests", async () => {
@@ -1060,33 +1087,33 @@ test("Product transition RPC maps missing rows and unexpected database errors ge
     404
   );
 
-    const unexpectedDelete = createProductTransitionRoute({
+  const unexpectedDelete = createProductTransitionRoute({
     rpcError: { code: "P0001", message: "private database detail" },
   });
-    const deleteResponse = await unexpectedDelete.DELETE(
+  const deleteResponse = await unexpectedDelete.DELETE(
     new Request("http://localhost/api/products/P-100", { method: "DELETE" }),
     productContext()
   );
-    assert.equal(deleteResponse.status, 503);
-    assert.deepEqual(await deleteResponse.json(), {
-      error: "Unable to delete this product. Please try again or contact support.",
-    });
+  assert.equal(deleteResponse.status, 503);
+  assert.deepEqual(await deleteResponse.json(), {
+    error: "Unable to delete this product. Please try again or contact support.",
+  });
 
-    const unexpectedRestore = createProductTransitionRoute({
-      rpcError: { code: "P0001", message: "private database detail" },
-    });
-    const restoreResponse = await unexpectedRestore.PATCH(
-      new Request("http://localhost/api/products/P-100", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ is_deleted: false }),
-      }),
-      productContext()
-    );
-    assert.equal(restoreResponse.status, 503);
-    assert.deepEqual(await restoreResponse.json(), {
-      error: "Unable to restore this product. Please try again or contact support.",
-    });
+  const unexpectedRestore = createProductTransitionRoute({
+    rpcError: { code: "P0001", message: "private database detail" },
+  });
+  const restoreResponse = await unexpectedRestore.PATCH(
+    new Request("http://localhost/api/products/P-100", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ is_deleted: false }),
+    }),
+    productContext()
+  );
+  assert.equal(restoreResponse.status, 503);
+  assert.deepEqual(await restoreResponse.json(), {
+    error: "Unable to restore this product. Please try again or contact support.",
+  });
 });
 
 test("Product soft-delete migration sets audit identity and preserves trigger-driven updates", () => {
