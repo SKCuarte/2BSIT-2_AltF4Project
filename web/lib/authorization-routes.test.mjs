@@ -66,6 +66,9 @@ function fixture(options = {}) {
             { id: 4, module_id: 2, action: "ADD", label: "Add Product", sort_order: 1, status: "Active" },
             { id: 5, module_id: 2, action: "EDIT", label: "Edit Product", sort_order: 2, status: "Active" },
             { id: 6, module_id: 2, action: "DELETE", label: "Delete Product", sort_order: 3, status: "Active" },
+            { id: 7, module_id: 2, action: "ADD_PRICE", label: "Add Price", sort_order: 4, status: "Active" },
+            { id: 8, module_id: 2, action: "EDIT_PRICE", label: "Edit Price", sort_order: 5, status: "Active" },
+            { id: 9, module_id: 2, action: "DELETE_PRICE", label: "Delete Price", sort_order: 6, status: "Active" },
           ]
         : []),
     ],
@@ -79,6 +82,9 @@ function fixture(options = {}) {
           PRODUCT_ADD: 4,
           PRODUCT_EDIT: 5,
           PRODUCT_DELETE: 6,
+          PRICE_ADD: 7,
+          PRICE_EDIT: 8,
+          PRICE_DELETE: 9,
         }[action],
         status: grantStatus,
       }))
@@ -637,6 +643,52 @@ test("server-side right checks enforce Customer actions and allow Admin Product 
   const userRights = loadRoute("lib/require-right.ts", userFixture.imports).requireRight;
   assert.equal((await userRights("CUSTOMER", "ADD")).status, "ok");
   assert.equal((await userRights("CUSTOMER", "EDIT")).status, "forbidden");
+});
+
+test("server-side Product and Price History rights permit only each assigned User action", async () => {
+  const moduleActions = [
+    { right: "PRODUCT_ADD", action: "ADD" },
+    { right: "PRODUCT_EDIT", action: "EDIT" },
+    { right: "PRODUCT_DELETE", action: "DELETE" },
+    { right: "PRICE_ADD", action: "ADD_PRICE" },
+    { right: "PRICE_EDIT", action: "EDIT_PRICE" },
+    { right: "PRICE_DELETE", action: "DELETE_PRICE" },
+  ];
+
+  for (const grant of [null, ...moduleActions.map((item) => item.right)]) {
+    const { imports } = fixture({
+      role: "User",
+      includeProduct: true,
+      grantActions: grant ? [grant] : [],
+    });
+    const { requireRight } = loadRoute("lib/require-right.ts", imports);
+
+    for (const item of moduleActions) {
+      const access = await requireRight("PRODUCT", item.action);
+      assert.equal(
+        access.status,
+        grant === item.right ? "ok" : "forbidden",
+        `${grant ?? "no right"} attempting PRODUCT/${item.action}`
+      );
+    }
+  }
+
+  for (const role of ["Admin", "Superadmin"]) {
+    const { imports } = fixture({
+      role,
+      includeProduct: true,
+      hasGrant: false,
+    });
+    const { requireRight } = loadRoute("lib/require-right.ts", imports);
+
+    for (const item of moduleActions) {
+      assert.equal(
+        (await requireRight("PRODUCT", item.action)).status,
+        "ok",
+        `${role} accessing PRODUCT/${item.action}`
+      );
+    }
+  }
 });
 
 test("server-side Product authorization keeps actor identity out of dashboard access responses", async () => {

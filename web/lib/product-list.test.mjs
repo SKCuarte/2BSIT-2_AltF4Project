@@ -70,7 +70,23 @@ const priceHistory = [
   { prodcode: "P-007", effdate: "2999-01-01", unitprice: "60.00", is_deleted: false },
 ];
 
-function createProductRoute({ role = "Admin", accessStatus = "ok" } = {}) {
+const productRightByAction = {
+  ADD: "PRODUCT_ADD",
+  EDIT: "PRODUCT_EDIT",
+  DELETE: "PRODUCT_DELETE",
+};
+
+function isProductActionAllowed(role, rights, action) {
+  return role === "Admin" || role === "Superadmin" ||
+    rights.includes(productRightByAction[action]);
+}
+
+function createProductRoute({
+  role = "Admin",
+  accessStatus = "ok",
+  currentDate,
+  historyRows = priceHistory,
+} = {}) {
   const calls = [];
   const historyCalls = [];
   const admin = {
@@ -107,7 +123,7 @@ function createProductRoute({ role = "Admin", accessStatus = "ok" } = {}) {
             return query;
           },
           then(resolve, reject) {
-            const matches = priceHistory
+            const matches = historyRows
               .filter((price) =>
                 call.productCodes.includes(price.prodcode) &&
                 call.filters.every(([column, value]) => price[column] === value) &&
@@ -191,7 +207,12 @@ function createProductRoute({ role = "Admin", accessStatus = "ok" } = {}) {
             ? { status: "ok", role, admin, requestedModule: module }
             : { status: accessStatus },
       },
-      "@/lib/product-list": productList,
+      "@/lib/product-list": {
+        ...productList,
+        getManilaBusinessDate: currentDate
+          ? () => productList.getManilaBusinessDate(currentDate)
+          : productList.getManilaBusinessDate,
+      },
     }
   );
 
@@ -247,8 +268,29 @@ test("Product columns expose status and audit stamp only to Admin and Superadmin
   }
 });
 
+test("Manila business date handles UTC and Manila calendar boundaries", () => {
+  assert.equal(
+    productList.getManilaBusinessDate(new Date("2026-12-07T20:27:00.000Z")),
+    "2026-12-08"
+  );
+  assert.equal(
+    productList.getManilaBusinessDate(new Date("2026-12-08T00:27:00.000Z")),
+    "2026-12-08"
+  );
+  assert.equal(
+    productList.getManilaBusinessDate(new Date("2026-12-07T15:59:59.000Z")),
+    "2026-12-07"
+  );
+  assert.equal(
+    productList.getManilaBusinessDate(new Date("2026-12-07T16:00:00.000Z")),
+    "2026-12-08"
+  );
+});
+
 test("Product API returns sorted status-filtered rows and latest applicable prices", async () => {
-  const { GET, calls, historyCalls } = createProductRoute();
+  const { GET, calls, historyCalls } = createProductRoute({
+    currentDate: new Date("2026-12-07T20:27:00.000Z"),
+  });
   const response = await GET(
     new Request("http://localhost/api/products?status=all")
   );
@@ -270,7 +312,7 @@ test("Product API returns sorted status-filtered rows and latest applicable pric
   assert.equal(calls[0].columns, "prodcode,description,unit,is_deleted,stamp");
   assert.deepEqual(calls[0].orders, [["prodcode", { ascending: true }]]);
   assert.deepEqual(historyCalls[0].productCodes, ["P-003", "P-006", "P-007"]);
-  assert.equal(historyCalls[0].targetDate, new Date().toISOString().slice(0, 10));
+  assert.equal(historyCalls[0].targetDate, "2026-12-08");
   assert.deepEqual(historyCalls[0].filters, [["is_deleted", false]]);
   assert.deepEqual(historyCalls[0].orders, [
     ["effdate", { ascending: false }],
@@ -290,6 +332,43 @@ test("Product API returns sorted status-filtered rows and latest applicable pric
   assert.equal(inactiveBody.products[0].unit_price, "50.00");
   assert.deepEqual(inactive.calls[0].filters, [["is_deleted", true]]);
   assert.deepEqual(inactive.historyCalls[0].productCodes, ["P-007"]);
+});
+
+test("Product API includes today's price, excludes future/deleted prices, and prices inactive products", async () => {
+  const { GET, historyCalls } = createProductRoute({
+    currentDate: new Date("2026-12-07T20:27:00.000Z"),
+    historyRows: [
+      { prodcode: "P-006", effdate: "2026-12-07", unitprice: "15.00", is_deleted: false },
+      { prodcode: "P-006", effdate: "2026-12-08", unitprice: "20.00", is_deleted: false },
+      { prodcode: "P-006", effdate: "2026-12-09", unitprice: "30.00", is_deleted: false },
+      { prodcode: "P-007", effdate: "2026-12-06", unitprice: "45.00", is_deleted: false },
+      { prodcode: "P-007", effdate: "2026-12-07", unitprice: "55.00", is_deleted: true },
+      { prodcode: "P-007", effdate: "2026-12-09", unitprice: "70.00", is_deleted: false },
+    ],
+  });
+  const response = await GET(
+    new Request("http://localhost/api/products?status=all")
+  );
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(historyCalls[0].targetDate, "2026-12-08");
+  assert.deepEqual(historyCalls[0].filters, [["is_deleted", false]]);
+  assert.deepEqual(historyCalls[0].orders, [
+    ["effdate", { ascending: false }],
+  ]);
+  assert.equal(
+    body.products.find((product) => product.product_id === "P-006").unit_price,
+    "20.00"
+  );
+  assert.equal(
+    body.products.find((product) => product.product_id === "P-007").status,
+    "Inactive"
+  );
+  assert.equal(
+    body.products.find((product) => product.product_id === "P-007").unit_price,
+    "45.00"
+  );
 });
 
 test("Product API searches code, description, and unit with status filters", async () => {
@@ -474,7 +553,103 @@ test("Product Management shows authorized Delete/Restore controls and an enabled
   assert.equal((html.match(/<button[^>]*disabled=\"\"/g) ?? []).length, 0);
 });
 
-function createProductMutationRoute({ role = "Admin", accessStatus = "ok" } = {}) {
+function renderProductListWithRights(rights) {
+  const states = [
+    [{
+      product_id: "P-100",
+      product_name: "Active item",
+      unit: "pc",
+      unit_price: "20.00",
+      status: "Active",
+      stamp: "EDITED test",
+    }],
+    "active",
+    "",
+    false,
+    "",
+    null,
+    null,
+    {},
+    "",
+    "",
+    false,
+    "",
+    null,
+    0,
+  ];
+  let stateIndex = 0;
+  const component = loadTypeScript(
+    fileURLToPath(new URL("../components/product-list.tsx", import.meta.url)),
+    {
+      react: {
+        useEffect() {},
+        useState() {
+          return [states[stateIndex++], () => {}];
+        },
+      },
+      "react/jsx-runtime": require("react/jsx-runtime"),
+      "@/lib/product-list": productList,
+      "@/components/price-history": { PriceHistory: () => null },
+    }
+  );
+  return ReactDOMServer.renderToStaticMarkup(
+    component.ProductList({
+      role: "User",
+      canAddProduct: rights.includes("PRODUCT_ADD"),
+      canEditProduct: rights.includes("PRODUCT_EDIT"),
+      canDeleteProduct: rights.includes("PRODUCT_DELETE"),
+      canRestoreProduct: false,
+      canAddPrice: false,
+      canEditPrice: false,
+      canDeletePrice: false,
+      canRestorePrice: false,
+    })
+  );
+}
+
+function getButtonAccessibleNames(html) {
+  return [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)].map(
+    ([, attributes, contents]) => {
+      const ariaLabel = attributes.match(/\baria-label="([^"]*)"/i)?.[1];
+      if (ariaLabel) return ariaLabel;
+
+      return contents
+        .replace(
+          /<([a-z][\w-]*)\b(?=[^>]*\baria-hidden="true")[^>]*>[\s\S]*?<\/\1>/gi,
+          ""
+        )
+        .replace(/<[^>]*>/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+  );
+}
+
+test("Product Add, Edit, and Delete controls are independently permission-gated", () => {
+  const controls = [
+    { right: "PRODUCT_ADD", label: "Add Product" },
+    { right: "PRODUCT_EDIT", label: "Edit" },
+    { right: "PRODUCT_DELETE", label: "Delete" },
+  ];
+
+  for (const grant of [null, ...controls.map((control) => control.right)]) {
+    const html = renderProductListWithRights(grant ? [grant] : []);
+    const buttonNames = getButtonAccessibleNames(html);
+    for (const control of controls) {
+      assert.equal(
+        buttonNames.includes(control.label),
+        grant === control.right,
+        `${grant ?? "no right"} should ${grant === control.right ? "" : "not "}show ${control.label}`
+      );
+    }
+  }
+});
+
+function createProductMutationRoute({
+  role = "Admin",
+  accessStatus = "ok",
+  rights = [],
+} = {}) {
   const calls = [];
   const existing = { data: null, error: null };
   let savedRow = {
@@ -557,9 +732,9 @@ function createProductMutationRoute({ role = "Admin", accessStatus = "ok" } = {}
       },
       "@/lib/require-right": {
         requireRight: async (module, action) =>
-          accessStatus === "ok"
+          accessStatus === "ok" && isProductActionAllowed(role, rights, action)
             ? { status: "ok", role, admin, requestedModule: module, requestedAction: action }
-            : { status: accessStatus },
+            : { status: accessStatus === "ok" ? "forbidden" : accessStatus },
       },
       "@/lib/product-list": productList,
     }
@@ -664,6 +839,7 @@ test("Product mutation authorization rejects unauthenticated and forbidden reque
 function createProductTransitionRoute({
   role = "Admin",
   accessStatus = "ok",
+  rights = [],
   authUserId = "auth-actor-id",
   rpcData = true,
   rpcError = null,
@@ -682,10 +858,10 @@ function createProductTransitionRoute({
         NextResponse: { json: (body, init) => Response.json(body, init) },
       },
       "@/lib/require-right": {
-        requireRight: async () =>
-          accessStatus === "ok"
+        requireRight: async (_module, action) =>
+          accessStatus === "ok" && isProductActionAllowed(role, rights, action)
             ? { status: "ok", role, admin, authUserId }
-            : { status: accessStatus },
+            : { status: accessStatus === "ok" ? "forbidden" : accessStatus },
       },
     }
   );
@@ -696,8 +872,87 @@ function productContext(productId = "P-100") {
   return { params: Promise.resolve({ productId }) };
 }
 
+async function runProductAction(action, { role, rights }) {
+  if (action === "ADD" || action === "EDIT") {
+    const route = createProductMutationRoute({ role, rights });
+    const isAdd = action === "ADD";
+    const response = await route[isAdd ? "POST" : "PUT"](
+      new Request("http://localhost/api/products", {
+        method: isAdd ? "POST" : "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          product_code: "P-100",
+          description: isAdd ? "Packing Tape" : "Updated Tape",
+          unit: "pkg",
+        }),
+      })
+    );
+    return {
+      response,
+      effects: route.calls,
+      hasWrite: route.calls.some((call) =>
+        call.operation === (isAdd ? "insert" : "update")
+      ),
+    };
+  }
+
+  const route = createProductTransitionRoute({ role, rights });
+  const response = await route.DELETE(
+    new Request("http://localhost/api/products/P-100", { method: "DELETE" }),
+    productContext()
+  );
+  return {
+    response,
+    effects: route.calls,
+    hasWrite: route.calls.some(
+      (call) => call.name === "set_product_deleted"
+    ),
+  };
+}
+
+test("Product User Add, Edit, and Delete each require their matching assigned right", async () => {
+  const actions = [
+    { action: "ADD", right: "PRODUCT_ADD", expectedStatus: 201 },
+    { action: "EDIT", right: "PRODUCT_EDIT", expectedStatus: 200 },
+    { action: "DELETE", right: "PRODUCT_DELETE", expectedStatus: 200 },
+  ];
+  for (const grant of [null, ...actions.map((action) => action.right)]) {
+    const rights = grant ? [grant] : [];
+    for (const action of actions) {
+      const { response, effects, hasWrite } = await runProductAction(
+        action.action,
+        { role: "User", rights }
+      );
+      const allowed = grant === action.right;
+      assert.equal(
+        response.status,
+        allowed ? action.expectedStatus : 403,
+        `${grant ?? "no right"} attempting ${action.action}`
+      );
+      assert.equal(
+        allowed ? hasWrite : effects.length > 0,
+        allowed,
+        `${grant ?? "no right"} attempting ${action.action}`
+      );
+    }
+  }
+});
+
+test("Admin and Superadmin retain implicit Product Add, Edit, and Delete access", async () => {
+  for (const role of ["Admin", "Superadmin"]) {
+    for (const action of ["ADD", "EDIT", "DELETE"]) {
+      const result = await runProductAction(action, { role, rights: [] });
+      assert.equal(result.response.status, action === "ADD" ? 201 : 200);
+      assert.equal(result.hasWrite, true);
+    }
+  }
+});
+
 test("Product Delete and Restore call the atomic soft-delete RPC with server actor identity", async () => {
-  const deleted = createProductTransitionRoute({ role: "User" });
+  const deleted = createProductTransitionRoute({
+    role: "User",
+    rights: ["PRODUCT_DELETE"],
+  });
   const deleteResponse = await deleted.DELETE(
     new Request("http://localhost/api/products/P-100", { method: "DELETE" }),
     productContext()

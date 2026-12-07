@@ -355,6 +355,44 @@ test("Price History edit can change Unit Price without changing its date", async
   assert.equal(environment.calls[0].args.p_unitprice, "14.25");
 });
 
+test("Admin and Superadmin retain implicit Price History Add, Edit, and Delete access", async () => {
+  for (const role of ["Admin", "Superadmin"]) {
+    const add = createRouteEnvironment({ role });
+    const addResponse = await add.collection.POST(
+      jsonRequest("http://localhost/api/products/P-100/price-history", "POST", {
+        effdate: "2026-12-01",
+        unitprice: "15.00",
+      }),
+      productContext()
+    );
+    assert.equal(addResponse.status, 201);
+    assert.equal(add.calls[0].args.p_action, "ADD");
+
+    const edit = createRouteEnvironment({ role });
+    const editResponse = await edit.record.PUT(
+      jsonRequest(
+        "http://localhost/api/products/P-100/price-history/2026-10-01",
+        "PUT",
+        { effdate: "2026-11-01", unitprice: "14.25" }
+      ),
+      priceContext()
+    );
+    assert.equal(editResponse.status, 200);
+    assert.equal(edit.calls[0].args.p_action, "EDIT");
+
+    const remove = createRouteEnvironment({ role });
+    const deleteResponse = await remove.record.DELETE(
+      new Request(
+        "http://localhost/api/products/P-100/price-history/2026-10-01",
+        { method: "DELETE" }
+      ),
+      priceContext()
+    );
+    assert.equal(deleteResponse.status, 200);
+    assert.equal(remove.calls[0].args.p_action, "DELETE");
+  }
+});
+
 test("User with PRICE_DELETE can soft-delete, but a User without it cannot", async () => {
   const allowed = createRouteEnvironment({ role: "User", rights: ["DELETE_PRICE"] });
   const deleteResponse = await allowed.record.DELETE(
@@ -498,6 +536,91 @@ test("Price History RPC migration preserves trigger actor, soft-delete, restore,
   assert.match(migration, /actor_role NOT IN \('Admin', 'Superadmin'\)/);
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.manage_price_history[\s\S]*?TO service_role/);
   assert.match(migration, /REVOKE ALL PRIVILEGES ON FUNCTION public\.manage_price_history[\s\S]*?FROM PUBLIC, anon, authenticated, service_role/);
+});
+
+function renderPriceHistoryWithRights(rights) {
+  const states = [
+    "all",
+    records,
+    false,
+    "",
+    null,
+    {},
+    "",
+    false,
+    null,
+    0,
+  ];
+  let stateIndex = 0;
+  const component = loadTypeScript(
+    fileURLToPath(new URL("../components/price-history.tsx", import.meta.url)),
+    {
+      react: {
+        useEffect() {},
+        useState() {
+          return [states[stateIndex++], () => {}];
+        },
+      },
+      "react/jsx-runtime": require("react/jsx-runtime"),
+      "@/lib/product-list": {
+        formatProductPrice: (price) => `$${Number(price).toFixed(2)}`,
+      },
+    }
+  );
+  return ReactDOMServer.renderToStaticMarkup(
+    component.PriceHistory({
+      product: {
+        product_id: "P-100",
+        product_name: "Industrial Widget A",
+        unit: "pcs",
+        unit_price: "13.75",
+      },
+      canAddPrice: rights.includes("PRICE_ADD"),
+      canEditPrice: rights.includes("PRICE_EDIT"),
+      canDeletePrice: rights.includes("PRICE_DELETE"),
+      canRestorePrice: false,
+      onClose() {},
+      onChanged() {},
+    })
+  );
+}
+
+function getButtonAccessibleNames(html) {
+  return [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)].map(
+    ([, attributes, contents]) => {
+      const ariaLabel = attributes.match(/\baria-label="([^"]*)"/i)?.[1];
+      if (ariaLabel) return ariaLabel;
+
+      return contents
+        .replace(
+          /<([a-z][\w-]*)\b(?=[^>]*\baria-hidden="true")[^>]*>[\s\S]*?<\/\1>/gi,
+          ""
+        )
+        .replace(/<[^>]*>/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+  );
+}
+
+test("Price History Add, Edit, and Delete controls are independently permission-gated", () => {
+  const controls = [
+    { right: "PRICE_ADD", label: "Add Price" },
+    { right: "PRICE_EDIT", label: "Edit" },
+    { right: "PRICE_DELETE", label: "Delete" },
+  ];
+
+  for (const grant of [null, ...controls.map((control) => control.right)]) {
+    const html = renderPriceHistoryWithRights(grant ? [grant] : []);
+    const buttonNames = getButtonAccessibleNames(html);
+    for (const control of controls) {
+      assert.equal(
+        buttonNames.includes(control.label),
+        grant === control.right,
+        `${grant ?? "no right"} should ${grant === control.right ? "" : "not "}show ${control.label}`
+      );
+    }
+  }
 });
 
 test("Price History interface exposes the required columns and status controls", () => {
