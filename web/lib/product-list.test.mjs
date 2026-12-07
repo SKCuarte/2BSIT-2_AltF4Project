@@ -851,3 +851,22 @@ test("Product soft-delete migration sets audit identity and preserves trigger-dr
   assert.match(migration, /GRANT EXECUTE ON FUNCTION[\s\S]*TO service_role/);
   assert.doesNotMatch(migration, /\bDELETE\s+FROM\s+public\.product\b/i);
 });
+
+test("Product soft-delete migration allows active child records", () => {
+  const migration = readFileSync(
+    new URL(
+      "../../db/migrations/034_restore_customer_active_sales_guard.sql",
+      import.meta.url
+    ),
+    "utf8"
+  );
+  const trigger = migration.match(
+    /CREATE OR REPLACE FUNCTION public\.trg_check_children\(\)[\s\S]*?\$function\$;/
+  );
+  const productCase = trigger?.[0].match(
+    /WHEN 'product' THEN([\s\S]*?)ELSE/
+  );
+
+  assert.ok(productCase);
+  assert.match(productCase[1], /^\s*NULL;\s*$/);
+});
