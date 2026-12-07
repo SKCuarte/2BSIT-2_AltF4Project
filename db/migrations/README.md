@@ -12,8 +12,9 @@ using the email setup link as the verification step.
 
 Migration `031_active_customer_product_views.sql` creates the active Customer and Product views and
 lookup indexes. Migration `032_active_view_role_permissions.sql` applies the approved-role and module-right
-access rules to those views. The CI workflow runs `db/verification/active_views_verification.sql` after all
-migrations; it checks active fixture counts, view filtering, lookup indexes, and role access.
+access rules to those views, denies direct table access to `anon` and `authenticated`, and preserves
+server-only `service_role` reads. The CI workflow runs `db/verification/active_views_verification.sql`
+after all migrations; it checks active fixture counts, view filtering, lookup indexes, and role access.
 
 The effective-rights migrations originally proposed in #107 are present on main. Migration `021` grants
 eligible Admins implicit active rights, so `032_active_view_role_permissions.sql` uses the current

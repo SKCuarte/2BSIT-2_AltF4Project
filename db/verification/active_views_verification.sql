@@ -258,13 +258,19 @@ DECLARE
     role_name TEXT;
     table_name TEXT;
 BEGIN
-    FOREACH role_name IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+    FOREACH role_name IN ARRAY ARRAY['anon', 'authenticated'] LOOP
         FOREACH table_name IN ARRAY ARRAY['public."CUSTOMER"', 'public."PRODUCT"'] LOOP
             IF has_table_privilege(role_name, table_name, 'SELECT') THEN
                 RAISE EXCEPTION '% unexpectedly has direct SELECT on %',
                     role_name, table_name;
             END IF;
         END LOOP;
+    END LOOP;
+
+    FOREACH table_name IN ARRAY ARRAY['public."CUSTOMER"', 'public."PRODUCT"'] LOOP
+        IF NOT has_table_privilege('service_role', table_name, 'SELECT') THEN
+            RAISE EXCEPTION 'service_role must be able to read %', table_name;
+        END IF;
     END LOOP;
 END;
 $$;
