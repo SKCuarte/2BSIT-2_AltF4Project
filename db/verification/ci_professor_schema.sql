@@ -1,6 +1,7 @@
--- CI-only lowercase professor schema prerequisite for migrations 028-030.
--- Definitions are based on HopeDB_audit.sql.txt; sample data and destructive
--- table drops are intentionally excluded. app_user and role come from migrations.
+-- CI-only lowercase professor schema prerequisite for migrations 028-032.
+-- The Price History audit/status functions match verified MAIN definitions.
+-- Sample data and destructive table drops are intentionally excluded.
+-- app_user and role come from migrations.
 
 BEGIN;
 
@@ -77,6 +78,9 @@ CREATE TABLE public.pricehist (
     effdate DATE NOT NULL,
     prodcode VARCHAR(6) NOT NULL REFERENCES public.product,
     unitprice DECIMAL(10, 2) CONSTRAINT unitp_ck CHECK (unitprice > 0),
+    status VARCHAR(8) NOT NULL DEFAULT 'Active',
+    CONSTRAINT pricehist_status_check
+        CHECK (status IN ('Active', 'Inactive')),
     PRIMARY KEY (effdate, prodcode)
 );
 
@@ -96,37 +100,57 @@ CREATE OR REPLACE FUNCTION public.audit_user()
 RETURNS TEXT
 LANGUAGE sql
 STABLE
+PARALLEL UNSAFE
+NOT LEAKPROOF
+CALLED ON NULL INPUT
+SECURITY INVOKER
+COST 100
+SET search_path = pg_catalog
 AS $function$
-    SELECT COALESCE(
-        NULLIF(current_setting('app.username', true), ''),
-        session_user::text
-    );
+SELECT COALESCE(
+    NULLIF(current_setting('app.username', true), ''),
+    NULLIF(current_setting('app.current_user', true), ''),
+    session_user::TEXT
+)
 $function$;
 
 CREATE OR REPLACE FUNCTION public.audit_stamp(p_action TEXT)
 RETURNS TEXT
 LANGUAGE sql
 STABLE
+PARALLEL UNSAFE
+NOT LEAKPROOF
+CALLED ON NULL INPUT
+SECURITY INVOKER
+COST 100
+SET search_path = pg_catalog
 AS $function$
-    SELECT p_action || ' ' || audit_user() || ' ' ||
-        to_char(now() AT TIME ZONE 'Asia/Manila', 'YYYY-MM-DD HH12:MI AM');
+SELECT p_action || ' ' || public.audit_user() || ' ' ||
+       to_char(now() AT TIME ZONE 'Asia/Manila', 'YYYY-MM-DD HH12:MI AM')
 $function$;
 
 CREATE OR REPLACE FUNCTION public.trg_set_stamp()
 RETURNS TRIGGER
 LANGUAGE plpgsql
+VOLATILE
+PARALLEL UNSAFE
+NOT LEAKPROOF
+CALLED ON NULL INPUT
+SECURITY INVOKER
+COST 100
+SET search_path = pg_catalog, public
 AS $function$
 BEGIN
     IF TG_OP = 'INSERT' THEN
-        NEW.stamp := audit_stamp('ADD');
+        NEW.stamp := public.audit_stamp('ADD');
     ELSIF (to_jsonb(OLD) - 'stamp') = (to_jsonb(NEW) - 'stamp') THEN
         NEW.stamp := OLD.stamp;
     ELSIF NOT OLD.is_deleted AND NEW.is_deleted THEN
-        NEW.stamp := audit_stamp('DELETE');
+        NEW.stamp := public.audit_stamp('DELETE');
     ELSIF OLD.is_deleted AND NOT NEW.is_deleted THEN
-        NEW.stamp := audit_stamp('RESTORE');
+        NEW.stamp := public.audit_stamp('RESTORE');
     ELSE
-        NEW.stamp := audit_stamp('EDIT');
+        NEW.stamp := public.audit_stamp('EDIT');
     END IF;
     RETURN NEW;
 END;
@@ -135,22 +159,27 @@ $function$;
 CREATE OR REPLACE FUNCTION public.trg_audit_log()
 RETURNS TRIGGER
 LANGUAGE plpgsql
+VOLATILE
+PARALLEL UNSAFE
+NOT LEAKPROOF
+CALLED ON NULL INPUT
+SECURITY INVOKER
+COST 100
+SET search_path = pg_catalog, public
 AS $function$
 DECLARE
     v_action TEXT;
     v_key TEXT;
 BEGIN
-    SELECT string_agg(to_jsonb(NEW) ->> key_column, '|' ORDER BY ord)
+    SELECT string_agg(to_jsonb(NEW) ->> k, '|' ORDER BY ord)
     INTO v_key
-    FROM unnest(TG_ARGV) WITH ORDINALITY AS key_columns(key_column, ord);
+    FROM unnest(TG_ARGV) WITH ORDINALITY AS t(k, ord);
 
     IF TG_OP = 'INSERT' THEN
-        INSERT INTO public.audit_log (
-            table_name, action, record_key, old_values, new_values, action_by
-        )
-        VALUES (
-            TG_TABLE_NAME, 'ADD', v_key, NULL, to_jsonb(NEW), audit_user()
-        );
+        INSERT INTO public.audit_log
+            (table_name, action, record_key, old_values, new_values, action_by)
+        VALUES
+            (TG_TABLE_NAME, 'ADD', v_key, NULL, to_jsonb(NEW), public.audit_user());
     ELSE
         IF (to_jsonb(OLD) - 'stamp') = (to_jsonb(NEW) - 'stamp') THEN
             RETURN NULL;
@@ -160,15 +189,37 @@ BEGIN
             WHEN OLD.is_deleted AND NOT NEW.is_deleted THEN 'RESTORE'
             ELSE 'EDIT'
         END;
-        INSERT INTO public.audit_log (
-            table_name, action, record_key, old_values, new_values, action_by
-        )
-        VALUES (
-            TG_TABLE_NAME, v_action, v_key, to_jsonb(OLD), to_jsonb(NEW),
-            audit_user()
-        );
+        INSERT INTO public.audit_log
+            (table_name, action, record_key, old_values, new_values, action_by)
+        VALUES
+            (TG_TABLE_NAME, v_action, v_key, to_jsonb(OLD), to_jsonb(NEW), public.audit_user());
     END IF;
     RETURN NULL;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.trg_sync_hopedb_status()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+VOLATILE
+PARALLEL UNSAFE
+NOT LEAKPROOF
+CALLED ON NULL INPUT
+SECURITY INVOKER
+COST 100
+SET search_path = pg_catalog, public
+AS $function$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        NEW.status := CASE WHEN NEW.is_deleted THEN 'Inactive' ELSE 'Active' END;
+    ELSE
+        IF NEW.status IS DISTINCT FROM OLD.status THEN
+            NEW.is_deleted := NEW.status = 'Inactive';
+        ELSIF NEW.is_deleted IS DISTINCT FROM OLD.is_deleted THEN
+            NEW.status := CASE WHEN NEW.is_deleted THEN 'Inactive' ELSE 'Active' END;
+        END IF;
+    END IF;
+    RETURN NEW;
 END;
 $function$;
 
@@ -195,9 +246,16 @@ $function$;
 CREATE OR REPLACE FUNCTION public.trg_check_children()
 RETURNS TRIGGER
 LANGUAGE plpgsql
+VOLATILE
+PARALLEL UNSAFE
+NOT LEAKPROOF
+CALLED ON NULL INPUT
+SECURITY INVOKER
+COST 100
+SET search_path TO 'pg_catalog', 'public'
 AS $function$
 DECLARE
-    v_n INT := 0;
+    v_n INTEGER := 0;
 BEGIN
     IF NOT (NEW.is_deleted AND NOT OLD.is_deleted) THEN
         RETURN NEW;
@@ -221,10 +279,10 @@ BEGIN
             SELECT COUNT(*) INTO v_n
             FROM public.jobhistory
             WHERE jobcode = OLD.jobcode AND NOT is_deleted;
+
         WHEN 'customer' THEN
-            SELECT COUNT(*) INTO v_n
-            FROM public.sales
-            WHERE custno = OLD.custno AND NOT is_deleted;
+            NULL;
+
         WHEN 'sales' THEN
             SELECT COUNT(*) INTO v_n
             FROM (
@@ -234,15 +292,10 @@ BEGIN
                 SELECT 1 FROM public.payment
                 WHERE transno = OLD.transno AND NOT is_deleted
             ) c;
+
         WHEN 'product' THEN
-            SELECT COUNT(*) INTO v_n
-            FROM (
-                SELECT 1 FROM public.salesdetail
-                WHERE prodcode = OLD.prodcode AND NOT is_deleted
-                UNION ALL
-                SELECT 1 FROM public.pricehist
-                WHERE prodcode = OLD.prodcode AND NOT is_deleted
-            ) c;
+            NULL;
+
         ELSE
             NULL;
     END CASE;
@@ -328,6 +381,10 @@ BEGIN
     END LOOP;
 END;
 $ci_professor_schema$;
+
+CREATE TRIGGER pricehist_biu_sync_status
+    BEFORE INSERT OR UPDATE ON public.pricehist
+    FOR EACH ROW EXECUTE FUNCTION public.trg_sync_hopedb_status();
 
 CREATE TRIGGER audit_log_protect_row
     BEFORE UPDATE OR DELETE ON public.audit_log

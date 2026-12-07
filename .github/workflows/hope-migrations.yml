@@ -88,6 +88,8 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 028_live_customer_product_search_indexes.sql'
           echo "$status" | grep -Fx 'PENDING 029_product_soft_delete_rpc.sql'
           echo "$status" | grep -Fx 'PENDING 030_allow_product_soft_delete_with_children.sql'
+          echo "$status" | grep -Fx 'PENDING 031_product_price_history_crud.sql'
+          echo "$status" | grep -Fx 'PENDING 032_restore_customer_active_sales_guard.sql'
       - name: Apply migrations
         run: npm run db:migrate
 
@@ -125,10 +127,14 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 028_live_customer_product_search_indexes.sql'
           echo "$status" | grep -Fx 'APPLIED 029_product_soft_delete_rpc.sql'
           echo "$status" | grep -Fx 'APPLIED 030_allow_product_soft_delete_with_children.sql'
+          echo "$status" | grep -Fx 'APPLIED 031_product_price_history_crud.sql'
+          echo "$status" | grep -Fx 'APPLIED 032_restore_customer_active_sales_guard.sql'
       - name: Verify HOPE fixtures and constraints
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
       - name: Verify customer and product child delete checks
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/child_delete_checks_verification.sql
+      - name: Verify lowercase Customer and Product soft-delete guards
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/customer_product_soft_delete_guard_verification.sql
       - name: Verify user-management schema and permissions
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/user_management_verification.sql
 
