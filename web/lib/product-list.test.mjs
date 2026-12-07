@@ -397,7 +397,7 @@ test("Product API authorization and invalid filters fail before data access", as
   assert.equal(invalid.calls.length, 0);
 });
 
-test("Product Management shows authorized Delete/Restore controls and keeps Prices disabled", () => {
+test("Product Management shows authorized Delete/Restore controls and an enabled Prices action", () => {
   const states = [
     [
       {
@@ -422,6 +422,7 @@ test("Product Management shows authorized Delete/Restore controls and keeps Pric
     false,
     "",
     null,
+    null,
     {},
     "",
     "",
@@ -442,6 +443,7 @@ test("Product Management shows authorized Delete/Restore controls and keeps Pric
       },
       "react/jsx-runtime": require("react/jsx-runtime"),
       "@/lib/product-list": productList,
+      "@/components/price-history": { PriceHistory: () => null },
     }
   );
   const html = ReactDOMServer.renderToStaticMarkup(
@@ -451,6 +453,10 @@ test("Product Management shows authorized Delete/Restore controls and keeps Pric
       canEditProduct: true,
       canDeleteProduct: true,
       canRestoreProduct: true,
+      canAddPrice: true,
+      canEditPrice: true,
+      canDeletePrice: true,
+      canRestorePrice: true,
     })
   );
 
@@ -461,10 +467,11 @@ test("Product Management shows authorized Delete/Restore controls and keeps Pric
   assert.match(html, /<td>\$20\.00<\/td>/);
   assert.match(html, /<td>\$50\.00<\/td>/);
   assert.match(html, /<button[^>]*>[\s\S]*Add Product[\s\S]*<\/button>/);
+  assert.match(html, /<button class="um-action" type="button">Prices<\/button>/);
   assert.match(html, /<button[^>]*>Edit<\/button>/);
   assert.match(html, /<button class="um-action um-action-block um-action-no-hover"[^>]*>Delete<\/button>/);
   assert.match(html, /<button class="um-action um-action-restore um-action-no-hover"[^>]*>Restore<\/button>/);
-  assert.equal((html.match(/<button[^>]*disabled=\"\"/g) ?? []).length, 2);
+  assert.equal((html.match(/<button[^>]*disabled=\"\"/g) ?? []).length, 0);
 });
 
 function createProductMutationRoute({ role = "Admin", accessStatus = "ok" } = {}) {
