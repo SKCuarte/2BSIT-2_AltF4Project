@@ -5,7 +5,7 @@
 This test plan covers Customer module listing, search, filtering, create, edit, and field validation.
 
 Fields: `customer_id`, `customer_name`, `customer_address`, `payTerms` (database column `terms`), `status`.
-`customer_id` is the primary key; duplicate names are allowed, duplicate IDs are rejected.
+`customer_id` is the primary key; duplicate names are allowed, duplicate IDs are rejected. The tested Create API requires a customer number of at most 5 characters; Edit keeps the customer number read-only.
 
 ## UI reference
 
@@ -40,11 +40,11 @@ For the inactive filter case, set one record (e.g. CUST-B) to `Inactive` through
 | CUST-FILTER-02 | Filter inactive Customers | Select `Inactive` in the status filter. | Only inactive Customers are listed. | P1 | Pass |
 | CUST-FILTER-03 | Combine search and filter | Filter to `Active`, then search for `Globus`. | Only active records matching `Globus` are listed. | P1 | Pass |
 | CUST-FILTER-04 | Clear filters | Apply a filter and search, then choose the clear/reset control. | Search text and filters are cleared and the full list is restored. | P1 | Pass |
-| CUST-CREATE-01 | Create a valid Customer | Open Create Customer; enter CUST-A name, address, and `Net 30`; submit. | Customer is saved once and appears in the list with a new `Cust No.`, the entered values (pay terms shown as `30D`), and an `Active` badge; the `Stamp` shows the create action, user, and time. | P1 | Pass |
-| CUST-CREATE-02 | Create with every accepted pay term | For each accepted value `Net 15`, `Net 30`, `Net 45`, `COD`, and `Prepaid`, create a distinct valid Customer. | Every accepted value is saved and displayed correctly. | P1 | Pass |
-| CUST-CREATE-03 | Required fields | Open Create Customer and submit with `customer_name` and/or `payTerms` empty or whitespace-only. | Submission is blocked and an inline error identifies each missing required field. Address is optional; status defaults to `Active`. | P1 | Pass |
+| CUST-CREATE-01 | Create a valid Customer | Open Create Customer; choose an unused `customer_id` of at most 5 characters (for example, `C0101` after confirming it is unused); enter a name, non-empty address, and `Net 30`; submit. | The Customer is saved once under the entered customer number, and appears with the entered values (pay terms shown as `30D`) and an `Active` badge; the `Stamp` shows the create action, user, and time. | P1 | Pass |
+| CUST-CREATE-02 | Create with every accepted pay term | For each accepted value `Net 15`, `Net 30`, `Net 45`, `COD`, and `Prepaid`, create a distinct valid Customer using a different unused customer number of at most 5 characters and a non-empty address. | Every accepted value is saved and displayed correctly. | P1 | Pass |
+| CUST-CREATE-03 | Required fields | Open Create Customer and submit with `customer_id`, `customer_name`, `customer_address`, and/or `payTerms` missing, empty, or whitespace-only. | Submission is blocked and an inline error identifies each missing required field. Status defaults to `Active`. | P1 | Pass |
 | CUST-CREATE-04 | Duplicate Customer ID | Submit a create request using an existing `customer_id` and a different customer name. | The request is rejected because `customer_id` is the primary key; the existing record is unchanged and no second record is created. | P1 | Pass |
-| CUST-CREATE-05 | Create without address | Open Create Customer; enter a valid name and `payTerms`, leave address empty, and submit. | Customer is saved with a null or empty address; the blank address is rendered without an error. | P2 | Pass |
+| CUST-CREATE-05 | Reject create without address | Open Create Customer; enter an unused valid customer number, name, and `payTerms`, leave address empty, and submit. | Submission is rejected with a customer-address required-field error; no Customer is created. The API under test requires a non-empty address despite the base database column being nullable. | P2 | Blocked |
 | CUST-VALID-01 | Reject blank payTerms | Open Create Customer and submit with `payTerms` blank or only whitespace. | Submission is blocked; `payTerms` is reported as required. | P1 | Pass |
 | CUST-VALID-02 | Reject unsupported payTerms | Enter `Net 60` or another value outside the allowed set and submit. | Submission is blocked and an inline message identifies the supported values. | P1 | Pass |
 | CUST-VALID-03 | Reject null payTerms | Submit the create/update request with `payTerms` or `terms` set to null. | Submission is rejected; no Customer is created or modified. | P1 | Pass |
@@ -53,7 +53,7 @@ For the inactive filter case, set one record (e.g. CUST-B) to `Inactive` through
 | CUST-EDIT-02 | Change payTerms | Edit CUST-A from `Net 30` to `Net 45` and save. | `payTerms` updates to `Net 45` (shown as `45D`); the change persists after refresh. | P1 | Pass |
 | CUST-EDIT-03 | Cancel edit | Change one or more fields, then cancel or close the edit form. | Unsaved changes are discarded and the saved record remains unchanged. | P1 | Pass |
 | CUST-EDIT-04 | Edit unsupported payTerms | Change `payTerms` to `Net 60` and save. | The update is rejected; the stored Customer retains the previous valid term. | P1 | Pass |
-| CUST-EDIT-05 | Edit required fields blank | Clear `customer_name` and/or `payTerms`, then save. | Submission is blocked with an error for each missing required field; the saved record remains unchanged. | P1 | Pass |
+| CUST-EDIT-05 | Edit required fields blank | Clear `customer_name`, `customer_address`, and/or `payTerms`, then save. | Submission is blocked with an error for each missing required field; the saved record remains unchanged. | P1 | Pass |
 | CUST-DEL-01 | Delete Customer | Click `Delete` on a test record (not CUST-A to CUST-C) and confirm. | The record is removed from the list and database once; other records are unchanged; cancelling the confirmation deletes nothing. | P1 | Pass |
 | CUST-AUTH-01 | Unauthorized module access | Sign out or use a role without Customer access, then open or call the Customer module. | UI access is denied and API/database operations do not bypass authorization or RLS. | P1 | Pass |
 
@@ -61,8 +61,8 @@ For the inactive filter case, set one record (e.g. CUST-B) to `Inactive` through
 
 - `payTerms` / `terms`: required; not null, blank, or whitespace-only; only `Net 15`, `Net 30`, `Net 45`, `COD`, or `Prepaid` (exact values) are accepted.
 - `customer_name`: required, trimmed, max 100 characters.
-- `customer_address`: optional, max 200 characters.
-- `customer_id`: unique primary key. Name uniqueness is not enforced.
+- `customer_address`: required by the tested Create/Edit API, trimmed, max 200 characters. The base database column is nullable, but the API rejects a blank or omitted address.
+- `customer_id`: required and unique; create accepts at most 5 characters. It is read-only in the Edit form. Name uniqueness is not enforced.
 - `status`: defaults to `Active` on create; changed through the status action, not the create/edit form.
 
 Constraints were added in `011_validation_constraints_customer_product.sql` (PR #122).
@@ -80,4 +80,4 @@ Constraints were added in `011_validation_constraints_customer_product.sql` (PR 
 
 ## Result
 
-28 Pass, 0 Fail, 0 Blocked. No defects raised. Ready to close.
+27 Pass, 0 Fail, 1 Blocked. Re-run `CUST-CREATE-05` against the documented required-address behavior before marking the test plan complete or closing the issue.
