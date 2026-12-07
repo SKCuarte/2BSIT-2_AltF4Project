@@ -15,7 +15,12 @@ import {
 const require = createRequire(import.meta.url);
 const input = { firstName: "Ada", lastName: "User", email: "ada@gmail.com" };
 
-function routeWithResult(result) {
+function routeWithResult(result, options = {}) {
+  const {
+    createClient = () => ({}),
+    createPendingRegistration = async () => result,
+    findActiveRoleId = () => {},
+  } = options;
   const filename = fileURLToPath(new URL("../app/api/register/manual/route.ts", import.meta.url));
   const js = ts.transpileModule(readFileSync(filename, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -23,12 +28,12 @@ function routeWithResult(result) {
   }).outputText;
   const imports = {
     "next/server": { NextResponse },
-    "@supabase/supabase-js": { createClient: () => ({}) },
-    "@/lib/manual-registration.mjs": { createPendingManualRegistration: async () => result },
+    "@supabase/supabase-js": { createClient },
+    "@/lib/manual-registration.mjs": { createPendingManualRegistration: createPendingRegistration },
     "@/lib/registration-claim.mjs": { REGISTRATION_CLAIM_COOKIE: "claim" },
     "@/lib/registration-messages.mjs": { REGISTRATION_PENDING_MESSAGE },
     "@/lib/google-auth": { startGoogleAuth: async () => {} },
-    "@/lib/role-lookup.mjs": { findActiveRoleId() {} },
+    "@/lib/role-lookup.mjs": { findActiveRoleId },
     "@/lib/email-verification.mjs": { registrationEmailRedirect: () => "http://localhost/verify" },
   };
   const loaded = { exports: {} };
@@ -69,6 +74,77 @@ test("real registration failures remain explicit", async () => {
   const result = await post({ status: 503, body: { error: "Registration unavailable." } });
   assert.equal(result.status, 503);
   assert.deepEqual(result.body, { error: "Registration unavailable." });
+});
+
+test("manual registration creates a Pending profile without default permission grants", async () => {
+  const databaseCalls = [];
+  const admin = {
+    auth: {
+      admin: {
+        createUser: async () => ({
+          data: { user: { id: "created-auth-user" } },
+          error: null,
+        }),
+        updateUserById: async (id) => ({
+          data: { user: { id } },
+          error: null,
+        }),
+        deleteUser: async () => ({ error: null }),
+      },
+    },
+    from(table) {
+      const call = { table, operation: "select" };
+      databaseCalls.push(call);
+      const query = {
+        select() {
+          return query;
+        },
+        eq() {
+          return query;
+        },
+        maybeSingle() {
+          return Promise.resolve({ data: null, error: null });
+        },
+        insert(profile) {
+          call.operation = "insert";
+          call.profile = profile;
+          return query;
+        },
+        single() {
+          return Promise.resolve({
+            data: {
+              auth_user_id: call.profile.auth_user_id,
+              approval_status: call.profile.approval_status,
+            },
+            error: null,
+          });
+        },
+      };
+      return query;
+    },
+  };
+  const postRegistration = routeWithResult(null, {
+    createClient: () => admin,
+    createPendingRegistration: createPendingManualRegistration,
+    findActiveRoleId: async () => ({ roleId: 7 }),
+  });
+  const response = await postRegistration(new Request("http://localhost/api/register/manual", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  }));
+  const insertedProfile = databaseCalls.find((call) => call.operation === "insert");
+
+  assert.equal(response.status, 202);
+  assert.deepEqual(
+    databaseCalls.map(({ table, operation }) => [table, operation]),
+    [["app_user", "select"], ["app_user", "insert"]]
+  );
+  assert.equal(
+    databaseCalls.some((call) => call.table === "user_permission"),
+    false
+  );
+  assert.equal(insertedProfile.profile.approval_status, "Pending");
 });
 
 test("each duplicate path is marked for the neutral public response", async () => {
