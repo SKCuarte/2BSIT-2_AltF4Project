@@ -849,6 +849,28 @@ test("active Sales trigger blocks deactivation with a safe conflict response", a
   assert.equal(route.rows[0].is_deleted, false);
 });
 
+test("Customer soft-delete migration blocks deactivation with active Sales", () => {
+  const migration = readFileSync(
+    new URL(
+      "../../db/migrations/034_restore_customer_active_sales_guard.sql",
+      import.meta.url
+    ),
+    "utf8"
+  );
+  const trigger = migration.match(
+    /CREATE OR REPLACE FUNCTION public\.trg_check_children\(\)[\s\S]*?\$function\$;/
+  );
+  const customerCase = trigger?.[0].match(
+    /WHEN 'customer' THEN([\s\S]*?)WHEN 'sales' THEN/
+  );
+
+  assert.ok(customerCase);
+  assert.match(
+    customerCase[1],
+    /FROM public\.sales\s+WHERE custno = OLD\.custno AND NOT is_deleted/
+  );
+});
+
 test("customer creation writes all required fields to the constrained payterm column", async () => {
   const route = createCustomerMutationRoute();
   const response = await route.POST(
