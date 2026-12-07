@@ -474,9 +474,16 @@ test("Product Management shows authorized Delete/Restore controls and an enabled
   assert.equal((html.match(/<button[^>]*disabled=\"\"/g) ?? []).length, 0);
 });
 
-function createProductMutationRoute({ role = "Admin", accessStatus = "ok" } = {}) {
+function createProductMutationRoute({
+  role = "Admin",
+  accessStatus = "ok",
+  existingProduct = null,
+} = {}) {
   const calls = [];
-  const existing = { data: null, error: null };
+  const existing = {
+    data: existingProduct ? { prodcode: existingProduct } : null,
+    error: null,
+  };
   let savedRow = {
     prodcode: "P-100",
     description: "Packing Tape",
@@ -626,6 +633,29 @@ test("Product POST and PUT validate live fields and update without Price History
     column === "prodcode" && value === "P-100"
   ));
   assert.equal(edited.calls.some((call) => call.table === "pricehist"), false);
+});
+
+test("Product POST rejects a duplicate Product Code before inserting", async () => {
+  const duplicate = createProductMutationRoute({ existingProduct: "P-100" });
+  const response = await duplicate.POST(
+    new Request("http://localhost/api/products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        product_code: "P-100",
+        description: "Duplicate Product",
+        unit: "pkg",
+      }),
+    })
+  );
+  const body = await response.json();
+
+  assert.equal(response.status, 409);
+  assert.equal(body.fieldErrors.product_code, "This Product Code is already in use.");
+  assert.equal(
+    duplicate.calls.some((call) => call.operation === "insert"),
+    false
+  );
 });
 
 test("Product mutation authorization rejects unauthenticated and forbidden requests", async () => {
