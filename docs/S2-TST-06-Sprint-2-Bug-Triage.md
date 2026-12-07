@@ -13,9 +13,9 @@ This is not a Sprint 2 sign-off. Existing QA records identify live database and 
 | Full web unit suite, from `web/`: `npm.cmd test` | PASS on the updated main baseline: 355 tests, 0 failures |
 | GitHub Actions Web smoke tests on `0a7a8fa` | PASS: [run #47934498750](https://github.com/SKCuarte/2BSIT-2_AltF4Project/actions/runs/47934498750) |
 | GitHub Actions HOPE migrations on `0a7a8fa` | PASS: [run #47934498812](https://github.com/SKCuarte/2BSIT-2_AltF4Project/actions/runs/47934498812) |
-| Local browser tests on `30fb62c`, from `web/`: `npm.cmd run test:e2e -- --reporter=list` | BLOCKED by local environment: 1 passed, 1 failed, 2 skipped. The unauthenticated User Management request returned `503` instead of the test's expected `401` because the local server had no Supabase/admin route configuration. The authenticated tests were deliberately skipped without smoke-test credentials; no credentials or real accounts were used. |
+| Local browser tests with configured DEV settings, from `web/`: `npm.cmd run test:e2e -- --reporter=list` | 3 passed, 1 failed. Login and unauthenticated denial passed. The permission test expected `403` for a standard User but received `200`; a read-only role check confirmed the configured `SMOKE_TEST_EMAIL` account is an active Superadmin, for whom access is expected. This is a test-account mismatch, not a confirmed product defect. Re-run that case with the standard User account. No account credentials were recorded. |
 
-The local `503` is not classified as a product defect: it occurred with required server configuration deliberately absent, while the configured CI smoke run passed. Re-test this endpoint with the intended isolated DEV configuration before drawing conclusions about its configured behavior.
+The configured Superadmin's `200` response is consistent with the route policy, which allows Admin and Superadmin roles. The local permission result does not verify standard-User denial; CI's configured smoke workflow passed on the same application baseline. The local `.env.local` has no separate standard-User test-account variables, so set `SMOKE_TEST_EMAIL` and `SMOKE_TEST_PASSWORD` to the standard User account before rerunning this role-specific case.
 
 ## Existing Sprint 2 QA findings
 
