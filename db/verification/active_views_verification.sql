@@ -16,7 +16,7 @@ SELECT fixture.first_name,
        auth_user.email_confirmed_at
 FROM (VALUES
     ('View', 'GrantedAdmin', 'view.grantedadmin@example.invalid', 'Admin', '00000000-0000-4000-8000-000000000011', 'Approved', 'Active', FALSE),
-    ('View', 'UnGrantedAdmin', 'view.ungrantedadmin@example.invalid', 'Admin', '00000000-0000-4000-8000-000000000012', 'Approved', 'Active', FALSE),
+    ('View', 'ImplicitAdmin', 'view.implicitadmin@example.invalid', 'Admin', '00000000-0000-4000-8000-000000000012', 'Approved', 'Active', FALSE),
     ('View', 'Superadmin', 'view.superadmin@example.invalid', 'Superadmin', '00000000-0000-4000-8000-000000000013', 'Approved', 'Active', FALSE),
     ('View', 'GrantedUser', 'view.granteduser@example.invalid', 'User', '00000000-0000-4000-8000-000000000014', 'Approved', 'Active', FALSE),
     ('View', 'UnGrantedUser', 'view.ungranteduser@example.invalid', 'User', '00000000-0000-4000-8000-000000000015', 'Approved', 'Active', FALSE),
