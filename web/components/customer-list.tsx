@@ -638,7 +638,7 @@ export function CustomerList({
                         {!customer.is_deleted && canDeleteCustomer && (
                           <button
                             aria-label={`Delete ${customer.customer_name}`}
-                            className="um-action um-action-block"
+                            className="um-action um-action-block um-action-no-hover"
                             disabled={transitioningCustomerId !== null}
                             onClick={() => void transitionCustomer(customer, "delete")}
                             type="button"
@@ -649,7 +649,7 @@ export function CustomerList({
                         {customer.is_deleted === true && canRestoreCustomer && (
                           <button
                             aria-label={`Restore ${customer.customer_name}`}
-                            className="um-action um-action-unblock"
+                            className="um-action um-action-unblock um-action-no-hover"
                             disabled={transitioningCustomerId !== null}
                             onClick={() => void transitionCustomer(customer, "restore")}
                             type="button"

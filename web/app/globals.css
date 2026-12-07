@@ -1548,8 +1548,12 @@ a.dashboard-tile:hover {
   transition: background 160ms ease, border-color 160ms ease;
 }
 
-.um-action:hover:not(:disabled) {
+.um-action:hover:not(:disabled):not(.um-action-no-hover) {
   background: var(--soft);
+}
+
+.um-action-no-hover {
+  transition: none;
 }
 
 .um-action:disabled {
@@ -1573,6 +1577,12 @@ a.dashboard-tile:hover {
 .um-action-block {
   border-color: var(--danger);
   background: var(--danger);
+  color: var(--surface);
+}
+
+.um-action-restore {
+  border-color: #17613a;
+  background: #17613a;
   color: var(--surface);
 }
 

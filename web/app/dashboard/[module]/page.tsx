@@ -35,6 +35,11 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
   const canEditProduct = permissions.some(
     (permission: { action: string }) => permission.action === "EDIT"
   );
+  const canDeleteProduct = permissions.some(
+    (permission: { action: string }) => permission.action === "DELETE"
+  );
+  const canRestoreProduct = access.status === "ok" &&
+    (access.role === "Admin" || access.role === "Superadmin");
   if (access.status === "unauthenticated") redirect("/login");
   if (access.status === "password") redirect("/login?error=setup_required");
   if (access.status === "forbidden" || (access.status === "ok" &&
@@ -66,6 +71,8 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
               role={access.role}
               canAddProduct={canAddProduct}
               canEditProduct={canEditProduct}
+              canDeleteProduct={canDeleteProduct}
+              canRestoreProduct={canRestoreProduct}
             />
           ) : (
             <div className="dashboard-module-placeholder">

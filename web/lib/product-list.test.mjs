@@ -397,7 +397,7 @@ test("Product API authorization and invalid filters fail before data access", as
   assert.equal(invalid.calls.length, 0);
 });
 
-test("Product Management shows authorized Add/Edit controls and keeps Prices/Delete disabled", () => {
+test("Product Management shows authorized Delete/Restore controls and keeps Prices disabled", () => {
   const states = [
     [
       {
@@ -421,6 +421,14 @@ test("Product Management shows authorized Add/Edit controls and keeps Prices/Del
     "",
     false,
     "",
+    null,
+    {},
+    "",
+    "",
+    false,
+    "",
+    null,
+    0,
   ];
   let stateIndex = 0;
   const component = loadTypeScript(
@@ -441,6 +449,8 @@ test("Product Management shows authorized Add/Edit controls and keeps Prices/Del
       role: "Admin",
       canAddProduct: true,
       canEditProduct: true,
+      canDeleteProduct: true,
+      canRestoreProduct: true,
     })
   );
 
@@ -452,10 +462,9 @@ test("Product Management shows authorized Add/Edit controls and keeps Prices/Del
   assert.match(html, /<td>\$50\.00<\/td>/);
   assert.match(html, /<button[^>]*>[\s\S]*Add Product[\s\S]*<\/button>/);
   assert.match(html, /<button[^>]*>Edit<\/button>/);
-  for (const label of ["Prices", "Delete"]) {
-    assert.match(html, new RegExp(`<button[^>]*disabled=\"\"[^>]*>${label}<\\/button>`));
-  }
-  assert.equal((html.match(/<button[^>]*disabled=\"\"/g) ?? []).length, 4);
+  assert.match(html, /<button class="um-action um-action-block um-action-no-hover"[^>]*>Delete<\/button>/);
+  assert.match(html, /<button class="um-action um-action-restore um-action-no-hover"[^>]*>Restore<\/button>/);
+  assert.equal((html.match(/<button[^>]*disabled=\"\"/g) ?? []).length, 2);
 });
 
 function createProductMutationRoute({ role = "Admin", accessStatus = "ok" } = {}) {
@@ -643,4 +652,195 @@ test("Product mutation authorization rejects unauthenticated and forbidden reque
     assert.equal(putResponse.status, accessStatus === "unauthenticated" ? 401 : 403);
     assert.equal(calls.length, 0);
   }
+});
+
+function createProductTransitionRoute({
+  role = "Admin",
+  accessStatus = "ok",
+  authUserId = "auth-actor-id",
+  rpcData = true,
+  rpcError = null,
+} = {}) {
+  const calls = [];
+  const admin = {
+    async rpc(name, args) {
+      calls.push({ name, args });
+      return { data: rpcData, error: rpcError };
+    },
+  };
+  const route = loadTypeScript(
+    fileURLToPath(new URL("../app/api/products/[productId]/route.ts", import.meta.url)),
+    {
+      "next/server": {
+        NextResponse: { json: (body, init) => Response.json(body, init) },
+      },
+      "@/lib/require-right": {
+        requireRight: async () =>
+          accessStatus === "ok"
+            ? { status: "ok", role, admin, authUserId }
+            : { status: accessStatus },
+      },
+    }
+  );
+  return { ...route, calls };
+}
+
+function productContext(productId = "P-100") {
+  return { params: Promise.resolve({ productId }) };
+}
+
+test("Product Delete and Restore call the atomic soft-delete RPC with server actor identity", async () => {
+  const deleted = createProductTransitionRoute({ role: "User" });
+  const deleteResponse = await deleted.DELETE(
+    new Request("http://localhost/api/products/P-100", { method: "DELETE" }),
+    productContext()
+  );
+  assert.equal(deleteResponse.status, 200);
+  assert.deepEqual(deleted.calls, [{
+    name: "set_product_deleted",
+    args: {
+      p_prodcode: "P-100",
+      p_is_deleted: true,
+      p_actor_auth_user_id: "auth-actor-id",
+    },
+  }]);
+
+  const restored = createProductTransitionRoute();
+  const restoreResponse = await restored.PATCH(
+    new Request("http://localhost/api/products/P-100", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ is_deleted: false }),
+    }),
+    productContext()
+  );
+  assert.equal(restoreResponse.status, 200);
+  assert.deepEqual(restored.calls[0], {
+    name: "set_product_deleted",
+    args: {
+      p_prodcode: "P-100",
+      p_is_deleted: false,
+      p_actor_auth_user_id: "auth-actor-id",
+    },
+  });
+});
+
+test("Product Restore is administrator-only and invalid or unauthorized transitions do not call the RPC", async () => {
+  const userRestore = createProductTransitionRoute({ role: "User" });
+  assert.equal(
+    (await userRestore.PATCH(
+      new Request("http://localhost/api/products/P-100", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_deleted: false }),
+      }),
+      productContext()
+    )).status,
+    403
+  );
+  assert.equal(userRestore.calls.length, 0);
+
+  const userWithoutRight = createProductTransitionRoute({ accessStatus: "forbidden" });
+  assert.equal(
+    (await userWithoutRight.DELETE(
+      new Request("http://localhost/api/products/P-100", { method: "DELETE" }),
+      productContext()
+    )).status,
+    403
+  );
+  assert.equal(userWithoutRight.calls.length, 0);
+
+  const invalidActor = createProductTransitionRoute({ authUserId: "" });
+  assert.equal(
+    (await invalidActor.DELETE(
+      new Request("http://localhost/api/products/P-100", { method: "DELETE" }),
+      productContext()
+    )).status,
+    503
+  );
+  assert.equal(invalidActor.calls.length, 0);
+
+  const invalidCode = createProductTransitionRoute();
+  assert.equal(
+    (await invalidCode.DELETE(
+      new Request("http://localhost/api/products/TOO-LONG", { method: "DELETE" }),
+      productContext("TOO-LONG")
+    )).status,
+    400
+  );
+  assert.equal(invalidCode.calls.length, 0);
+
+  const injectedActor = createProductTransitionRoute();
+  assert.equal(
+    (await injectedActor.PATCH(
+      new Request("http://localhost/api/products/P-100", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          is_deleted: false,
+          p_actor_auth_user_id: "browser-controlled",
+        }),
+      }),
+      productContext()
+    )).status,
+    400
+  );
+  assert.equal(injectedActor.calls.length, 0);
+});
+
+test("Product transition RPC maps missing rows and unexpected database errors generically", async () => {
+  const missing = createProductTransitionRoute({ rpcData: false });
+  assert.equal(
+    (await missing.DELETE(
+      new Request("http://localhost/api/products/P-100", { method: "DELETE" }),
+      productContext()
+    )).status,
+    404
+  );
+
+    const unexpectedDelete = createProductTransitionRoute({
+    rpcError: { code: "P0001", message: "private database detail" },
+  });
+    const deleteResponse = await unexpectedDelete.DELETE(
+    new Request("http://localhost/api/products/P-100", { method: "DELETE" }),
+    productContext()
+  );
+    assert.equal(deleteResponse.status, 503);
+    assert.deepEqual(await deleteResponse.json(), {
+      error: "Unable to delete this product. Please try again or contact support.",
+    });
+
+    const unexpectedRestore = createProductTransitionRoute({
+      rpcError: { code: "P0001", message: "private database detail" },
+    });
+    const restoreResponse = await unexpectedRestore.PATCH(
+      new Request("http://localhost/api/products/P-100", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_deleted: false }),
+      }),
+      productContext()
+    );
+    assert.equal(restoreResponse.status, 503);
+    assert.deepEqual(await restoreResponse.json(), {
+      error: "Unable to restore this product. Please try again or contact support.",
+    });
+});
+
+test("Product soft-delete migration sets audit identity and preserves trigger-driven updates", () => {
+  const migration = readFileSync(
+    new URL("../../db/migrations/029_product_soft_delete_rpc.sql", import.meta.url),
+    "utf8"
+  );
+  const setAuditIdentity = migration.indexOf(
+    "PERFORM pg_catalog.set_config('app.username', actor_email, TRUE)"
+  );
+  const updateProduct = migration.indexOf("UPDATE public.product AS item");
+
+  assert.ok(setAuditIdentity >= 0);
+  assert.ok(updateProduct > setAuditIdentity);
+  assert.match(migration, /SET is_deleted = p_is_deleted/);
+  assert.match(migration, /REVOKE ALL PRIVILEGES ON FUNCTION[\s\S]*FROM PUBLIC, anon, authenticated, service_role/);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION[\s\S]*TO service_role/);
+  assert.doesNotMatch(migration, /\bDELETE\s+FROM\s+public\.product\b/i);
 });

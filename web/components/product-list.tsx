@@ -39,6 +39,12 @@ function isErrorResponse(value: unknown): value is { error: string } {
   return isRecord(value) && typeof value.error === "string";
 }
 
+function isProductTransitionResponse(
+  value: unknown
+): value is { product_id: string } {
+  return isRecord(value) && typeof value.product_id === "string";
+}
+
 type ProductForm = {
   mode: "create" | "edit";
   product_code: string;
@@ -80,10 +86,14 @@ export function ProductList({
   role,
   canAddProduct,
   canEditProduct,
+  canDeleteProduct,
+  canRestoreProduct,
 }: {
   role: ProductRole;
   canAddProduct: boolean;
   canEditProduct: boolean;
+  canDeleteProduct: boolean;
+  canRestoreProduct: boolean;
 }) {
   const canViewAdministrativeFields = role === "Admin" || role === "Superadmin";
   const columns = getProductColumns(role);
@@ -97,6 +107,9 @@ export function ProductList({
   const [formError, setFormError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const [transitioningProductId, setTransitioningProductId] = useState<string | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -150,7 +163,7 @@ export function ProductList({
       cancelled = true;
       controller.abort();
     };
-  }, [canViewAdministrativeFields]);
+  }, [canViewAdministrativeFields, refreshVersion]);
 
   const visibleProducts = filterProducts(products, status, search);
   const counts = getProductStatusCounts(products);
@@ -200,6 +213,63 @@ export function ProductList({
     setForm(null);
     setFieldErrors({});
     setFormError("");
+  }
+
+  async function transitionProduct(
+    product: ProductListItem,
+    isDeleted: boolean
+  ) {
+    const operation = isDeleted ? "delete" : "restore";
+    const label = product.product_name ?? product.product_id;
+    const confirmation = isDeleted
+      ? `Delete ${label}? This will only deactivate the product.`
+      : `Restore ${label}?`;
+    if (!window.confirm(confirmation)) return;
+
+    setTransitioningProductId(product.product_id);
+    setActionError("");
+    setSuccessMessage("");
+    try {
+      const response = await fetch(
+        `/api/products/${encodeURIComponent(product.product_id)}`,
+        {
+          method: isDeleted ? "DELETE" : "PATCH",
+          ...(isDeleted
+            ? {}
+            : {
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ is_deleted: false }),
+              }),
+        }
+      );
+      const result: unknown = await response.json();
+
+      if (!response.ok) {
+        setActionError(
+          isErrorResponse(result)
+            ? result.error
+            : `Unable to ${operation} this product. Please try again.`
+        );
+        return;
+      }
+
+      if (
+        !isProductTransitionResponse(result) ||
+        result.product_id !== product.product_id
+      ) {
+        setActionError("The product change response was invalid. Please refresh the list.");
+        return;
+      }
+
+      setSuccessMessage(isDeleted ? "Product deleted." : "Product restored.");
+      setRefreshVersion((current) => current + 1);
+    } catch {
+      setActionError(
+        `Unable to ${operation} this product. Please check your connection and try again.`
+      );
+    } finally {
+      setTransitioningProductId(null);
+    }
   }
 
   async function saveProduct(event: FormEvent<HTMLFormElement>) {
@@ -436,6 +506,7 @@ export function ProductList({
       {successMessage && (
         <p className="um-customer-success" role="status">{successMessage}</p>
       )}
+      {actionError && <p className="msg" role="alert">{actionError}</p>}
 
       <div className="um-customer-controls">
         {hasActiveFilters && (
@@ -508,7 +579,33 @@ export function ProductList({
                             Edit
                           </button>
                         )}
-                        <button className="um-action um-action-block" disabled type="button">Delete</button>
+                        {product.status === "Inactive" ? (
+                          canRestoreProduct && (
+                            <button
+                              className="um-action um-action-restore um-action-no-hover"
+                              disabled={transitioningProductId !== null}
+                              onClick={() => void transitionProduct(product, false)}
+                              type="button"
+                            >
+                              {transitioningProductId === product.product_id
+                                ? "Restoring…"
+                                : "Restore"}
+                            </button>
+                          )
+                        ) : (
+                          canDeleteProduct && (
+                            <button
+                              className="um-action um-action-block um-action-no-hover"
+                              disabled={transitioningProductId !== null}
+                              onClick={() => void transitionProduct(product, true)}
+                              type="button"
+                            >
+                              {transitioningProductId === product.product_id
+                                ? "Deleting…"
+                                : "Delete"}
+                            </button>
+                          )
+                        )}
                       </div>
                     </td>
                   </tr>
