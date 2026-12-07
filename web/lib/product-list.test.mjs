@@ -476,7 +476,7 @@ test("Product API authorization and invalid filters fail before data access", as
   assert.equal(invalid.calls.length, 0);
 });
 
-test("Product Management shows authorized Delete/Restore controls and an enabled Prices action", () => {
+function renderProductListWithRights(role, rights) {
   const states = [
     [
       {
@@ -525,19 +525,32 @@ test("Product Management shows authorized Delete/Restore controls and an enabled
       "@/components/price-history": { PriceHistory: () => null },
     }
   );
-  const html = ReactDOMServer.renderToStaticMarkup(
+  const isAdministrator = role === "Admin" || role === "Superadmin";
+
+  return ReactDOMServer.renderToStaticMarkup(
     component.ProductList({
-      role: "Admin",
-      canAddProduct: true,
-      canEditProduct: true,
-      canDeleteProduct: true,
-      canRestoreProduct: true,
-      canAddPrice: true,
-      canEditPrice: true,
-      canDeletePrice: true,
-      canRestorePrice: true,
+      role,
+      canAddProduct: rights.includes("PRODUCT_ADD"),
+      canEditProduct: rights.includes("PRODUCT_EDIT"),
+      canDeleteProduct: rights.includes("PRODUCT_DELETE"),
+      canRestoreProduct: isAdministrator,
+      canAddPrice: rights.includes("PRICE_ADD"),
+      canEditPrice: rights.includes("PRICE_EDIT"),
+      canDeletePrice: rights.includes("PRICE_DELETE"),
+      canRestorePrice: isAdministrator,
     })
   );
+}
+
+test("Product Management shows authorized Delete/Restore controls and an enabled Prices action", () => {
+  const html = renderProductListWithRights("Admin", [
+    "PRODUCT_ADD",
+    "PRODUCT_EDIT",
+    "PRODUCT_DELETE",
+    "PRICE_ADD",
+    "PRICE_EDIT",
+    "PRICE_DELETE",
+  ]);
 
   assert.match(html, /Product Management/);
   assert.match(html, /Add Product/);
@@ -551,6 +564,44 @@ test("Product Management shows authorized Delete/Restore controls and an enabled
   assert.match(html, /<button class="um-action um-action-block um-action-no-hover"[^>]*>Delete<\/button>/);
   assert.match(html, /<button class="um-action um-action-restore um-action-no-hover"[^>]*>Restore<\/button>/);
   assert.equal((html.match(/<button[^>]*disabled=\"\"/g) ?? []).length, 0);
+});
+
+test("Product Management hides ungranted actions and reserves Restore for Admin roles", () => {
+  const controls = [
+    { right: "PRODUCT_ADD", pattern: /Add Product/ },
+    { right: "PRODUCT_EDIT", pattern: /<button[^>]*>Edit<\/button>/ },
+    {
+      right: "PRODUCT_DELETE",
+      pattern: /<button class="um-action um-action-block um-action-no-hover"[^>]*>Delete<\/button>/,
+    },
+  ];
+  const moduleRights = [
+    ...controls.map((control) => control.right),
+    "PRICE_ADD",
+    "PRICE_EDIT",
+    "PRICE_DELETE",
+  ];
+
+  for (const grant of moduleRights) {
+    const html = renderProductListWithRights("User", [grant]);
+    for (const control of controls) {
+      assert.equal(
+        control.pattern.test(html),
+        grant === control.right,
+        `${grant} should ${grant === control.right ? "" : "not "}show ${control.right}`
+      );
+    }
+    assert.match(html, /<button class="um-action" type="button">Prices<\/button>/);
+    assert.doesNotMatch(html, /um-action-restore[^>]*>Restore<\/button>/);
+  }
+
+  for (const role of ["Admin", "Superadmin"]) {
+    const html = renderProductListWithRights(role, moduleRights);
+    for (const control of controls) {
+      assert.match(html, control.pattern, `${role} should show ${control.right}`);
+    }
+    assert.match(html, /um-action-restore[^>]*>Restore<\/button>/);
+  }
 });
 
 function createProductMutationRoute({
