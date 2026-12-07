@@ -7,6 +7,7 @@ function normalizeApprovalStatus(value) {
 export function getProfileAccessIssue(profile) {
   if (!profile) return "profile_missing";
   if (profile.is_blocked) return "blocked";
+  if (profile.status !== "Active") return "inactive";
   const approvalStatus = normalizeApprovalStatus(profile.approval_status);
   if (approvalStatus === "rejected") return "rejected";
   if (approvalStatus !== "approved") return "pending";
@@ -26,8 +27,8 @@ export function getAuthenticatedRedirect(pathname, profile, appMetadata) {
   if (issue) return { redirect: `/login?error=${issue}` };
 
   if (mustChangePassword) {
-    if (pathname === "/set-password") return { allow: true };
-    return { redirect: "/set-password" };
+    if (pathname === "/set-password" || pathname === "/approval-pending") return { allow: true };
+    return { redirect: "/login?error=setup_required" };
   }
 
   if (

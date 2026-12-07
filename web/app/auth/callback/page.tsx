@@ -1,19 +1,26 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase";
+import {
+  GOOGLE_PENDING_PARAM,
+  GOOGLE_PENDING_VALUE,
+  REGISTRATION_PENDING_MESSAGE,
+} from "@/lib/registration-messages.mjs";
 
 type CompletionState =
   | { status: "loading"; message: string }
-  | { status: "success"; message: string }
+  | { status: "success"; message: string; warning?: string }
   | { status: "error"; message: string };
 
 export default function AuthCallbackPage() {
+  const router = useRouter();
   const callbackPromise = useRef<Promise<CompletionState> | null>(null);
   const [completion, setCompletion] = useState<CompletionState>({
     status: "loading",
-    message: "Completing Google registration...",
+    message: "Completing Google authentication...",
   });
 
   useEffect(() => {
@@ -45,15 +52,14 @@ export default function AuthCallbackPage() {
           throw new Error("Google authorization did not return a session.");
         }
 
+        const intent = params.get("intent") === "register" ? "register" : "sign_in";
         const response = await fetch("/api/register/google", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${data.session.access_token}`,
           },
-          body: JSON.stringify({
-            intent: params.get("intent") === "register" ? "register" : "sign_in",
-          }),
+          body: JSON.stringify({ intent }),
         });
         const result = await response.json().catch(() => null);
 
@@ -63,18 +69,55 @@ export default function AuthCallbackPage() {
           );
         }
 
+        let warning: string | undefined;
+        if (result?.approvalStatus !== "Approved") {
+          try {
+            const { error: signOutError } = await supabase.auth.signOut({
+              scope: "local",
+            });
+            if (signOutError) throw signOutError;
+          } catch (error) {
+            console.error("Google session sign-out failed:", {
+              code: error instanceof Error ? error.name : "sign_out_failed",
+            });
+            warning =
+              "The Google session could not be closed. Pending and disapproved accounts remain blocked from protected pages.";
+          }
+        }
+
+        if (intent === "sign_in" && result?.approvalStatus === "Approved") {
+          router.replace("/dashboard");
+          return {
+            status: "loading",
+            message: "Google sign-in complete. Redirecting...",
+          };
+        }
+
+        if (
+          intent === "register" &&
+          result?.created &&
+          result?.approvalStatus === "Pending"
+        ) {
+          router.replace(
+            `/register?${GOOGLE_PENDING_PARAM}=${GOOGLE_PENDING_VALUE}`
+          );
+          return {
+            status: "loading",
+            message: REGISTRATION_PENDING_MESSAGE,
+            ...(warning ? { warning } : {}),
+          };
+        }
+
         return {
           status: "success",
-          message:
-            result?.approvalStatus === "Pending"
-              ? result.created
-                ? "Google registration submitted. Your account is pending approval."
-                : "Your account is pending approval."
-              : result?.approvalStatus === "Rejected"
-                ? "Your account was not approved. Contact the administrator for help."
-                : result?.created
-                  ? "Google registration is complete. Your account is approved."
-                  : "Google sign-in is complete.",
+          message: result?.approvalStatus === "Pending"
+            ? "Your account is pending approval."
+            : result?.approvalStatus === "Rejected"
+              ? "Your account was not approved. Contact the administrator for help."
+              : result?.created
+                ? "Google registration is complete. Your account is approved."
+                : "Google sign-in is complete.",
+          ...(warning ? { warning } : {}),
         };
       } catch (error) {
         const errorMessage =
@@ -98,7 +141,7 @@ export default function AuthCallbackPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [router]);
 
   return (
     <main className="registration-page">
@@ -117,8 +160,11 @@ export default function AuthCallbackPage() {
         <p className={completion.status === "error" ? "msg" : "oauth-status"}>
           {completion.message}
         </p>
+        {completion.status === "success" && completion.warning && (
+          <p className="msg" role="alert">{completion.warning}</p>
+        )}
         {completion.status !== "loading" && (
-          <Link className="callback-link" href="/">
+          <Link className="callback-link" href="/" prefetch={false}>
             Return to registration
           </Link>
         )}

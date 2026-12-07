@@ -1,60 +1,20 @@
-import { createServerClient } from "@supabase/ssr";
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import {
-  getAdminProvisioningAccess,
   provisionRegularUser,
   validateProvisioningInput,
 } from "@/lib/admin-provisioning.mjs";
+import { registrationEmailRedirect } from "@/lib/email-verification.mjs";
 import { listManagedUsers } from "@/lib/user-management.mjs";
-import { createSupabaseAdminClient, getSupabaseServerConfig } from "@/lib/supabase-admin";
+import { requireUserManager } from "@/lib/superadmin-route";
 
 export async function GET(request: Request) {
-  const config = getSupabaseServerConfig();
-  if (!config) {
-    console.error("Admin user management configuration is incomplete.");
-    return NextResponse.json(
-      { error: "User management is temporarily unavailable." },
-      { status: 503 }
-    );
-  }
-
-  const cookieStore = await cookies();
-  const supabase = createServerClient(config.url, config.anonKey, {
-    cookies: {
-      getAll: () => cookieStore.getAll(),
-      setAll: (cookiesToSet) => {
-        cookiesToSet.forEach(({ name, value, options }) => {
-          cookieStore.set(name, value, options);
-        });
-      },
-    },
-  });
-  const { data: authData, error: authError } = await supabase.auth.getUser();
-  if (authError || !authData.user) {
-    return NextResponse.json(
-      { error: "Sign in with an approved Admin or Superadmin account." },
-      { status: 401 }
-    );
-  }
-
-  const admin = createSupabaseAdminClient();
-  const access = await getAdminProvisioningAccess(admin, authData.user.id);
-  if (access.status === "unavailable") {
-    return NextResponse.json(
-      { error: "Unable to verify administrator access. Please try again." },
-      { status: 503 }
-    );
-  }
-  if (access.status !== "allowed") {
-    return NextResponse.json(
-      { error: "Only an approved, active Admin or Superadmin may view users." },
-      { status: 403 }
-    );
+  const authorization = await requireUserManager();
+  if (!authorization.ok) {
+    return NextResponse.json({ error: authorization.error }, { status: authorization.status });
   }
 
   const url = new URL(request.url);
-  const result = await listManagedUsers(admin, access.roleName, {
+  const result = await listManagedUsers(authorization.admin, authorization.role, {
     search: url.searchParams.get("search") ?? "",
     role: url.searchParams.get("role") ?? "",
     status: url.searchParams.get("status") ?? "",
@@ -81,17 +41,13 @@ export async function GET(request: Request) {
     );
   }
 
-  return NextResponse.json(result);
+  return NextResponse.json(result, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function POST(request: Request) {
-  const config = getSupabaseServerConfig();
-  if (!config) {
-    console.error("Admin user provisioning configuration is incomplete.");
-    return NextResponse.json(
-      { error: "Account creation is temporarily unavailable." },
-      { status: 503 }
-    );
+  const authorization = await requireUserManager();
+  if (!authorization.ok) {
+    return NextResponse.json({ error: authorization.error }, { status: authorization.status });
   }
 
   let body: unknown;
@@ -109,46 +65,23 @@ export async function POST(request: Request) {
     );
   }
 
-  const cookieStore = await cookies();
-  const supabase = createServerClient(config.url, config.anonKey, {
-    cookies: {
-      getAll: () => cookieStore.getAll(),
-      setAll: (cookiesToSet) => {
-        cookiesToSet.forEach(({ name, value, options }) => {
-          cookieStore.set(name, value, options);
-        });
-      },
-    },
-  });
-
-  const { data: authData, error: authError } = await supabase.auth.getUser();
-  if (authError || !authData.user) {
-    return NextResponse.json(
-      { error: "Sign in with an approved administrator account to create users." },
-      { status: 401 }
-    );
+  const redirectTo = registrationEmailRedirect(process.env.APP_BASE_URL);
+  if (!redirectTo) {
+    console.error("Admin provisioning verification URL is not configured.");
+    return NextResponse.json({ error: "Account creation is temporarily unavailable." }, { status: 503 });
   }
-
-  const admin = createSupabaseAdminClient();
-  const access = await getAdminProvisioningAccess(admin, authData.user.id);
-  if (access.status === "unavailable") {
-    return NextResponse.json(
-      { error: "Unable to verify Admin access. Please try again." },
-      { status: 503 }
-    );
-  }
-  if (access.status !== "allowed") {
-    return NextResponse.json(
-      { error: "Only an approved, active administrator may create user accounts." },
-      { status: 403 }
-    );
-  }
-
-  const result = await provisionRegularUser(admin, input);
+  const result = await provisionRegularUser(authorization.admin, input, redirectTo);
   if (!result.ok) {
-    return NextResponse.json({ error: result.error }, { status: result.status });
+    return NextResponse.json({
+      error: authorization.role === "Admin"
+        ? "Unable to complete the account request. Contact an administrator."
+        : result.error,
+    }, { status: result.status });
   }
 
+  if (authorization.role === "Admin") {
+    return NextResponse.json({ ok: true }, { status: 201 });
+  }
   return NextResponse.json(
     {
       approvalStatus: "Pending",

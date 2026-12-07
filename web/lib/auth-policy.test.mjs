@@ -9,6 +9,7 @@ import {
 const approvedProfile = {
   is_blocked: false,
   approval_status: "Approved",
+  status: "Active",
 };
 
 test("classifies blocked and approval-gated profiles", () => {
@@ -34,13 +35,15 @@ test("classifies blocked and approval-gated profiles", () => {
   );
   assert.equal(getProfileAccessIssue(null), "profile_missing");
   assert.equal(getProfileAccessIssue(approvedProfile), null);
+  assert.equal(getProfileAccessIssue({ ...approvedProfile, status: "Inactive" }), "inactive");
+  assert.equal(getProfileAccessIssue({ ...approvedProfile, status: undefined }), "inactive");
 });
 
 test("requires a temporary-password user to set a new password before dashboard access", () => {
   const metadata = { [MUST_CHANGE_PASSWORD_KEY]: true };
   assert.deepEqual(
     getAuthenticatedRedirect("/dashboard", approvedProfile, metadata),
-    { redirect: "/set-password" }
+    { redirect: "/login?error=setup_required" }
   );
   assert.deepEqual(
     getAuthenticatedRedirect("/set-password", approvedProfile, metadata),
@@ -75,6 +78,14 @@ test("denies blocked users and keeps pending users on registration", () => {
   assert.deepEqual(
     getAuthenticatedRedirect(
       "/dashboard",
+      { ...approvedProfile, status: "Inactive" },
+      {}
+    ),
+    { redirect: "/login?error=inactive" }
+  );
+  assert.deepEqual(
+    getAuthenticatedRedirect(
+      "/dashboard",
       { ...approvedProfile, is_blocked: true },
       {}
     ),
@@ -106,7 +117,7 @@ test("denies blocked users and keeps pending users on registration", () => {
   );
 });
 
-test("keeps pending users on registration and sends approved users to password setup", () => {
+test("keeps pending users on registration and does not redirect approved users to tokenless setup", () => {
   const pendingProfile = { ...approvedProfile, approval_status: "Pending" };
   const metadata = { [MUST_CHANGE_PASSWORD_KEY]: true };
 
@@ -124,6 +135,6 @@ test("keeps pending users on registration and sends approved users to password s
   );
   assert.deepEqual(
     getAuthenticatedRedirect("/approval-pending", approvedProfile, metadata),
-    { redirect: "/set-password" }
+    { allow: true }
   );
 });

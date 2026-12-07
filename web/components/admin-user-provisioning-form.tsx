@@ -9,13 +9,16 @@ type CreatedAccount = {
 
 export function AdminUserProvisioningForm({
   onCreated,
+  actorRole,
 }: {
   onCreated?: () => void;
+  actorRole: "Admin" | "Superadmin";
 }) {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [createdAccount, setCreatedAccount] = useState<CreatedAccount | null>(null);
+  const [submitted, setSubmitted] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -51,6 +54,15 @@ export function AdminUserProvisioningForm({
         return;
       }
 
+      if (actorRole === "Admin" && "ok" in result && result.ok === true) {
+        setSubmitted(true);
+        setFirstName("");
+        setLastName("");
+        setEmail("");
+        onCreated?.();
+        return;
+      }
+
       if (
         !("temporaryPassword" in result) ||
         typeof result.temporaryPassword !== "string" ||
@@ -79,11 +91,15 @@ export function AdminUserProvisioningForm({
   return (
     <section aria-labelledby="create-user-title">
       <h2 id="create-user-title">Create a user account</h2>
-      <p className="sub">
-        New accounts are regular Users and remain pending approval until an
-        administrator approves them.
-      </p>
-      {createdAccount ? (
+      <p className="sub">New accounts are regular Users and remain pending approval.</p>
+      {submitted ? (
+        <div className="admin-created-account" role="status">
+          <p>Account request submitted.</p>
+          <button className="pri full" onClick={() => setSubmitted(false)} type="button">
+            Create another account
+          </button>
+        </div>
+      ) : createdAccount ? (
         <div className="admin-created-account" role="status">
           <p>
             Account created. Approval status: <strong>{createdAccount.approvalStatus}</strong>.
@@ -101,7 +117,7 @@ export function AdminUserProvisioningForm({
           </button>
         </div>
       ) : (
-        <form className="auth-form" onSubmit={handleSubmit}>
+        <form className="auth-form um-add-form" onSubmit={handleSubmit}>
           <label htmlFor="new-user-first-name">First name</label>
           <input
             autoComplete="given-name"
@@ -130,6 +146,10 @@ export function AdminUserProvisioningForm({
             type="email"
             value={email}
           />
+          <label htmlFor="new-user-role">Role</label>
+          <select id="new-user-role" defaultValue="User">
+            <option value="User">User</option>
+          </select>
           <button className="pri full" disabled={isSubmitting} type="submit">
             {isSubmitting ? "Creating account..." : "Create account"}
           </button>
