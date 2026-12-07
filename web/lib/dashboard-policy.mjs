@@ -135,6 +135,43 @@ export function routeRequirement(pathname, method) {
       }
       return { module: entry.code, unsupported: true };
     }
+    if (/^\/api\/products\/[^/]+\/price-history$/.test(pathname)) {
+      const priceHistoryActions = {
+        POST: "ADD_PRICE",
+      };
+      const action = priceHistoryActions[method];
+      const supported = ["GET", "HEAD"].includes(method) || Boolean(action);
+      return {
+        module: entry.code,
+        ...(action ? { action } : {}),
+        unsupported: !supported,
+      };
+    }
+    if (/^\/api\/products\/[^/]+\/price-history\/[^/]+$/.test(pathname)) {
+      if (method === "PUT") {
+        return {
+          module: entry.code,
+          action: "EDIT_PRICE",
+          unsupported: false,
+        };
+      }
+      if (method === "DELETE") {
+        return {
+          module: entry.code,
+          action: "DELETE_PRICE",
+          unsupported: false,
+        };
+      }
+      if (method === "PATCH") {
+        return {
+          module: entry.code,
+          action: "DELETE_PRICE",
+          adminOnly: true,
+          unsupported: false,
+        };
+      }
+      return { module: entry.code, unsupported: true };
+    }
   }
 
   if (entry.code === "CUSTOMER" && pathname.startsWith("/api/") && !match[2]) {

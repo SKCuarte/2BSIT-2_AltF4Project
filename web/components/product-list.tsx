@@ -11,6 +11,7 @@ import {
   type ProductRole,
   type ProductStatusFilter,
 } from "@/lib/product-list";
+import { PriceHistory } from "@/components/price-history";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -88,12 +89,20 @@ export function ProductList({
   canEditProduct,
   canDeleteProduct,
   canRestoreProduct,
+  canAddPrice,
+  canEditPrice,
+  canDeletePrice,
+  canRestorePrice,
 }: {
   role: ProductRole;
   canAddProduct: boolean;
   canEditProduct: boolean;
   canDeleteProduct: boolean;
   canRestoreProduct: boolean;
+  canAddPrice: boolean;
+  canEditPrice: boolean;
+  canDeletePrice: boolean;
+  canRestorePrice: boolean;
 }) {
   const canViewAdministrativeFields = role === "Admin" || role === "Superadmin";
   const columns = getProductColumns(role);
@@ -103,6 +112,7 @@ export function ProductList({
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [form, setForm] = useState<ProductForm | null>(null);
+  const [priceHistoryProductId, setPriceHistoryProductId] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<ProductFieldErrors>({});
   const [formError, setFormError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
@@ -166,6 +176,9 @@ export function ProductList({
   }, [canViewAdministrativeFields, refreshVersion]);
 
   const visibleProducts = filterProducts(products, status, search);
+  const priceHistoryProduct = priceHistoryProductId
+    ? products.find((product) => product.product_id === priceHistoryProductId) ?? null
+    : null;
   const counts = getProductStatusCounts(products);
   const countLabel = loading || errorMessage ? "—" : undefined;
   const trimmedSearch = search.trim();
@@ -569,7 +582,13 @@ export function ProductList({
                     ))}
                     <td>
                       <div aria-label={`Actions for ${product.product_name ?? product.product_id}`} className="um-actions">
-                        <button className="um-action" disabled type="button">Prices</button>
+                        <button
+                          className="um-action"
+                          onClick={() => setPriceHistoryProductId(product.product_id)}
+                          type="button"
+                        >
+                          Prices
+                        </button>
                         {canEditProduct && (
                           <button
                             className="um-action um-action-edit"
@@ -615,6 +634,18 @@ export function ProductList({
           </div>
           <p className="um-customer-result-note">{resultSummary}</p>
         </>
+      )}
+      {priceHistoryProduct && (
+        <PriceHistory
+          key={priceHistoryProduct.product_id}
+          product={priceHistoryProduct}
+          canAddPrice={canAddPrice}
+          canEditPrice={canEditPrice}
+          canDeletePrice={canDeletePrice}
+          canRestorePrice={canRestorePrice}
+          onClose={() => setPriceHistoryProductId(null)}
+          onChanged={() => setRefreshVersion((current) => current + 1)}
+        />
       )}
     </section>
   );
