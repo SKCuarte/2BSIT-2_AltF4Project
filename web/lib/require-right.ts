@@ -6,7 +6,7 @@ import { loadDashboardAccess } from "@/lib/dashboard-access.mjs";
 import { canAccessModuleData } from "@/lib/dashboard-policy.mjs";
 import { createSupabaseAdminClient, getSupabaseServerConfig } from "@/lib/supabase-admin";
 
-export async function getDashboardAccess() {
+export async function getDashboardAccess(includeAuthUserId = false) {
   const config = getSupabaseServerConfig();
   if (!config) {
     console.error("Dashboard configuration is incomplete.");
@@ -25,11 +25,15 @@ export async function getDashboardAccess() {
   const admin = createSupabaseAdminClient();
   const access = await loadDashboardAccess(admin, data.user.id);
   if (access.status !== "ok") return access;
-  return { ...access, admin };
+  return {
+    ...access,
+    admin,
+    ...(includeAuthUserId ? { authUserId: data.user.id } : {}),
+  };
 }
 
 export async function requireRight(module: string, action?: string) {
-  const access = await getDashboardAccess();
+  const access = await getDashboardAccess(true);
   if (access.status !== "ok") return access;
   return canAccessModuleData(access, module, action) ? access : { status: "forbidden" as const };
 }

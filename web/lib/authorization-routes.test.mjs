@@ -46,23 +46,40 @@ function fixture(options = {}) {
     role = "User", signedIn = true, status = "Active", approval = "Approved",
     blocked = false, mustChangePassword = false, moduleActive = true,
     grantStatus = "Active", hasGrant = true, statusColumnMissing = false,
-    grantActions = ["ADD"],
+    grantActions = ["ADD"], includeProduct = false,
   } = options;
   const calls = [];
   const account = { id: 7, role_id: 1, status, is_blocked: blocked, approval_status: approval };
   const data = {
     app_user: [account],
     role: [{ id: 1, name: role, status: "Active" }],
-    module: [{ id: 1, code: "CUSTOMER", status: moduleActive ? "Active" : "Inactive" }],
+    module: [
+      { id: 1, code: "CUSTOMER", status: moduleActive ? "Active" : "Inactive" },
+      ...(includeProduct ? [{ id: 2, code: "PRODUCT", status: "Active" }] : []),
+    ],
     rights: [
       { id: 1, module_id: 1, action: "ADD", label: "Add Customer", sort_order: 1, status: "Active" },
       { id: 2, module_id: 1, action: "EDIT", label: "Edit Customer", sort_order: 2, status: "Active" },
       { id: 3, module_id: 1, action: "DELETE", label: "Delete Customer", sort_order: 3, status: "Active" },
+      ...(includeProduct
+        ? [
+            { id: 4, module_id: 2, action: "ADD", label: "Add Product", sort_order: 1, status: "Active" },
+            { id: 5, module_id: 2, action: "EDIT", label: "Edit Product", sort_order: 2, status: "Active" },
+            { id: 6, module_id: 2, action: "DELETE", label: "Delete Product", sort_order: 3, status: "Active" },
+          ]
+        : []),
     ],
     user_permission: hasGrant
       ? grantActions.map((action) => ({
         user_id: 7,
-        right_id: { ADD: 1, EDIT: 2, DELETE: 3 }[action],
+        right_id: {
+          ADD: 1,
+          EDIT: 2,
+          DELETE: 3,
+          PRODUCT_ADD: 4,
+          PRODUCT_EDIT: 5,
+          PRODUCT_DELETE: 6,
+        }[action],
         status: grantStatus,
       }))
       : [],
@@ -546,7 +563,7 @@ test("user management page permits eligible administrators only in the proxy", a
   }
 });
 
-test("Admin can access implemented Product reads and writes but not nested or unfinished module APIs", async () => {
+test("Admin can access implemented Product reads and writes but not unfinished module APIs", async () => {
   const { imports, data } = fixture({ role: "Admin", hasGrant: true });
   data.module.push({ id: 2, code: "PRODUCT", status: "Active" });
   data.rights.push({
@@ -572,8 +589,30 @@ test("Admin can access implemented Product reads and writes but not nested or un
   for (const method of ["PATCH", "DELETE"]) {
     assert.equal((await proxy(request("/api/products", method))).status, 403);
   }
-  for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE"]) {
-    assert.equal((await proxy(request("/api/products/1", method))).status, 403);
+  assert.equal((await proxy(request("/api/products/1", "GET"))).status, 403);
+  assert.equal((await proxy(request("/api/products/1", "POST"))).status, 403);
+  assert.equal((await proxy(request("/api/products/1", "PUT"))).status, 403);
+});
+
+test("Product item API proxy enforces Delete rights and administrator-only Restore", async () => {
+  const cases = [
+    { role: "User", grantActions: ["PRODUCT_DELETE"], method: "DELETE", status: 200 },
+    { role: "User", grantActions: ["PRODUCT_DELETE"], method: "PATCH", status: 403 },
+    { role: "User", grantActions: ["PRODUCT_EDIT"], method: "DELETE", status: 403 },
+    { role: "Admin", hasGrant: false, method: "DELETE", status: 200 },
+    { role: "Admin", hasGrant: false, method: "PATCH", status: 200 },
+    { role: "Superadmin", hasGrant: false, method: "DELETE", status: 200 },
+    { role: "Superadmin", hasGrant: false, method: "PATCH", status: 200 },
+  ];
+
+  for (const { status, ...options } of cases) {
+    const { imports } = fixture({ includeProduct: true, ...options });
+    const { proxy } = loadRoute("proxy.ts", imports);
+    assert.equal(
+      (await proxy(request("/api/products/P-100", options.method))).status,
+      status,
+      `${options.role} ${options.method}`
+    );
   }
 });
 
@@ -600,6 +639,25 @@ test("server-side right checks enforce Customer actions and allow Admin Product 
   assert.equal((await userRights("CUSTOMER", "EDIT")).status, "forbidden");
 });
 
+test("server-side Product authorization keeps actor identity out of dashboard access responses", async () => {
+  const { imports } = fixture({
+    role: "User",
+    includeProduct: true,
+    grantActions: ["PRODUCT_DELETE"],
+  });
+  const { getDashboardAccess, requireRight } = loadRoute(
+    "lib/require-right.ts",
+    imports
+  );
+  const dashboardAccess = await getDashboardAccess();
+  const mutationAccess = await requireRight("PRODUCT", "DELETE");
+
+  assert.equal(dashboardAccess.status, "ok");
+  assert.equal("authUserId" in dashboardAccess, false);
+  assert.equal(mutationAccess.status, "ok");
+  assert.equal(mutationAccess.authUserId, "auth-id");
+});
+
 test("Customer page renders CustomerList while other direct module pages render placeholders", async () => {
   const { imports, data } = fixture({ role: "Admin", hasGrant: false });
   data.module = dashboardPolicy.MODULES.map((module, index) => ({
@@ -611,6 +669,10 @@ test("Customer page renders CustomerList while other direct module pages render 
   }));
   data.rights.push({
     id: 100, module_id: 1, action: "DELETE", label: "Delete Customer",
+    sort_order: 3, status: "Active",
+  });
+  data.rights.push({
+    id: 101, module_id: 2, action: "DELETE", label: "Delete Product",
     sort_order: 3, status: "Active",
   });
   let access = await dashboardAccess.loadDashboardAccess(
@@ -649,8 +711,17 @@ test("Customer page renders CustomerList while other direct module pages render 
       ),
   };
   imports["@/components/product-list"] = {
-    ProductList: ({ role }) =>
-      React.createElement("section", { "data-product-list": "true", "data-role": role }, "Product Management"),
+    ProductList: ({ role, canDeleteProduct, canRestoreProduct }) =>
+      React.createElement(
+        "section",
+        {
+          "data-product-list": "true",
+          "data-role": role,
+          "data-can-delete": String(canDeleteProduct),
+          "data-can-restore": String(canRestoreProduct),
+        },
+        "Product Management"
+      ),
   };
   const page = loadRoute("app/dashboard/[module]/page.tsx", imports).default;
   for (const entry of dashboardPolicy.MODULES) {
@@ -669,6 +740,8 @@ test("Customer page renders CustomerList while other direct module pages render 
     if (entry.code === "PRODUCT") {
       assert.match(html, /data-product-list="true"/);
       assert.match(html, /data-role="Admin"/);
+      assert.match(html, /data-can-delete="true"/);
+      assert.match(html, /data-can-restore="true"/);
       assert.match(html, /Product Management/);
       assert.doesNotMatch(html, /Module operations and reports are not implemented yet/);
       continue;
@@ -691,6 +764,17 @@ test("Customer page renders CustomerList while other direct module pages render 
   assert.match(userHtml, /data-role="User"/);
   assert.match(userHtml, /data-can-delete="true"/);
   assert.match(userHtml, /data-can-restore="false"/);
+
+  data.user_permission = [{ user_id: 7, right_id: 101, status: "Active" }];
+  access = await dashboardAccess.loadDashboardAccess(
+    imports["@/lib/supabase-admin"].createSupabaseAdminClient(), "auth-id"
+  );
+  const userProductHtml = renderToStaticMarkup(
+    await page({ params: Promise.resolve({ module: "products" }) })
+  );
+  assert.match(userProductHtml, /data-role="User"/);
+  assert.match(userProductHtml, /data-can-delete="true"/);
+  assert.match(userProductHtml, /data-can-restore="false"/);
 
   await assert.rejects(() => page({ params: Promise.resolve({ module: "system-settings" }) }), /redirect:\/no-access/);
 });

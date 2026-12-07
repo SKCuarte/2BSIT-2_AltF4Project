@@ -44,6 +44,9 @@ jobs:
         run: |
           psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon NOLOGIN' -c 'CREATE ROLE authenticated NOLOGIN' -c 'CREATE ROLE service_role NOLOGIN BYPASSRLS' -c 'GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role' -c 'CREATE SCHEMA auth' -c 'CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, email_confirmed_at timestamptz)' -c "INSERT INTO auth.users (id, email, email_confirmed_at) VALUES ('00000000-0000-4000-8000-000000000001', 'verify.user@example.invalid', CURRENT_TIMESTAMP), ('00000000-0000-4000-8000-000000000002', 'verify.admin@example.invalid', CURRENT_TIMESTAMP), ('00000000-0000-4000-8000-000000000003', 'verify.superadmin@example.invalid', CURRENT_TIMESTAMP), ('00000000-0000-4000-8000-000000000004', 'verify.grantor@example.invalid', CURRENT_TIMESTAMP)"
 
+      - name: Prepare professor lowercase schema for CI
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/ci_professor_schema.sql
+
       - name: Verify Auth migration refuses existing profiles
         run: |
           guard_output="$(psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/test_supabase_auth_migration_guard.psql 2>&1)"
@@ -82,6 +85,9 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 025_validation_constraints_customer_product.sql'
           echo "$status" | grep -Fx 'PENDING 026_product_price_as_of.sql'
           echo "$status" | grep -Fx 'PENDING 027_customer_product_search_indexes.sql'
+          echo "$status" | grep -Fx 'PENDING 028_live_customer_product_search_indexes.sql'
+          echo "$status" | grep -Fx 'PENDING 029_product_soft_delete_rpc.sql'
+          echo "$status" | grep -Fx 'PENDING 030_allow_product_soft_delete_with_children.sql'
       - name: Apply migrations
         run: npm run db:migrate
 
@@ -116,6 +122,9 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 025_validation_constraints_customer_product.sql'
           echo "$status" | grep -Fx 'APPLIED 026_product_price_as_of.sql'
           echo "$status" | grep -Fx 'APPLIED 027_customer_product_search_indexes.sql'
+          echo "$status" | grep -Fx 'APPLIED 028_live_customer_product_search_indexes.sql'
+          echo "$status" | grep -Fx 'APPLIED 029_product_soft_delete_rpc.sql'
+          echo "$status" | grep -Fx 'APPLIED 030_allow_product_soft_delete_with_children.sql'
       - name: Verify HOPE fixtures and constraints
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
       - name: Verify customer and product child delete checks
