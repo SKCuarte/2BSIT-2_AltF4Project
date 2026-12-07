@@ -72,7 +72,7 @@ jobs:
               ('00000000-0000-4000-8000-000000000009', 'verify.extra009@example.invalid', CURRENT_TIMESTAMP),
               ('00000000-0000-4000-8000-000000000010', 'verify.extra010@example.invalid', CURRENT_TIMESTAMP),
               ('00000000-0000-4000-8000-000000000011', 'view.grantedadmin@example.invalid', CURRENT_TIMESTAMP),
-              ('00000000-0000-4000-8000-000000000012', 'view.ungrantedadmin@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000012', 'view.implicitadmin@example.invalid', CURRENT_TIMESTAMP),
               ('00000000-0000-4000-8000-000000000013', 'view.superadmin@example.invalid', CURRENT_TIMESTAMP),
               ('00000000-0000-4000-8000-000000000014', 'view.granteduser@example.invalid', CURRENT_TIMESTAMP),
               ('00000000-0000-4000-8000-000000000015', 'view.ungranteduser@example.invalid', CURRENT_TIMESTAMP),

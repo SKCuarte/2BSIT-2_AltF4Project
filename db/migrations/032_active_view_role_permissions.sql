@@ -38,7 +38,7 @@ WHERE customer.status = 'Active'
   );
 
 COMMENT ON VIEW public.active_customers IS
-    'Active customer details for approved, unblocked Admin/Users with an active Customer-module grant, Superadmins implicitly, and the server-only service_role.';
+    'Active customer details for approved, unblocked Admins with implicit active rights, Users with an active Customer-module grant, Superadmins implicitly, and the server-only service_role.';
 
 REVOKE ALL ON TABLE public.active_customers FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON TABLE public.active_products FROM PUBLIC, anon, authenticated, service_role;

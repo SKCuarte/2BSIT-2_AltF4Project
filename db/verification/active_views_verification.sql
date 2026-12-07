@@ -215,7 +215,7 @@ BEGIN
                fixture.can_read_customer_details
         FROM (VALUES
             ('00000000-0000-4000-8000-000000000011', 'Granted Admin', TRUE),
-            ('00000000-0000-4000-8000-000000000012', 'Ungranted Admin', FALSE),
+            ('00000000-0000-4000-8000-000000000012', 'Admin without explicit grant', TRUE),
             ('00000000-0000-4000-8000-000000000013', 'Superadmin', TRUE),
             ('00000000-0000-4000-8000-000000000014', 'Granted User', TRUE),
             ('00000000-0000-4000-8000-000000000015', 'Ungranted User', FALSE),

@@ -15,8 +15,10 @@ lookup indexes. Migration `032_active_view_role_permissions.sql` applies the app
 access rules to those views. The CI workflow runs `db/verification/active_views_verification.sql` after all
 migrations; it checks active fixture counts, view filtering, lookup indexes, and role access.
 
-The latest main branch already contains the final effective-rights policy migrations originally proposed
-in #107. Migrations `016` through `030` are occupied, so #115 uses `031` and `032` rather than renumbering
+The effective-rights migrations originally proposed in #107 are present on main. Migration `021` grants
+eligible Admins implicit active rights, so `032_active_view_role_permissions.sql` uses the current
+`v_user_effective_rights` policy for Customer access and the verification covers implicit Admin access.
+Migrations `016` through `030` are occupied, so #115 uses `031` and `032` rather than renumbering
 existing migrations. Apply migrations in lexical filename order and rerun CI after syncing with main.
 
 Never change or remove an applied migration. Add a new numbered migration instead. Do not put `BEGIN` or `COMMIT` inside migration files; the runner owns the transaction. Audit logging objects are excluded here and reserved for Task 6.
