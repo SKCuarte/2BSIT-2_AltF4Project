@@ -70,7 +70,17 @@ jobs:
               ('00000000-0000-4000-8000-000000000007', 'verify.extra007@example.invalid', CURRENT_TIMESTAMP),
               ('00000000-0000-4000-8000-000000000008', 'verify.extra008@example.invalid', CURRENT_TIMESTAMP),
               ('00000000-0000-4000-8000-000000000009', 'verify.extra009@example.invalid', CURRENT_TIMESTAMP),
-              ('00000000-0000-4000-8000-000000000010', 'verify.extra010@example.invalid', CURRENT_TIMESTAMP);
+              ('00000000-0000-4000-8000-000000000010', 'verify.extra010@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000011', 'view.grantedadmin@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000012', 'view.ungrantedadmin@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000013', 'view.superadmin@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000014', 'view.granteduser@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000015', 'view.ungranteduser@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000016', 'view.inactivegrant@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000017', 'view.inactiveuser@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000018', 'view.blockeduser@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000019', 'view.pendinguser@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000020', 'view.rejecteduser@example.invalid', CURRENT_TIMESTAMP);
           SQL
 
       - name: Prepare professor lowercase schema for CI
