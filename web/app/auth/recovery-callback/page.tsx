@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { PASSWORD_RECOVERY_STORAGE_KEY } from "@/lib/password-recovery.mjs";
+import { hasRecoveryClaim } from "@/lib/password-recovery.mjs";
 import { getSupabaseClient } from "@/lib/supabase";
+import { LandingPage } from "@/components/landing-page";
 
 type CallbackState =
   | { status: "loading"; message: string }
@@ -42,76 +43,44 @@ export default function PasswordRecoveryCallbackPage() {
           );
         }
 
-        const tokenHash =
-          params.get("token_hash") ?? fragment.get("token_hash");
-        const recoveryType = params.get("type") ?? fragment.get("type");
-        const code = params.get("code");
-        const accessToken = fragment.get("access_token");
-        const refreshToken = fragment.get("refresh_token");
-
-        if (tokenHash) {
-          if (recoveryType !== "recovery") {
-            throw new Error(
-              "This password reset link is invalid or has expired. Request a new link."
-            );
-          }
-          const { error } = await supabase.auth.verifyOtp({
-            token_hash: tokenHash,
-            type: "recovery",
-          });
-          if (error) {
-            throw new Error(
-              "This password reset link is invalid or has expired. Request a new link."
-            );
-          }
-        } else if (code) {
-          const { error } = await supabase.auth.exchangeCodeForSession(code);
-          if (error) {
-            throw new Error(
-              "This password reset link is invalid or has expired. Request a new link."
-            );
-          }
-        } else if (
-          recoveryType === "recovery" &&
-          accessToken &&
-          refreshToken
+        const codes = params.getAll("code");
+        if (
+          codes.length !== 1 ||
+          !codes[0] ||
+          params.has("token_hash") ||
+          fragment.has("token_hash") ||
+          fragment.has("access_token") ||
+          fragment.has("refresh_token")
         ) {
-          const { error } = await supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: refreshToken,
-          });
-          if (error) {
-            throw new Error(
-              "This password reset link is invalid or has expired. Request a new link."
-            );
-          }
-        } else {
           throw new Error(
             "Password reset verification data is missing. Request a new reset link."
           );
         }
 
-        const { data, error } = await supabase.auth.getUser();
-        if (error || !data.user) {
+        const { data, error } = await supabase.auth.exchangeCodeForSession(codes[0])
+          .finally(() => {
+            window.history.replaceState(window.history.state, "", window.location.pathname);
+          });
+        if (error || !data.session) {
+          throw new Error(
+            "This password reset link is invalid or has expired. Request a new link."
+          );
+        }
+
+        const claims = await supabase.auth.getClaims(data.session.access_token);
+        if (claims.error || !hasRecoveryClaim(claims.data?.claims)) {
           await supabase.auth.signOut({ scope: "local" });
           throw new Error(
             "This password reset link is invalid or has expired. Request a new link."
           );
         }
 
-        window.sessionStorage.setItem(
-          PASSWORD_RECOVERY_STORAGE_KEY,
-          data.user.id
-        );
         window.location.replace("/reset-password");
         return { status: "loading", message: "Reset link verified. Redirecting..." };
-      } catch (error) {
+      } catch {
         return {
           status: "error",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Password reset could not be verified. Request a new link.",
+          message: "This password reset link is invalid or has expired. Request a new link.",
         };
       }
     }
@@ -127,26 +96,28 @@ export default function PasswordRecoveryCallbackPage() {
   }, []);
 
   return (
-    <main className="registration-page">
-      <section
-        className="registration-card"
-        aria-labelledby="recovery-callback-title"
-        aria-live="polite"
-      >
-        <h1 id="recovery-callback-title">
-          {callbackState.status === "error"
-            ? "Password reset could not be verified"
-            : "Verifying your reset link"}
-        </h1>
-        <p className={callbackState.status === "error" ? "msg" : "oauth-status"}>
-          {callbackState.message}
-        </p>
-        {callbackState.status === "error" && (
-          <Link className="callback-link" href="/forgot-password">
-            Request another reset link
-          </Link>
-        )}
-      </section>
-    </main>
+    <LandingPage
+      lockedLabelledBy="recovery-callback-title"
+      lockedContent={
+        <section
+          className="registration-card"
+          aria-live="polite"
+        >
+          <h1 id="recovery-callback-title">
+            {callbackState.status === "error"
+              ? "Password reset could not be verified"
+              : "Verifying your reset link"}
+          </h1>
+          <p className={callbackState.status === "error" ? "msg" : "oauth-status"}>
+            {callbackState.message}
+          </p>
+          {callbackState.status === "error" && (
+            <Link className="callback-link" href="/forgot-password">
+              Request another reset link
+            </Link>
+          )}
+        </section>
+      }
+    />
   );
 }

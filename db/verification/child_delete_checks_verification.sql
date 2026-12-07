@@ -41,8 +41,12 @@ BEGIN
 
     IF EXISTS (
         SELECT 1
+        FROM public."CUSTOMER"
+        WHERE customer_id = 'C-999'
+    ) OR EXISTS (
+        SELECT 1
         FROM public."PRODUCT"
-        WHERE product_id IN ('P-997', 'P-998')
+        WHERE product_id IN ('P-997', 'P-998', 'P-999')
     ) OR EXISTS (
         SELECT 1
         FROM public."SALES"

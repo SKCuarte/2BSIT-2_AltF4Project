@@ -5,14 +5,14 @@ import { cookies } from "next/headers";
 import { getAdminProvisioningAccess } from "@/lib/admin-provisioning.mjs";
 import { createSupabaseAdminClient, getSupabaseServerConfig } from "@/lib/supabase-admin";
 
-export async function requireSuperadmin() {
+async function requireAdministrator(superadminOnly: boolean) {
   const config = getSupabaseServerConfig();
   if (!config) {
-    console.error("Superadmin route configuration is incomplete.");
+    console.error("Administrator route configuration is incomplete.");
     return {
       ok: false as const,
       status: 503,
-      error: "Superadmin actions are temporarily unavailable.",
+      error: "Administrator actions are temporarily unavailable.",
     };
   }
 
@@ -32,26 +32,38 @@ export async function requireSuperadmin() {
     return {
       ok: false as const,
       status: 401,
-      error: "Sign in with an approved Superadmin account.",
+      error: "Sign in with an approved administrator account.",
     };
   }
 
   const admin = createSupabaseAdminClient();
-  const access = await getAdminProvisioningAccess(admin, data.user.id);
+  const access = await getAdminProvisioningAccess(admin, data.user);
   if (access.status === "unavailable") {
     return {
       ok: false as const,
       status: 503,
-      error: "Unable to verify Superadmin access. Please try again.",
+      error: "Unable to verify administrator access. Please try again.",
     };
   }
-  if (access.status !== "allowed" || access.roleName !== "Superadmin") {
+  if (access.status !== "allowed" ||
+      (access.roleName !== "Admin" && access.roleName !== "Superadmin") ||
+      (superadminOnly && access.roleName !== "Superadmin")) {
     return {
       ok: false as const,
       status: 403,
-      error: "Only an approved, active Superadmin may perform this action.",
+      error: superadminOnly
+        ? "Only an approved, active Superadmin may perform this action."
+        : "Only an approved, active administrator may perform this action.",
     };
   }
 
-  return { ok: true as const, admin };
+  return { ok: true as const, admin, user: data.user, role: access.roleName };
+}
+
+export function requireSuperadmin() {
+  return requireAdministrator(true);
+}
+
+export function requireUserManager() {
+  return requireAdministrator(false);
 }
