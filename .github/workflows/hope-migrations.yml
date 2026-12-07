@@ -42,11 +42,49 @@ jobs:
 
       - name: Prepare local Supabase Auth reference for CI
         run: |
-          psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon NOLOGIN' -c 'CREATE ROLE authenticated NOLOGIN' -c 'CREATE ROLE service_role NOLOGIN BYPASSRLS' -c 'GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role' -c 'CREATE SCHEMA auth' -c 'CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, email_confirmed_at timestamptz)' -c "INSERT INTO auth.users (id, email, email_confirmed_at) VALUES ('00000000-0000-4000-8000-000000000001', 'verify.user@example.invalid', CURRENT_TIMESTAMP), ('00000000-0000-4000-8000-000000000002', 'verify.admin@example.invalid', CURRENT_TIMESTAMP), ('00000000-0000-4000-8000-000000000003', 'verify.superadmin@example.invalid', CURRENT_TIMESTAMP), ('00000000-0000-4000-8000-000000000004', 'verify.grantor@example.invalid', CURRENT_TIMESTAMP)"
+          psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE anon NOLOGIN;
+          CREATE ROLE authenticated NOLOGIN;
+          CREATE ROLE service_role NOLOGIN BYPASSRLS;
+          GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+          CREATE SCHEMA auth;
+          GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
+          CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, email_confirmed_at timestamptz);
+          CREATE FUNCTION auth.uid() RETURNS uuid
+          LANGUAGE sql STABLE
+          AS $$
+              SELECT NULLIF(current_setting('request.jwt.claim.sub', TRUE), '')::uuid
+          $$;
+          CREATE FUNCTION auth.role() RETURNS text
+          LANGUAGE sql STABLE
+          AS $$
+              SELECT NULLIF(current_setting('request.jwt.claim.role', TRUE), '')
+          $$;
+          INSERT INTO auth.users (id, email, email_confirmed_at) VALUES
+              ('00000000-0000-4000-8000-000000000001', 'verify.user@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000002', 'verify.admin@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000003', 'verify.superadmin@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000004', 'verify.grantor@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000005', 'verify.extra005@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000006', 'verify.extra006@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000007', 'verify.extra007@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000008', 'verify.extra008@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000009', 'verify.extra009@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000010', 'verify.extra010@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000011', 'view.grantedadmin@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000012', 'view.implicitadmin@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000013', 'view.superadmin@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000014', 'view.granteduser@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000015', 'view.ungranteduser@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000016', 'view.inactivegrant@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000017', 'view.inactiveuser@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000018', 'view.blockeduser@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000019', 'view.pendinguser@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000020', 'view.rejecteduser@example.invalid', CURRENT_TIMESTAMP);
+          SQL
 
       - name: Prepare professor lowercase schema for CI
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/ci_professor_schema.sql
-
       - name: Verify Auth migration refuses existing profiles
         run: |
           guard_output="$(psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/test_supabase_auth_migration_guard.psql 2>&1)"
@@ -88,6 +126,8 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 028_live_customer_product_search_indexes.sql'
           echo "$status" | grep -Fx 'PENDING 029_product_soft_delete_rpc.sql'
           echo "$status" | grep -Fx 'PENDING 030_allow_product_soft_delete_with_children.sql'
+          echo "$status" | grep -Fx 'PENDING 031_active_customer_product_views.sql'
+          echo "$status" | grep -Fx 'PENDING 032_active_view_role_permissions.sql'
       - name: Apply migrations
         run: npm run db:migrate
 
@@ -125,10 +165,14 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 028_live_customer_product_search_indexes.sql'
           echo "$status" | grep -Fx 'APPLIED 029_product_soft_delete_rpc.sql'
           echo "$status" | grep -Fx 'APPLIED 030_allow_product_soft_delete_with_children.sql'
+          echo "$status" | grep -Fx 'APPLIED 031_active_customer_product_views.sql'
+          echo "$status" | grep -Fx 'APPLIED 032_active_view_role_permissions.sql'
       - name: Verify HOPE fixtures and constraints
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
       - name: Verify customer and product child delete checks
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/child_delete_checks_verification.sql
+      - name: Verify active customer and product views
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/active_views_verification.sql
       - name: Verify user-management schema and permissions
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/user_management_verification.sql
 

@@ -42,7 +42,7 @@ The layout must match the **approved Hope, Inc. main-page sidebar and design sys
 | **Name** | `customer-wireframes.html` |
 | **Purpose** | Reviewable low/mid-fidelity wireframes for every Customer screen in Issue #110: list, search/filter states, create form, edit form, detail view, soft-delete confirmation, blocked-delete state, restore confirmation, and responsive variants. |
 | **Acceptance criteria** | AC 1 (all named screens and actions); AC 2 (app shell, sidebar, tokens) |
-| **Derived from** | Issue #110; #90 (list, search, filters, active default, action-rights rendering); #91 (create/edit, `payTerms`, validation feedback); #92 (soft delete, blocked delete, restore); `db/migrations/001_hope_base_structure.sql` (CUSTOMER fields); `db/migrations/002_hope_sample_data.sql` (sample records); `db/migrations/009_active_customer_product_views.sql` on `origin/feature/S2-DBA-01-active-views` (active view); `Design System and visual foundation for the Hope, Inc/` (tokens, controls, table, dialog); `hi-fi_mockup/Hi-Fi_mockup.md` (sidebar, breakpoints, status tags, toast, confirm dialogs); `Hope, Inc (ui-ux)/` (built shell and Customer module pattern); `built screens and fix list/` (built screenshots, UM-01/FONT-01/FONT-02/A11Y findings). |
+| **Derived from** | Issue #110; #90 (list, search, filters, active default, action-rights rendering); #91 (create/edit, `payTerms`, validation feedback); #92 (soft delete, blocked delete, restore); `db/migrations/001_hope_base_structure.sql` (CUSTOMER fields); `db/migrations/002_hope_sample_data.sql` (sample records); `db/migrations/031_active_customer_product_views.sql` on `origin/feature/S2-DBA-01-active-views` (active view); `Design System and visual foundation for the Hope, Inc/` (tokens, controls, table, dialog); `hi-fi_mockup/Hi-Fi_mockup.md` (sidebar, breakpoints, status tags, toast, confirm dialogs); `Hope, Inc (ui-ux)/` (built shell and Customer module pattern); `built screens and fix list/` (built screenshots, UM-01/FONT-01/FONT-02/A11Y findings). |
 | **Format and location** | Static HTML, no external dependencies: `Customer_Wireframes/Wireframe_CustomerScreen/customer-wireframes.html` |
 | **Missing / unclear** | Customer ID entry/generation and editability; restore and view rights; approved column set (handoff vs database); whether `payTerms` is required and which CHECK values apply; detail-view contents; blocking-record detail; pagination; loading/error states. See §4 and §5. |
 
@@ -153,7 +153,7 @@ linked implementation/schema tickets before those behaviors are implemented.
 | `db/migrations/001_hope_base_structure.sql` | CUSTOMER columns and constraints |
 | `db/migrations/002_hope_sample_data.sql` | Sample customer records used in the wireframes |
 | `db/migrations/003_user_management.sql` | Customer rights catalogue (3 rights) |
-| `db/migrations/009_active_customer_product_views.sql` (branch `origin/feature/S2-DBA-01-active-views`) | `active_customers` view definition |
+| `db/migrations/031_active_customer_product_views.sql` (branch `origin/feature/S2-DBA-01-active-views`) | `active_customers` view definition |
 | `Acceptance-Criteria.md` | AC-11, AC-12, AC-13 for validation and error feedback |
 | `docs/User-Management-Design.md` | Rights catalogue and access model |
 
