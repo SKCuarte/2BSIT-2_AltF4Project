@@ -91,7 +91,7 @@ Expected: psql reports `CREATE ROLE`, `CREATE DATABASE`, and `GRANT`; `\password
    ```text
    npm run db:status
    ```
-   Expected on a fresh database before migration: migrations `001` through `027` are `PENDING`.
+   Expected on a fresh database before migration: every migration file in this checkout is `PENDING`.
 3. Apply migrations:
    ```text
    npm run db:migrate
@@ -112,40 +112,12 @@ Expected: psql reports `CREATE ROLE`, `CREATE DATABASE`, and `GRANT`; `\password
    distinguish projects. These settings are safeguards, not proof that a target
    is non-production; verify the DEV project independently before running the
    command. `db:reset` has different guards.
-   Expected: all twenty-seven migrations are reported as applied and recorded in `public.schema_migrations`, in filename order.
+   Expected: every migration file in this checkout is reported as applied and recorded in `public.schema_migrations`, in filename order.
 4. Confirm migration status:
    ```text
    npm run db:status
    ```
-   Expected: all twenty-seven migrations are `APPLIED`, in this order:
-   ```text
-   001_hope_base_structure.sql
-   002_hope_sample_data.sql
-   003_user_management.sql
-   004_supabase_auth_profiles.sql
-   005_gate_rights_by_approval.sql
-   006_lock_down_user_management_api_access.sql
-   007_password_reset_token.sql
-   008_protect_last_superadmin.sql
-   009_protect_dashboard_module_data.sql
-   010_admin_implicit_effective_rights.sql
-   011_require_verified_registration_email.sql
-   012_reserve_password_setup_eligibility.sql
-   013_grant_service_role_catalogue_read.sql
-   014_enforce_superadmin_user_rights_policy.sql
-   015_superadmin_only_implicit_rights.sql
-   016_lock_down_permission_rpc_writes.sql
-   017_approval_notification_outbox.sql
-   018_approval_setup_redemption_recovery.sql
-   019_restrict_permission_targets_to_users.sql
-   020_admin_rights_and_role_transition.sql
-   021_admin_implicit_effective_rights.sql
-   022_superadmin_role_transitions.sql
-   023_secure_role_editing.sql
-   024_registration_notification_outbox.sql
-   025_validation_constraints_customer_product.sql
-   026_product_price_as_of.sql
-   027_customer_product_search_indexes.sql
+   Expected: every migration file in this checkout is `APPLIED`, including `031_active_customer_product_views.sql` and `032_active_view_role_permissions.sql`.
 5. Run repeatable seed scripts:
    ```text
    npm run db:seed

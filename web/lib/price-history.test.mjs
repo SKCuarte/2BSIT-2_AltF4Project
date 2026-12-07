@@ -485,7 +485,7 @@ test("RPC unexpected errors are generic and do not expose database details", asy
 
 test("Price History RPC migration preserves trigger actor, soft-delete, restore, and atomic date update", () => {
   const migration = readFileSync(
-    fileURLToPath(new URL("../../db/migrations/031_product_price_history_crud.sql", import.meta.url)),
+    fileURLToPath(new URL("../../db/migrations/033_product_price_history_crud.sql", import.meta.url)),
     "utf8"
   );
   assert.match(migration, /set_config\('app\.username', actor_email, TRUE\)/);
