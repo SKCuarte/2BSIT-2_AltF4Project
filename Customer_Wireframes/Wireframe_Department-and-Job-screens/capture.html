@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1440, initial-scale=1">
+  <title>S3-UIX-01 Wireframe Capture</title>
+  <style>
+    html, body { margin: 0; width: 1440px; min-height: 1024px; background: #fbfcfd; }
+    #board { display: block; width: 1440px; height: 1024px; }
+  </style>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const feature = params.get("module") || "Department";
+    const state = params.get("screen") || "01-active-list-user";
+    document.title = feature + " Management · " + state;
+    window.addEventListener("DOMContentLoaded", () => {
+      document.getElementById("board").src = feature + "_Management/wireframes/svg/" + state + ".svg";
+    });
+  </script>
+  <script src="https://mcp.figma.com/mcp/html-to-design/capture.js" async></script>
+</head>
+<body>
+  <img id="board" alt="Hope, Inc. management wireframe" width="1440" height="1024">
+</body>
+</html>
