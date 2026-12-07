@@ -546,12 +546,16 @@ test("user management page permits eligible administrators only in the proxy", a
   }
 });
 
-test("Admin can read Product lists but cannot access unfinished module APIs", async () => {
+test("Admin can access implemented Product reads and writes but not nested or unfinished module APIs", async () => {
   const { imports, data } = fixture({ role: "Admin", hasGrant: true });
   data.module.push({ id: 2, code: "PRODUCT", status: "Active" });
   data.rights.push({
     id: 4, module_id: 2, action: "ADD", label: "Add Product",
     sort_order: 1, status: "Active",
+  });
+  data.rights.push({
+    id: 5, module_id: 2, action: "EDIT", label: "Edit Product",
+    sort_order: 2, status: "Active",
   });
   const { proxy } = loadRoute("proxy.ts", imports);
   for (const slug of ["human-resources", "sales", "reports"]) {
@@ -563,7 +567,9 @@ test("Admin can read Product lists but cannot access unfinished module APIs", as
     }
   }
   assert.equal((await proxy(request("/api/products", "GET"))).status, 200);
-  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+  assert.equal((await proxy(request("/api/products", "POST"))).status, 200);
+  assert.equal((await proxy(request("/api/products", "PUT"))).status, 200);
+  for (const method of ["PATCH", "DELETE"]) {
     assert.equal((await proxy(request("/api/products", method))).status, 403);
   }
   for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE"]) {

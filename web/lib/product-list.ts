@@ -15,6 +15,18 @@ export type ProductListColumn = {
   label: string;
 };
 
+export const PRODUCT_UNITS: readonly string[] = [
+  "pc",
+  "ea",
+  "mtr",
+  "pkg",
+  "ltr",
+  "pcs",
+  "pair",
+  "can",
+  "meter",
+];
+
 const usdFormatter = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",

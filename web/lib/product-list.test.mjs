@@ -191,6 +191,7 @@ function createProductRoute({ role = "Admin", accessStatus = "ok" } = {}) {
             ? { status: "ok", role, admin, requestedModule: module }
             : { status: accessStatus },
       },
+      "@/lib/product-list": productList,
     }
   );
 
@@ -396,7 +397,7 @@ test("Product API authorization and invalid filters fail before data access", as
   assert.equal(invalid.calls.length, 0);
 });
 
-test("Product Management shows disabled Add Product and row actions with USD prices", () => {
+test("Product Management shows authorized Add/Edit controls and keeps Prices/Delete disabled", () => {
   const states = [
     [
       {
@@ -436,7 +437,11 @@ test("Product Management shows disabled Add Product and row actions with USD pri
     }
   );
   const html = ReactDOMServer.renderToStaticMarkup(
-    component.ProductList({ role: "Admin" })
+    component.ProductList({
+      role: "Admin",
+      canAddProduct: true,
+      canEditProduct: true,
+    })
   );
 
   assert.match(html, /Product Management/);
@@ -445,8 +450,197 @@ test("Product Management shows disabled Add Product and row actions with USD pri
   assert.match(html, /<th[^>]*>Actions<\/th>/);
   assert.match(html, /<td>\$20\.00<\/td>/);
   assert.match(html, /<td>\$50\.00<\/td>/);
-  for (const label of ["Prices", "Edit", "Delete"]) {
+  assert.match(html, /<button[^>]*>[\s\S]*Add Product[\s\S]*<\/button>/);
+  assert.match(html, /<button[^>]*>Edit<\/button>/);
+  for (const label of ["Prices", "Delete"]) {
     assert.match(html, new RegExp(`<button[^>]*disabled=\"\"[^>]*>${label}<\\/button>`));
   }
-  assert.equal((html.match(/<button[^>]*disabled=\"\"/g) ?? []).length, 7);
+  assert.equal((html.match(/<button[^>]*disabled=\"\"/g) ?? []).length, 4);
+});
+
+function createProductMutationRoute({ role = "Admin", accessStatus = "ok" } = {}) {
+  const calls = [];
+  const existing = { data: null, error: null };
+  let savedRow = {
+    prodcode: "P-100",
+    description: "Packing Tape",
+    unit: "pkg",
+    is_deleted: false,
+    status: "Active",
+    stamp: "CREATED test",
+  };
+
+  const admin = {
+    from(table) {
+      assert.equal(table, "product");
+      const call = { operation: "", filters: [], payload: null, columns: "" };
+      calls.push(call);
+      const query = {
+        select(columns) {
+          call.columns = columns;
+          return query;
+        },
+        eq(column, value) {
+          call.filters.push([column, value]);
+          return query;
+        },
+        maybeSingle() {
+          if (call.operation === "duplicate") {
+            return Promise.resolve(existing);
+          }
+          if (call.operation === "insert") {
+            return Promise.resolve({ data: savedRow, error: null });
+          }
+          if (call.operation === "update") {
+            savedRow = {
+              ...savedRow,
+              description: call.payload.description,
+              unit: call.payload.unit,
+              stamp: "EDITED test",
+            };
+            return Promise.resolve({ data: savedRow, error: null });
+          }
+          return Promise.resolve({ data: null, error: null });
+        },
+        insert(payload) {
+          call.operation = "insert";
+          call.payload = payload;
+          return query;
+        },
+        update(payload) {
+          call.operation = "update";
+          call.payload = payload;
+          return query;
+        },
+      };
+
+      return {
+        select(columns) {
+          if (columns === "prodcode") {
+            call.operation = "duplicate";
+            query.select(columns);
+            return query;
+          }
+          return query.select(columns);
+        },
+        insert(payload) {
+          return query.insert(payload);
+        },
+        update(payload) {
+          return query.update(payload);
+        },
+      };
+    },
+  };
+
+  const route = loadTypeScript(
+    fileURLToPath(new URL("../app/api/products/route.ts", import.meta.url)),
+    {
+      "next/server": {
+        NextResponse: { json: (body, init) => Response.json(body, init) },
+      },
+      "@/lib/require-right": {
+        requireRight: async (module, action) =>
+          accessStatus === "ok"
+            ? { status: "ok", role, admin, requestedModule: module, requestedAction: action }
+            : { status: accessStatus },
+      },
+      "@/lib/product-list": productList,
+    }
+  );
+
+  return { POST: route.POST, PUT: route.PUT, calls };
+}
+
+test("Product POST and PUT validate live fields and update without Price History access", async () => {
+  const invalid = createProductMutationRoute();
+  const invalidResponse = await invalid.POST(
+    new Request("http://localhost/api/products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        product_code: "P-100",
+        description: "",
+        unit: "box",
+      }),
+    })
+  );
+  assert.equal(invalidResponse.status, 400);
+  const invalidBody = await invalidResponse.json();
+  assert.equal(invalidBody.fieldErrors.description, "Description is required.");
+  assert.equal(invalidBody.fieldErrors.unit, "Select one of the allowed unit values.");
+
+  const created = createProductMutationRoute();
+  const createResponse = await created.POST(
+    new Request("http://localhost/api/products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        product_code: "P-100",
+        description: "Packing Tape",
+        unit: "pkg",
+      }),
+    })
+  );
+  assert.equal(createResponse.status, 201);
+  assert.equal((await createResponse.json()).product.product_id, "P-100");
+  assert.ok(created.calls.some((call) => call.operation === "insert"));
+  assert.equal(created.calls.some((call) => call.table === "pricehist"), false);
+
+  const edited = createProductMutationRoute();
+  const editResponse = await edited.PUT(
+    new Request("http://localhost/api/products", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        product_code: "P-100",
+        description: "Clear Packing Tape",
+        unit: "pc",
+      }),
+    })
+  );
+  assert.equal(editResponse.status, 200);
+  assert.equal((await editResponse.json()).product.product_name, "Clear Packing Tape");
+  const updateCall = edited.calls.find((call) => call.operation === "update");
+  assert.deepEqual(updateCall.payload, {
+    description: "Clear Packing Tape",
+    unit: "pc",
+  });
+  assert.ok(updateCall.filters.some(([column, value]) =>
+    column === "prodcode" && value === "P-100"
+  ));
+  assert.equal(edited.calls.some((call) => call.table === "pricehist"), false);
+});
+
+test("Product mutation authorization rejects unauthenticated and forbidden requests", async () => {
+  for (const accessStatus of ["unauthenticated", "forbidden"]) {
+    const { POST, PUT, calls } = createProductMutationRoute({ accessStatus });
+    const postResponse = await POST(
+      new Request("http://localhost/api/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          product_code: "P-100",
+          description: "Packing Tape",
+          unit: "pkg",
+        }),
+      })
+    );
+    assert.equal(postResponse.status, accessStatus === "unauthenticated" ? 401 : 403);
+    assert.equal(calls.length, 0);
+
+    const putResponse = await PUT(
+      new Request("http://localhost/api/products", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          product_code: "P-100",
+          description: "Packing Tape",
+          unit: "pkg",
+        }),
+      })
+    );
+    assert.equal(putResponse.status, accessStatus === "unauthenticated" ? 401 : 403);
+    assert.equal(calls.length, 0);
+  }
 });

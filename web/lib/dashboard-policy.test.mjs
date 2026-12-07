@@ -380,7 +380,11 @@ test("Customer collection actions are mapped while nested and other writes remai
 
   assert.deepEqual(
     routeRequirement("/api/products", "POST"),
-    { module: "PRODUCT", unsupported: true }
+    { module: "PRODUCT", action: "ADD", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/products", "PUT"),
+    { module: "PRODUCT", action: "EDIT", unsupported: false }
   );
 
   assert.equal(routeRequirement("/api/admin/users", "GET"), null);
