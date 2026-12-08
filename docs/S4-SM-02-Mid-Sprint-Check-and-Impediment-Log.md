@@ -11,7 +11,7 @@
 
 The workbook goal is to deliver and validate Sprint 4’s Sales, Payments, and Reports work: date-effective sales totals, sale/detail entry, payment balances, seven reports, audit viewing, and cross-module testing. Sprint 4 is planned for Weeks 7–8 / Sprint Days 1–10; no calendar due date is recorded.
 
-The 30 planned Sprint 4 task issues currently show **7 Done, 1 In Progress, 1 In Review, and 21 Todo**. The Sprint 4 Project Board contains 31 cards because it also includes the separate PR #241 card: **7 Done, 2 In Progress, 1 In Review, and 21 Todo**. These are workflow states, not proof that the team held a mid-sprint meeting.
+The 30 planned Sprint 4 task issues currently show **7 Done, 1 In Progress, 2 In Review, and 20 Todo**. The Sprint 4 Project Board contains 31 cards because it also includes the separate PR #241 card: **7 Done, 2 In Progress, 2 In Review, and 20 Todo**. These are workflow states, not proof that the team held a mid-sprint meeting.
 
 | Workstream | Completed / active / remaining work in the board snapshot |
 | --- | --- |
@@ -19,7 +19,7 @@ The 30 planned Sprint 4 task issues currently show **7 Done, 1 In Progress, 1 In
 | Developer | #154–#161 are Todo. |
 | UI/UX Designer | #168–#171 are Done. #172 is In Progress with PR #241, which has changes requested. |
 | Tester | #179–#184 are Todo. No Sprint 4 Tester issue is closed; do not treat planned or open test work as sign-off. |
-| Scrum Master | #190 is In Review with PR #250. #191 is In Progress with draft PR #251 linked. #192–#194 are Todo. |
+| Scrum Master | #190 is In Review with PR #250. #191 is In Progress with draft PR #251 linked. #192 is In Review but has no linked PR visible; #193–#194 are Todo. |
 
 Issue #200 is a separate cross-sprint P0 schema blocker in the Sprint 3 milestone, not part of the 30-task Sprint 4 denominator. It remains open and Todo, assigned to `johnelijah0322-dev`.
 
@@ -31,6 +31,7 @@ Issue #200 is a separate cross-sprint P0 schema blocker in the Sprint 3 mileston
 | IMP-S4-02 | Final UI consistency review [#172](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/172) remains active; [PR #241](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/241) has changes requested. The reviewer asked for separate follow-up issues for the No Access page contrast issue and the System Settings navigation/access mismatch. | UI/UX assignee `marlgembarozo`; coordinate with the relevant Developer and Scrum Master for follow-up issue ownership. | **In Progress / changes requested.** Address the review feedback, create and link the requested follow-up issues, and keep #172 active until the PR is resolved. |
 | IMP-S4-03 | Payment flow decisions are not fully settled across [#169](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/169) and [#180](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/180): application behavior for unallocated payments, overpayments, inactive records, and payment authorization needs confirmation. | Project Owner and team; DBA confirms database behavior, Developer and Tester implement/verify only after policy is clear. | **Decision pending.** #141 defines the balance view’s treatment of active linked payments, negative balances, and unlinked payment records. Confirm the application/input and authorization rules before completing payment implementation and tests; do not invent a payment right. |
 | IMP-S4-04 | Report-specific rights and the audit viewer’s allowed fields depend on approved policy and the actual audit schema (#143, #157–#158, #170, #181). | Project Owner and DBA; Developer/UI/UX/Tester follow the confirmed mapping. | **Open dependency.** Confirm the report-right mapping and DBA-approved audit fields before implementation/design/test sign-off. Never expose credentials, tokens, password hashes, or other unapproved sensitive values. |
+| IMP-S4-05 | The board shows #192 Release checklist/demo script as In Review, but no linked PR is visible in the Sprint 4 board or open PR list. This may overstate review progress. | #192’s existing Scrum Master assignees; confirm with the task owner. | **Status needs verification.** Confirm whether a report PR exists and link it; otherwise update the board status to match the actual work. Do not treat #192 as complete based only on the In Review column. |
 
 The board has no separate Blocked column. Todo work is not automatically blocked; this log marks only the explicit P0 issue and policy/review dependencies above.
 
@@ -55,7 +56,7 @@ These are evidence-based prompts for the check-in, not agreed action items. Conf
 
 ## Board update
 
-The existing [Sprint 4 board](https://github.com/users/SKCuarte/2BSIT-2_AltF4Project/projects/1/views/9) contains the Sprint 4 issues; no duplicate board or task card was created. The #191 card is now In Progress and linked to draft PR #251. The live board has 31 cards: 7 Done, 3 In Progress, 1 In Review, and 20 Todo. Keep #191 In Progress and this PR in Draft until the actual check-in and decision confirmations are recorded.
+The existing [Sprint 4 board](https://github.com/users/SKCuarte/2BSIT-2_AltF4Project/projects/1/views/9) contains the Sprint 4 issues; no duplicate board or task card was created. The #191 card is In Progress and linked to draft PR #251. The live board has 31 cards: 7 Done, 2 In Progress, 2 In Review, and 20 Todo. #192 is also In Review but has no linked PR visible; its owner should confirm the correct status/link. Keep #191 In Progress and this PR in Draft until the actual check-in and decision confirmations are recorded.
 
 ## Evidence limits
 
