@@ -38,7 +38,6 @@ BEGIN
             ('employee', 'birthdate'),
             ('employee', 'hiredate'),
             ('employee', 'sepdate'),
-            ('employee', 'status'),
             ('employee', 'is_deleted'),
             ('employee', 'stamp'),
             ('app_user', 'auth_user_id'),
@@ -560,7 +559,6 @@ BEGIN
         hiredate = p_hiredate,
         sepdate = p_sepdate
     WHERE target.empno = p_empno
-      AND target.status = 'Active'
       AND target.is_deleted = FALSE
     RETURNING target.* INTO changed_employee;
 
