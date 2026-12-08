@@ -190,7 +190,8 @@ jobs:
 
       - name: Verify customer and product child delete checks
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/child_delete_checks_verification.sql
-
+      - name: Verify employee, department, and job delete checks
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/employee_department_job_delete_verification.sql
       - name: Verify lowercase Customer and Product soft-delete guards
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/customer_product_soft_delete_guard_verification.sql
 

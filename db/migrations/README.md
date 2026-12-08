@@ -10,6 +10,16 @@ token redemption around the external Supabase Auth password update; `024` extend
 rejection notices, snapshots registered recipients, and allows unverified manual registrations to be approved
 using the email setup link as the verification step.
 
+Migration `001_hope_base_structure.sql` protects employee, department, and job rows with
+`RESTRICT` foreign keys from `JOBHISTORY` and `SALES`; inactive history remains a
+reference and must not be physically removed. Setting these parent records to `Inactive`
+does not delete or rewrite their children. Migration `003_user_management.sql` separately
+keeps `app_user.employee_id` optional with `ON DELETE SET NULL`, without weakening the
+`JOBHISTORY` or `SALES` restrictions. Run
+`db/verification/employee_department_job_delete_verification.sql` to verify these rules
+using disposable fixtures that are rolled back. No new schema migration is needed
+because the existing forward migrations already enforce the required behavior.
+
 Migration `003_user_management.sql` already defines `app_user.employee_id` as the
 canonical optional one-to-one employee link: it is nullable, references
 `public."EMPLOYEE"(employee_id)`, and is unique across `app_user` rows. Migration 004's
