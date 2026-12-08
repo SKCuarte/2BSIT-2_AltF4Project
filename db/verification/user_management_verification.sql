@@ -211,8 +211,12 @@ BEGIN
     END LOOP;
     IF EXISTS (
         SELECT 1 FROM (VALUES
-            ('Customer', 3), ('Product', 6), ('Human Resources', 13),
-            ('Sales', 7), ('Reports', 7)
+            ('Customer', 3),
+            ('Departments', 3),
+            ('Human Resources', 10),
+            ('Product', 6),
+            ('Sales', 7),
+            ('Reports', 7)
         ) AS expected(module_name, expected_count)
         LEFT JOIN public.v_rights_count_by_module actual USING (module_name)
         WHERE actual.rights_count IS DISTINCT FROM expected.expected_count
