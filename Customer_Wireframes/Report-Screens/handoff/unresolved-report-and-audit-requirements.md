@@ -31,6 +31,8 @@ This list separates requirements stated in open Sprint 4 tasks from decisions th
 
 ## Audit viewer requirements
 
+The current prototype uses a generic "Audit record fields" table heading with "Awaiting DB Admin confirmation" and a provisional-status annotation. It does not render candidate database field names as columns. This is a temporary presentation state, not a schema decision.
+
 25. **Approved schema:** Which audit schema definition is approved by the DB Admin for the Development environment?
 26. **Exact fields and types:** What exact audit-log fields and data types are confirmed?
 27. **Display allowlist:** Which audit fields may be shown to eligible Superadmins?
@@ -50,5 +52,5 @@ This list separates requirements stated in open Sprint 4 tasks from decisions th
 
 - The Hope ERP Student Guide is not checked into the repository or the reviewed Sprint 4 output folder.
 - Open developer/database issue text provides current task criteria but does not prove that the behavior is implemented or tested.
-- No DB Admin approval for the audit viewer schema, filters, ordering, pagination, or safe field allowlist was found. Issue #143 remains open.
+- No DB Admin approval for the full audit viewer schema, filters, ordering, pagination, or safe field allowlist was found. The Task 7 approval package confirms only audit identity generation. Issue #143 remains open.
 - The report rights are present in the canonical catalogue, but S1-TST-04 says report screens and APIs were not runtime-tested in its scope.

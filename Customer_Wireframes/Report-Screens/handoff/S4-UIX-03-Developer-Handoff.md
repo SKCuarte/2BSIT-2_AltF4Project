@@ -191,9 +191,13 @@ Current Unit Price, Product stamp, employee birth date/gender, product category,
 
 The Audit Log is a separate screen, not a report-list item. Its navigation item is hidden in Admin, User, and ineligible Superadmin states. It is restricted by the task requirement to an eligible Superadmin. No new audit permission code is introduced. The role restriction must be enforced server-side; the static screen does not implement it.
 
-The only audit schema in the repository is a CI fixture and a legacy SQL reference; neither is DB Admin approval. Base migration 001 explicitly excludes audit objects. Later migrations require pre-existing audit objects but do not establish the exact viewer schema. Open task #143 requires DB Admin confirmation and has no repository approval/comment.
+The only audit schema in the repository is a CI fixture and a legacy SQL reference; neither is DB Admin approval. Base migration 001 explicitly excludes audit objects. Later migrations require pre-existing audit objects but do not establish the exact viewer schema. Open task #143 requires DB Admin confirmation and has no repository approval/comment. The Task 7 approval package records only partial DB Admin confirmation of audit identity generation; it does not approve the viewer payload, filters, or display columns.
 
-Every candidate field and filter in the Audit Log prototype is labeled REQUIRES DB ADMIN CONFIRMATION. No audit records or sample field values are shown. Raw old_values/new_values JSON is not displayed. Credentials, password hashes, tokens, API keys, secret keys, recovery tokens, and other unsafe authentication data must be removed by an approved field-level allowlist before any details are rendered.
+The Audit Log table uses a single generic "Audit record fields" heading with the placeholder "Awaiting DB Admin confirmation" and a PROVISIONAL — REQUIRES DB ADMIN CONFIRMATION annotation. Candidate database fields are not rendered as table columns. The candidate names in the reference table below are retained only for internal traceability and must not be treated as an approved UI contract. Replace the generic placeholder only after Issue #143 confirms the Development schema and supported fields.
+
+No audit records or sample field values are shown. Proposed filters remain disabled and labeled candidate. Raw before/after JSON is not displayed. Credentials, password hashes, tokens, API keys, secret keys, recovery tokens, and other unsafe authentication data must be removed by an approved field-level allowlist before any details are rendered.
+
+**Internal candidate reference — not rendered as UI columns**
 
 | Audit item | Candidate source | State |
 | --- | --- | --- |
@@ -206,7 +210,7 @@ Every candidate field and filter in the Audit Log prototype is labeled REQUIRES 
 | Actor | audit_log.action_by · CI fixture VARCHAR(50) | Candidate only |
 | Action Time | audit_log.action_at · CI fixture TIMESTAMPTZ | Candidate only |
 
-Candidate filters are inclusive date range, affected table, action, actor, and record key. They are not approved for implementation. The date/time-zone behavior, newest-first ordering, stable identifier, pagination, details view, safe display allowlist, and blocked/inactive Superadmin behavior require confirmation. Print and export controls are omitted.
+Candidate filters are inclusive date range, affected table, action, actor, and record key. They remain disabled and are not approved for implementation. The date/time-zone behavior, newest-first ordering, stable identifier, pagination, details view, safe display allowlist, and blocked/inactive Superadmin behavior require confirmation. Print and export controls are omitted.
 
 ## Responsive and print behavior
 

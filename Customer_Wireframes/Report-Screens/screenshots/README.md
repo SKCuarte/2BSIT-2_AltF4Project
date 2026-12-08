@@ -42,6 +42,8 @@ All images are screenshots of the rendered local HTML prototypes, captured with 
 - desktop/audit-03-user-denied.png
 - desktop/audit-04-ineligible-superadmin.png
 
+The eligible Superadmin capture shows the generic "Audit record fields" placeholder with "Awaiting DB Admin confirmation". Candidate database field names are not presented as table columns, and the proposed filters remain disabled.
+
 ## Tablet — 900 × 1400 px
 
 - tablet/01-product-master-list.png
@@ -70,4 +72,4 @@ Navigation scrolls horizontally, filters stack, and report rows become labeled c
 
 ## PDF compilation
 
-exports/S4-UIX-03-Wireframes.pdf contains the 26 desktop captures as image-based pages. It is a visual review export; the HTML files remain the editable source. The PDF does not replace the interactive state switching in the prototypes.
+exports/S4-UIX-03-Wireframes.pdf contains the 26 desktop captures as image-based pages. It is a visual review export; the HTML files remain the editable source. The PDF does not replace the interactive state switching in the prototypes. The Audit Log pages use the generic provisional table heading and do not present candidate database fields as columns.

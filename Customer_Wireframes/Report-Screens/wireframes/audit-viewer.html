@@ -25,7 +25,7 @@
         <div><p class="eyebrow">S4-UIX-03 · Issue #170</p><h1 id="package-title">Audit Log</h1><p>A separate, read-only screen for eligible Superadmins. No audit records or raw before/after values are included in this prototype.</p></div>
         <div class="prototype-notice"><strong>Design reference only</strong><span>The wireframe does not establish an audit schema, database authorization, or safe field allowlist.</span></div>
       </section>
-      <section class="provisional-banner" aria-label="Audit schema confirmation status"><strong>PROVISIONAL · REQUIRES DB ADMIN CONFIRMATION</strong><p>The migration chain does not define the audit table. Candidate fields appear in a CI fixture and legacy SQL, while open task #143 requires Development-schema confirmation. Every candidate field and filter below remains unapproved.</p></section>
+      <section class="provisional-banner" aria-label="Audit schema confirmation status"><strong>PROVISIONAL · REQUIRES DB ADMIN CONFIRMATION</strong><p>The migration chain does not define the audit table. Candidate fields appear only in internal reference files, while open task #143 requires Development-schema confirmation. The audit table therefore uses a generic placeholder, and every proposed filter remains unapproved.</p></section>
       <nav class="state-switcher" aria-label="Audit viewer access state">
         <button class="state-button is-selected" type="button" data-audit-state="eligible" aria-pressed="true">Eligible Superadmin</button>
         <button class="state-button" type="button" data-audit-state="admin" aria-pressed="false">Admin blocked</button>
@@ -36,35 +36,30 @@
         <div class="workbench">
           <header class="page-heading"><div><p class="eyebrow">Administration <span aria-hidden="true">/</span> Audit Log</p><h2>Audit Log</h2><p>Read-only inspection · separate from Reports</p></div><span class="status-chip">Eligible Superadmin · illustrative access state</span></header>
           <div class="access-card"><span class="lock" aria-hidden="true">✓</span><div><strong>Access gate shown for an eligible Superadmin</strong><p>Proposed eligibility checks: active Superadmin role, approved account, Active account status, and not blocked. Account-edge behavior still needs confirmation.</p></div></div>
-          <section class="filter-panel" aria-labelledby="candidate-filters">
-            <div class="panel-heading"><div><h3 id="candidate-filters">Candidate filters</h3><p>Controls are disabled until their fields and behavior are approved.</p></div><span class="confirm-flag">ALL FILTERS REQUIRE DB ADMIN CONFIRMATION</span></div>
+          <section class="filter-panel" aria-labelledby="provisional-filters">
+            <div class="panel-heading"><div><h3 id="provisional-filters">Filters · provisional</h3><p>Proposed filters are disabled. Field names, allowed values, and query behavior remain pending DB Admin confirmation.</p></div><span class="confirm-flag">FILTER DESIGN NOT CONFIRMED</span></div>
             <div class="filter-grid">
-              <label class="field"><span>Start Date · candidate</span><input type="date" disabled><small>action_at · inclusive range and timezone pending</small></label>
-              <label class="field"><span>End Date · candidate</span><input type="date" disabled><small>action_at · inclusive range and timezone pending</small></label>
-              <label class="field"><span>Affected Table · candidate</span><select disabled><option>All tables</option></select><small>table_name · schema confirmation pending</small></label>
-              <label class="field"><span>Action Type · candidate</span><select disabled><option>All actions</option></select><small>action · allowed values pending</small></label>
-              <label class="field"><span>Actor · candidate</span><input type="text" placeholder="Actor name" disabled><small>action_by · identity meaning pending</small></label>
-              <label class="field"><span>Record Key · candidate</span><input type="text" placeholder="Record identifier" disabled><small>record_key · filter approval pending</small></label>
+              <label class="field"><span>Start Date · candidate</span><input type="date" disabled><small>Field, range boundary, and timezone pending confirmation</small></label>
+              <label class="field"><span>End Date · candidate</span><input type="date" disabled><small>Field, range boundary, and timezone pending confirmation</small></label>
+              <label class="field"><span>Affected Table · candidate</span><select disabled><option>All tables</option></select><small>Entity field and allowed values pending confirmation</small></label>
+              <label class="field"><span>Action Type · candidate</span><select disabled><option>All actions</option></select><small>Field and allowed values pending confirmation</small></label>
+              <label class="field"><span>Actor · candidate</span><input type="text" placeholder="Actor name" disabled><small>Field and identity meaning pending confirmation</small></label>
+              <label class="field"><span>Record Key · candidate</span><input type="text" placeholder="Record identifier" disabled><small>Field and filter behavior pending confirmation</small></label>
             </div>
             <div class="form-footer"><button class="button" type="button" disabled>Apply filters · pending approval</button><span class="confirm-flag">NO FILTER QUERY IS IMPLEMENTED</span></div>
           </section>
-          <section class="table-panel" aria-labelledby="candidate-columns">
-            <div class="panel-heading"><div><h3 id="candidate-columns">Candidate audit records</h3><p>Candidate headers only. No row values or audit data are loaded.</p></div><span class="confirm-flag">REQUIRES DB ADMIN CONFIRMATION</span></div>
+          <section class="table-panel" aria-labelledby="audit-record-fields">
+            <div class="panel-heading"><div><h3 id="audit-record-fields">Audit record fields</h3><p>The actual audit table structure and supported fields have not been approved.</p></div><span class="confirm-flag">PROVISIONAL — REQUIRES DB ADMIN CONFIRMATION</span></div>
             <div class="table-wrap"><table><thead><tr>
-              <th scope="col">Audit ID<small>candidate · audit_id</small></th>
-              <th scope="col">Action Time<small>candidate · action_at</small></th>
-              <th scope="col">Affected Table<small>candidate · table_name</small></th>
-              <th scope="col">Action<small>candidate · action</small></th>
-              <th scope="col">Actor<small>candidate · action_by</small></th>
-              <th scope="col">Record Key<small>candidate · record_key</small></th>
-            </tr></thead><tbody><tr><td colspan="6" data-label="Candidate fields" class="candidate-cell">No audit records are displayed in this provisional prototype.</td></tr></tbody></table></div>
-            <p class="candidate-caption">PROPOSED DISPLAY ORDER: newest first, with the confirmed audit identifier as a stable tie-break. Timestamp timezone and ordering contract require DB Admin confirmation.</p>
+              <th scope="col">Audit record fields</th>
+            </tr></thead><tbody><tr><td data-label="Audit record fields" class="candidate-cell">Awaiting DB Admin confirmation</td></tr></tbody></table></div>
+            <p class="candidate-caption">PROVISIONAL — REQUIRES DB ADMIN CONFIRMATION · No candidate database field names are presented as columns. Ordering, tie-break, pagination, and display rules remain pending Issue #143.</p>
           </section>
           <section class="details-panel" aria-labelledby="safe-details">
-            <div class="panel-heading"><div><h3 id="safe-details">Before and after values</h3><p>Candidate fields: old_values and new_values · JSONB in the CI schema fixture.</p></div><span class="confirm-flag">SAFE FIELD ALLOWLIST NOT APPROVED</span></div>
+            <div class="panel-heading"><div><h3 id="safe-details">Before and after values · provisional</h3><p>Any before/after audit values remain pending DB Admin confirmation and a safe field-level allowlist.</p></div><span class="confirm-flag">SAFE FIELD ALLOWLIST NOT APPROVED</span></div>
             <div class="detail-placeholder"><div class="redacted-card"><strong>Previous values · not displayed</strong><p>Raw JSON is withheld. Credentials, password hashes, tokens, keys, and other unsafe values must be excluded.</p></div><div class="redacted-card"><strong>Updated values · not displayed</strong><p>No field-level redaction rule or safe display allowlist has been confirmed.</p></div></div>
           </section>
-          <p class="source-note">The current migration chain excludes audit_log. The CI fixture and HopeDB_audit.sql.txt are candidate references, not DB Admin approval. This screen does not offer print, export, edit, delete, or restore actions.</p>
+          <p class="source-note">The current migration chain excludes the audit table. The CI fixture and HopeDB_audit.sql.txt are candidate references, not DB Admin approval. This screen does not offer print, export, edit, delete, or restore actions.</p>
         </div>
       </section>
       <section class="audit-state" data-audit-view="admin" hidden>
