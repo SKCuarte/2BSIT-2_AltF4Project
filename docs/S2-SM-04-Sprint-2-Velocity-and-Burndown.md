@@ -7,7 +7,7 @@
 
 ## Executive summary
 
-The Sprint 2 board has 31 cards: 23 Done (74.2%), 4 In Progress, 4 Todo, and 0 In Review. Eight cards remain unfinished. The board does not record story-point estimates or dated daily snapshots, so 23 completed cards is count-based throughput, not story-point velocity, and a historical burndown line cannot be reconstructed.
+The Sprint 2 board has 31 cards: 23 Done (74.2%), 4 In Progress, 3 Todo, and 1 In Review. Eight cards remain unfinished. The board does not record story-point estimates or dated daily snapshots, so 23 completed cards is count-based throughput, not story-point velocity, and a historical burndown line cannot be reconstructed.
 
 The December 3, 2026 target in issue #101 has passed. The Sprint 3 and Sprint 4 board views each contain 30 cards, but their milestones have no due dates. The tracker therefore does not support a reliable claim that either sprint is on schedule for that past target. New calendar forecasts require approved replacement dates and team capacity.
 
@@ -17,14 +17,15 @@ The December 3, 2026 target in issue #101 has passed. The Sprint 3 and Sprint 4 
 | --- | ---: |
 | Done | 23 |
 | In Progress | 4 |
-| In Review | 0 |
-| Todo | 4 |
+| In Review | 1 |
+| Todo | 3 |
 | **Total** | **31** |
 
 The eight unfinished cards are:
 
 - **In Progress:** [#98](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/98), [#99](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/99), [#100](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/100), and [#105](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/105).
-- **Todo:** [#101](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/101), [#102](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/102), [#109](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/109), and [#200](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/200). Issue #200 is the P0 schema blocker; #105 still requires live database and browser verification.
+- **In Review:** [#101](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/101), with this report in [PR #242](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/242).
+- **Todo:** [#102](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/102), [#109](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/109), and [#200](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/200). Issue #200 is the P0 schema blocker; #105 still requires live database and browser verification.
 
 The board workflow counts are separate from GitHub issue open/closed state. For example, #105 has a merged test-plan PR but remains In Progress because its live verification criteria are outstanding.
 
