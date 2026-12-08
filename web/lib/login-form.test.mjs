@@ -56,7 +56,7 @@ function findToggle(node, inputId) {
   return null;
 }
 
-test("successful login replaces the route once without refreshing", async () => {
+test("successful login navigates to the dashboard after the response completes", async () => {
   const navigationCalls = [];
   const events = [];
   let hookIndex = 0;
@@ -71,10 +71,6 @@ test("successful login replaces the route once without refreshing", async () => 
     },
     "next/link": { default: () => null },
     "next/navigation": {
-      useRouter: () => ({
-        replace: (path) => navigationCalls.push(["replace", path]),
-        refresh: () => navigationCalls.push(["refresh"]),
-      }),
       useSearchParams: () => new URLSearchParams(),
     },
     "@/lib/google-auth": { startGoogleAuth: async () => {} },
@@ -97,6 +93,11 @@ test("successful login replaces the route once without refreshing", async () => 
     loaded.exports
   );
   const originalFetch = globalThis.fetch;
+  const originalWindow = globalThis.window;
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { location: { assign: (path) => navigationCalls.push(["assign", path]) } },
+  });
   globalThis.fetch = async () => ({
     ok: true,
     json: async () => {
@@ -111,10 +112,18 @@ test("successful login replaces the route once without refreshing", async () => 
     await form.props.onSubmit({ preventDefault() {} });
   } finally {
     globalThis.fetch = originalFetch;
+    if (originalWindow === undefined) {
+      delete globalThis.window;
+    } else {
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: originalWindow,
+      });
+    }
   }
 
   assert.deepEqual(events, ["response-complete"]);
-  assert.deepEqual(navigationCalls, [["replace", "/dashboard"]]);
+  assert.deepEqual(navigationCalls, [["assign", "/dashboard"]]);
 });
 
 test("login form exposes the Google sign-in action", async () => {
@@ -131,7 +140,6 @@ test("login form exposes the Google sign-in action", async () => {
     },
     "next/link": { default: () => null },
     "next/navigation": {
-      useRouter: () => ({ replace() {}, refresh() {} }),
       useSearchParams: () => new URLSearchParams(),
     },
     "@/lib/google-auth": {
@@ -175,7 +183,6 @@ test("login password visibility preserves the entered value", () => {
     },
     "next/link": { default: () => null },
     "next/navigation": {
-      useRouter: () => ({ replace() {}, refresh() {} }),
       useSearchParams: () => new URLSearchParams(),
     },
     "@/lib/google-auth": { startGoogleAuth: async () => {} },

@@ -50,7 +50,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The Playwright config starts its own `next dev` server on `http://127.0.0.1:4173` and does not reuse an existing server. To run only one case:
+The Playwright config starts its own `next dev` server on `http://127.0.0.1:4173` and does not reuse an existing server. If that port is occupied, set `PLAYWRIGHT_PORT` to an available port. To run only one case:
 
 ```powershell
 npx playwright test --grep "login page renders"
