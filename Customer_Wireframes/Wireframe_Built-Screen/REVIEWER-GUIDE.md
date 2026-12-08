@@ -22,3 +22,9 @@ This PR is an artifact-based **implementation-gap audit**, not a runtime visual 
 ## Review ownership
 
 The open decisions are **not resolved by this UI/UX audit**. The report identifies proposed follow-up owners by role/person and notes that no decision date or approval acknowledgement is recorded.
+
+## Sprint 3 Employee package
+
+For S3-UIX-02, use [`employee/README.md`](employee/README.md) and [`pdf/S3-UIX-02-Employee-Wireframes.pdf`](pdf/S3-UIX-02-Employee-Wireframes.pdf). The package has 18 Employee screens/states plus cover and index, with individual PNGs in `screenshots/employee/`.
+
+The source comparison and unresolved Employee View/Restore policies are documented in the Employee README and E18. The Job History panel is reserved for S3-UIX-03; no detailed timeline component is included. The Figma link points to a blank, unshared draft because the connected Starter plan call limit prevented authoring.

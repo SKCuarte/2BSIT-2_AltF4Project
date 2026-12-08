@@ -33,3 +33,9 @@ The reference mockups/state deck are in PRs [#125](https://github.com/SKCuarte/2
 The report distinguishes **Built**, **Partial** (S1 static prototype only), **Missing**, and **Not verified**. It records no runtime pass for absent S2 pages. Customer field choices, `payTerms`, restore permissions, price-delete semantics, zero prices, duplicate dates, and server-side authorization remain **open/proposed**; no decision date or approval is recorded. Proposed follow-up owners are listed in the report, not represented as having signed off.
 
 This PR contains no Next.js feature code, API implementation, or database/schema change. The `DB ADMIN` PR label was removed because it did not match the contents of this artifact-only diff.
+
+## Sprint 3 Employee wireframes — S3-UIX-02
+
+The separate Employee management/profile wireframe package is in [`employee/README.md`](employee/README.md). It includes the [20-page deck](pdf/S3-UIX-02-Employee-Wireframes.pdf), grouped PDFs, individual screen exports in `screenshots/employee/`, and static HTML sources under `src/mockups/`.
+
+The Employee package records unresolved Employee View and Restore policies and reserves the Job History area for S3-UIX-03. Its native Figma file is currently a blank, unshared draft because the connected Starter plan rejected design authoring at its tool-call limit; the repository package is the reviewable artifact and the Figma deliverable remains incomplete.
