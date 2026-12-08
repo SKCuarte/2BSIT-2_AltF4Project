@@ -317,9 +317,6 @@ export function DepartmentList({
                   required
                   value={form.department_code}
                 />
-                <span className="um-customer-field-hint">
-                  Up to 3 characters. The code cannot be changed after creation.
-                </span>
               </label>
               <label className="um-customer-form-field">
                 <span>Department name <span aria-hidden="true">*</span></span>
@@ -332,7 +329,6 @@ export function DepartmentList({
                   required
                   value={form.department_name}
                 />
-                <span className="um-customer-field-hint">Up to 20 characters.</span>
               </label>
             </div>
             <div className="um-customer-form-footer">
@@ -444,7 +440,7 @@ export function DepartmentList({
                       {department.is_deleted ? (
                         canRestoreDepartment && (
                           <button
-                            className="um-action"
+                            className="um-action um-action-restore"
                             disabled={transitioningCode === department.department_code}
                             onClick={() => void transitionDepartment(department, "restore")}
                             type="button"
@@ -458,7 +454,7 @@ export function DepartmentList({
                         <>
                           {canEditDepartment && (
                             <button
-                              className="um-action"
+                              className="um-action um-action-edit"
                               onClick={() => openEditForm(department)}
                               type="button"
                             >
@@ -467,7 +463,7 @@ export function DepartmentList({
                           )}
                           {canDeleteDepartment && (
                             <button
-                              className="um-action danger"
+                              className="um-action um-action-block"
                               disabled={transitioningCode === department.department_code}
                               onClick={() => void transitionDepartment(department, "delete")}
                               type="button"

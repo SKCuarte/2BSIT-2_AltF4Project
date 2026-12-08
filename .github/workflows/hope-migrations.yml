@@ -135,6 +135,7 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 035_employee_current_job_as_of.sql'
           echo "$status" | grep -Fx 'PENDING 036_independent_module_access.sql'
           echo "$status" | grep -Fx 'PENDING 037_department_crud_rpc.sql'
+          echo "$status" | grep -Fx 'PENDING 038_job_crud_rpc.sql'
 
       - name: Apply migrations
         run: npm run db:migrate
@@ -180,6 +181,7 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 035_employee_current_job_as_of.sql'
           echo "$status" | grep -Fx 'APPLIED 036_independent_module_access.sql'
           echo "$status" | grep -Fx 'APPLIED 037_department_crud_rpc.sql'
+          echo "$status" | grep -Fx 'APPLIED 038_job_crud_rpc.sql'
 
       - name: Verify HOPE fixtures and constraints
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
@@ -201,6 +203,9 @@ jobs:
 
       - name: Verify independent module access and Department CRUD
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/module_access_department_verification.sql
+
+      - name: Verify Job CRUD schema and triggers
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/job_crud_verification.sql
 
       - name: Verify registration email verification and Auth read grant
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/registration_email_verification.sql
