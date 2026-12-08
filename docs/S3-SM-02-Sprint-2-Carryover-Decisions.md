@@ -22,9 +22,9 @@ Issues #98–#102 remain in the Sprint 2 milestone while their existing pull req
 
 ## Board update
 
-After team approval, the three selected issues were moved to the Sprint 3 milestone on the existing Hope ERP - Sprint Board. The Sprint 3 view filtered by `milestone:"Sprint 3"` showed all three issue cards and no duplicate cards. The existing #186 card is also on that board and is In Progress while this PR is prepared.
+After team approval, the three selected issues were moved to the Sprint 3 milestone on the existing Hope ERP - Sprint Board. The Sprint 3 view filtered by `milestone:"Sprint 3"` showed all three issue cards and no duplicate cards. Before this PR was created, the board showed 43 matching items: 12 Todo, 4 In Progress, 1 In Review, and 26 Done.
 
-At verification, the Sprint 3 view showed 43 matching items: 12 Todo, 4 In Progress, 1 In Review, and 26 Done. The board remains the source of truth for Sprint 3 status; these counts are a snapshot, not a new board or a scope change.
+After creating [PR #246](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/246), issue #186 was moved to In Review on the existing board and its Development section linked to the PR. The board then showed 43 matching items: 12 Todo, 3 In Progress, 2 In Review, and 26 Done. These counts are snapshots, not a new board or a scope change.
 
 ## Guardrails
 
