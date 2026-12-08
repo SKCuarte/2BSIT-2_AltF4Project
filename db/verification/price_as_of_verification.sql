@@ -34,8 +34,8 @@ BEGIN
     END IF;
 
     resolved_price := public.get_product_price_as_of('P-004', '2026-12-31');
-    IF resolved_price IS NOT NULL THEN
-        RAISE EXCEPTION 'Inactive P-004 must be excluded even with history: got %', resolved_price;
+    IF resolved_price IS DISTINCT FROM 9.75::NUMERIC(10,2) THEN
+        RAISE EXCEPTION 'Inactive P-004 historical price should remain resolvable: got %', resolved_price;
     END IF;
 
     resolved_price := public.get_product_price_as_of('UNKNOWN', '2026-12-31');

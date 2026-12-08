@@ -32,6 +32,15 @@ The function is security-invoker and executable only by `service_role`. Run
 `db/verification/employee_current_job_verification.sql` to verify date boundaries, future
 and inactive history, inactive catalog entries, the no-history result, and access.
 
+Migration `036_sales_line_amounts.sql` updates `public.get_product_price_as_of` so
+historical prices remain resolvable for currently inactive products, then creates the
+`public.sales_line_amounts` view. The view returns each line with its effective price,
+derived amount, sale total, and sale/line/product/price-history statuses. It keeps all
+statuses in the result for report-level visibility rules and returns a NULL sale total
+when any line lacks a resolved price. Run
+`db/verification/sales_line_amounts_verification.sql` to verify historical and inactive
+prices, multiple sale lines, and missing applicable prices.
+
 The effective-rights migrations originally proposed in #107 are present on main. Migration `021` grants
 eligible Admins implicit active rights, so `032_active_view_role_permissions.sql` uses the current
 `v_user_effective_rights` policy for Customer access and the verification covers implicit Admin access.
