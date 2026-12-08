@@ -117,12 +117,18 @@ Expected: psql reports `CREATE ROLE`, `CREATE DATABASE`, and `GRANT`; `\password
    ```text
    npm run db:status
    ```
-   Expected: every migration file in this checkout is `APPLIED`, including `031_active_customer_product_views.sql`, `032_active_view_role_permissions.sql`, and `035_employee_current_job_as_of.sql`.
+   Expected: every migration file in this checkout is `APPLIED`, including `031_active_customer_product_views.sql`, `032_active_view_role_permissions.sql`, `035_employee_current_job_as_of.sql`, `036_independent_module_access.sql`, `037_department_crud_rpc.sql`, and `038_jobhistory_active_effective_date.sql`.
 5. Run repeatable seed scripts:
    ```text
    npm run db:seed
+   npm run db:seed
    ```
-   Expected: `No seed files found.` The HOPE and permission catalogue fixtures are part of the numbered migrations, not the separate repeatable seed directory.
+   Expected: each seed file runs successfully in lexical order on both executions. The seed scripts use stable keys and conflict-safe inserts so rerunning them does not create duplicates or overwrite existing sample data.
+6. Verify the fictional HR demo data:
+   ```text
+   psql -v ON_ERROR_STOP=1 -f db/verification/hr_demo_data_verification.sql
+   ```
+   Expected: all three demo employees have active history, the effective dates are distinct per employee, the inactive history fixture is present, and no HR relationship is orphaned.
 
 All runner commands are npm scripts and use the same syntax on Windows, macOS, and Linux. Migration files are ordered lexically, SHA-256 checked against the exact applied file, and run in individual transactions. The seed runner replays every ordered SQL seed in its own transaction, so each seed must use stable keys and idempotent inserts such as `ON CONFLICT DO NOTHING` or a deliberate upsert.
 

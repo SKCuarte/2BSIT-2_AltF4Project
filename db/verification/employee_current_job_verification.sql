@@ -13,8 +13,7 @@ VALUES
     ('E-001', 'J-004', DATE '2024-01-01', 60000.00, 'D-001', 'Active', 'CREATED verify 2026-01-01 9:00 AM'),
     ('E-001', 'J-001', DATE '2024-02-01', 61000.00, 'D-004', 'Active', 'CREATED verify 2026-01-01 9:00 AM'),
     ('E-001', 'J-001', DATE '2024-03-01', 62000.00, 'D-001', 'Inactive', 'CREATED verify 2026-01-01 9:00 AM'),
-    ('E-001', 'J-001', DATE '2027-01-01', 70000.00, 'D-001', 'Active', 'CREATED verify 2026-01-01 9:00 AM'),
-    ('E-001', 'J-002', DATE '2027-01-01', 71000.00, 'D-002', 'Active', 'CREATED verify 2026-01-01 9:00 AM');
+    ('E-001', 'J-001', DATE '2027-01-01', 70000.00, 'D-001', 'Active', 'CREATED verify 2026-01-01 9:00 AM');
 
 DO $verification$
 DECLARE
@@ -76,7 +75,7 @@ BEGIN
     IF result_row.effective_date IS DISTINCT FROM DATE '2027-01-01'
        OR result_row.job_title IS DISTINCT FROM 'Software Engineer'
        OR result_row.department_name IS DISTINCT FROM 'Engineering' THEN
-        RAISE EXCEPTION 'A future assignment should be eligible on its effective date, with ties resolved deterministically';
+        RAISE EXCEPTION 'A future assignment should be eligible on its effective date';
     END IF;
 
     SELECT *

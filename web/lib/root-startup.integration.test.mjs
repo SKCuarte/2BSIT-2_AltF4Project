@@ -66,6 +66,7 @@ test("real Next development server passes the startup marker to Proxy across res
       copyFile(join(web, "proxy.ts"), join(fixture, "proxy.ts")),
       copyFile(join(web, "lib", "auth-policy.mjs"), join(fixture, "lib", "auth-policy.mjs")),
       copyFile(join(web, "lib", "dashboard-policy.mjs"), join(fixture, "lib", "dashboard-policy.mjs")),
+      copyFile(join(web, "lib", "role-lookup.mjs"), join(fixture, "lib", "role-lookup.mjs")),
       writeFile(join(fixture, "package.json"), JSON.stringify({ private: true, type: "module" })),
       writeFile(join(fixture, "next.config.mjs"), `export default { turbopack: { root: ${JSON.stringify(web)} } };`),
       writeFile(join(fixture, "tsconfig.json"), JSON.stringify({
@@ -93,7 +94,7 @@ test("real Next development server passes the startup marker to Proxy across res
       writeFile(join(fixture, "lib", "supabase-admin.ts"), `
         export function getSupabaseServerConfig() { return { url: "http://unused", anonKey: "test" }; }
         export function createSupabaseAdminClient() {
-          return { from() { return { select() { return this }, eq() { return this },
+          return { from() { return { select() { return this }, eq() { return this }, limit() { return Promise.resolve({ error: null }) },
             async maybeSingle() { return { data: { status: "Active", approval_status: "Approved", is_blocked: false }, error: null } }
           } } };
         }

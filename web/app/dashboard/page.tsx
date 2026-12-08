@@ -2,7 +2,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
-import { getEffectiveModuleRights, MODULES } from "@/lib/dashboard-policy.mjs";
+import {
+  getAccessibleHRSubmodules,
+  hasModuleAccess,
+  MODULES,
+} from "@/lib/dashboard-policy.mjs";
 import { getDashboardAccess } from "@/lib/require-right";
 
 const MODULE_ICONS: Record<string, string> = {
@@ -27,6 +31,13 @@ export default async function DashboardPage() {
     </section></main>;
   }
 
+  const accessibleHRSubmodules = getAccessibleHRSubmodules(access);
+  const dashboardModules = MODULES.filter((module) => {
+    if (module.code === "DEPARTMENT") return false;
+    if (module.code === "HR") return accessibleHRSubmodules.length > 0;
+    return hasModuleAccess(access, module.code);
+  });
+
   return (
     <main className="um-page">
       <DashboardSidebar access={access} active="/dashboard" />
@@ -41,9 +52,7 @@ export default async function DashboardPage() {
           <section aria-labelledby="quick-actions" className="dashboard-quick-actions">
             <h2 id="quick-actions">Quick Actions</h2>
             <div className="dashboard-tiles">
-              {MODULES.filter((module) =>
-                getEffectiveModuleRights(access, module.code).length > 0
-              ).map((module) => (
+              {dashboardModules.map((module) => (
                 <Link
                   className="dashboard-tile"
                   key={module.code}
