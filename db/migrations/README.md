@@ -53,6 +53,18 @@ The function is security-invoker and executable only by `service_role`. Run
 `db/verification/employee_current_job_verification.sql` to verify date boundaries, future
 and inactive history, inactive catalog entries, the no-history result, and access.
 
+Migration `043_sales_line_amounts.sql` updates `public.get_product_price_as_of` so
+historical prices remain resolvable for currently inactive products, then creates the
+`public.sales_line_amounts` view. The `SECURITY DEFINER` helper is executable only by
+`service_role` because it can read inactive price history. The view returns each line
+with its effective price, derived amount, sale total, and sale/line/product/price-history
+statuses. It returns all
+lines for report-level visibility rules, but `sale_total` includes only Active sales-detail
+rows; it is NULL when any Active line lacks a resolved price and zero when there are no
+Active lines. `unresolved_price_line_count` counts only unresolved Active lines. Run
+`db/verification/sales_line_amounts_verification.sql` to verify historical and inactive
+prices, multiple sale lines, and missing applicable prices.
+
 Migration `038_jobhistory_active_effective_date.sql` adds the partial unique index
 `uq_jobhistory_active_employee_effective_date`, enforcing at most one Active
 `JOBHISTORY` row per employee and effective date. It does not change the existing primary
