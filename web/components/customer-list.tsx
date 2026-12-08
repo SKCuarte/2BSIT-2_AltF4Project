@@ -406,7 +406,7 @@ export function CustomerList({
             <label className="um-customer-form-field">
               <span>Customer ID <span aria-hidden="true">*</span></span>
               <input
-                aria-describedby={fieldErrors.customer_id ? "customer-id-hint customer-id-error" : "customer-id-hint"}
+                aria-describedby={fieldErrors.customer_id ? "customer-id-error" : undefined}
                 aria-invalid={Boolean(fieldErrors.customer_id)}
                 autoFocus={form.mode === "create"}
                 maxLength={form.mode === "create" ? 5 : 10}
@@ -419,9 +419,6 @@ export function CustomerList({
                 required
                 value={form.customer_id}
               />
-              <span className="um-customer-field-hint" id="customer-id-hint">
-                {form.mode === "create" ? "Up to 5 characters." : "Customer number cannot be changed."}
-              </span>
               {fieldErrors.customer_id && (
                 <span className="um-customer-field-error" id="customer-id-error">
                   {fieldErrors.customer_id}
@@ -431,7 +428,7 @@ export function CustomerList({
             <label className="um-customer-form-field">
               <span>Customer name <span aria-hidden="true">*</span></span>
               <input
-                aria-describedby={fieldErrors.customer_name ? "customer-name-hint customer-name-error" : "customer-name-hint"}
+                aria-describedby={fieldErrors.customer_name ? "customer-name-error" : undefined}
                 aria-invalid={Boolean(fieldErrors.customer_name)}
                 maxLength={100}
                 onChange={(event) => {
@@ -442,9 +439,6 @@ export function CustomerList({
                 required
                 value={form.customer_name}
               />
-              <span className="um-customer-field-hint" id="customer-name-hint">
-                Up to 100 characters.
-              </span>
               {fieldErrors.customer_name && (
                 <span className="um-customer-field-error" id="customer-name-error">
                   {fieldErrors.customer_name}
@@ -454,7 +448,7 @@ export function CustomerList({
             <label className="um-customer-form-field">
               <span>Payment terms <span aria-hidden="true">*</span></span>
               <input
-                aria-describedby={fieldErrors.terms ? "customer-terms-hint customer-terms-error" : "customer-terms-hint"}
+                aria-describedby={fieldErrors.terms ? "customer-terms-error" : undefined}
                 aria-invalid={Boolean(fieldErrors.terms)}
                 onChange={(event) => {
                   setForm({ ...form, terms: event.target.value });
@@ -466,9 +460,6 @@ export function CustomerList({
                 type="text"
                 value={form.terms}
               />
-              <span className="um-customer-field-hint" id="customer-terms-hint">
-                Use an allowed payment term.
-              </span>
               {fieldErrors.terms && (
                 <span className="um-customer-field-error" id="customer-terms-error">
                   {fieldErrors.terms}
@@ -478,7 +469,7 @@ export function CustomerList({
             <label className="um-customer-form-field">
               <span>Address <span aria-hidden="true">*</span></span>
               <input
-                aria-describedby={fieldErrors.customer_address ? "customer-address-hint customer-address-error" : "customer-address-hint"}
+                aria-describedby={fieldErrors.customer_address ? "customer-address-error" : undefined}
                 aria-invalid={Boolean(fieldErrors.customer_address)}
                 maxLength={200}
                 onChange={(event) => {
@@ -489,9 +480,6 @@ export function CustomerList({
                 required
                 value={form.customer_address}
               />
-              <span className="um-customer-field-hint" id="customer-address-hint">
-                Up to 200 characters.
-              </span>
               {fieldErrors.customer_address && (
                 <span className="um-customer-field-error" id="customer-address-error">
                   {fieldErrors.customer_address}
@@ -624,7 +612,8 @@ export function CustomerList({
                     )}
                     <td>
                       <div aria-label={`Actions for ${customer.customer_name}`} className="um-actions">
-                        {(customer.status === "Active" || customer.status === undefined) &&
+                        {customer.is_deleted !== true &&
+                          customer.status !== "Inactive" &&
                           canEditCustomer && (
                             <button
                               aria-label={`Edit ${customer.customer_name}`}
@@ -635,7 +624,9 @@ export function CustomerList({
                               Edit
                             </button>
                           )}
-                        {!customer.is_deleted && canDeleteCustomer && (
+                        {customer.is_deleted !== true &&
+                          customer.status !== "Inactive" &&
+                          canDeleteCustomer && (
                           <button
                             aria-label={`Delete ${customer.customer_name}`}
                             className="um-action um-action-block um-action-no-hover"
@@ -646,10 +637,12 @@ export function CustomerList({
                             {transitioningCustomerId === customer.customer_id ? "Deleting…" : "Delete"}
                           </button>
                         )}
-                        {customer.is_deleted === true && canRestoreCustomer && (
+                        {(customer.is_deleted === true ||
+                          customer.status === "Inactive") &&
+                          canRestoreCustomer && (
                           <button
                             aria-label={`Restore ${customer.customer_name}`}
-                            className="um-action um-action-unblock um-action-no-hover"
+                            className="um-action um-action-restore um-action-no-hover"
                             disabled={transitioningCustomerId !== null}
                             onClick={() => void transitionCustomer(customer, "restore")}
                             type="button"

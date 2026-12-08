@@ -1555,6 +1555,11 @@ a.dashboard-tile:hover {
   white-space: nowrap;
 }
 
+.um-row-actions {
+  display: flex;
+  gap: 7px;
+}
+
 .um-action {
   min-height: 34px;
   padding: 5px 14px;
@@ -1564,11 +1569,7 @@ a.dashboard-tile:hover {
   color: var(--text);
   font-size: 0.85rem;
   font-weight: 600;
-  transition: background 160ms ease, border-color 160ms ease;
-}
-
-.um-action:hover:not(:disabled):not(.um-action-no-hover) {
-  background: var(--soft);
+  transition: none;
 }
 
 .um-action-no-hover {
@@ -1590,6 +1591,7 @@ a.dashboard-tile:hover {
 
 .um-action-edit {
   border-color: var(--accent);
+  background: var(--surface);
   color: var(--accent);
 }
 

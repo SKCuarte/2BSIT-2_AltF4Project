@@ -1000,6 +1000,9 @@ test("Department list API limits Users to active rows and administrators to inac
 
 test("Department UI exposes each action independently and keeps Restore administrative", () => {
   const React = require("react");
+  const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(styles, /\.um-row-actions\s*\{[^}]*gap:\s*7px/s);
+
   function renderDepartmentList(props, departments, form = null) {
     let stateIndex = 0;
     const stateValues = [
@@ -1067,10 +1070,11 @@ test("Department UI exposes each action independently and keeps Restore administ
   const departmentForm = renderDepartmentList(
     { ...baseProps, canAddDepartment: true },
     active,
-    { mode: "create", department_code: "D-001", department_name: "" }
+    { mode: "create", department_code: "IT", department_name: "" }
   );
-  assert.match(departmentForm, /maxLength="5"/);
-  assert.match(departmentForm, /placeholder="e\.g\. D-001"/);
+  assert.match(departmentForm, /maxLength="3"/);
+  assert.match(departmentForm, /placeholder="e\.g\. IT"/);
+  assert.doesNotMatch(departmentForm, /Up to 3 characters|Enter the department name/);
 
   const editOnly = renderDepartmentList(
     { ...baseProps, canEditDepartment: true },
@@ -1227,6 +1231,26 @@ test("Dashboard module page maps role grants to Customer, Product, and Price His
           "data-can-restore": String(canRestoreDepartment),
         },
         "Department Management"
+      ),
+  };
+  imports["@/components/job-list"] = {
+    JobList: ({
+      role,
+      canAddJob,
+      canEditJob,
+      canDeleteJob,
+      canRestoreJob,
+    }) =>
+      React.createElement(
+        "section",
+        {
+          "data-role": role,
+          "data-can-add": String(canAddJob),
+          "data-can-edit": String(canEditJob),
+          "data-can-delete": String(canDeleteJob),
+          "data-can-restore": String(canRestoreJob),
+        },
+        "Job Management"
       ),
   };
   imports["@/components/hr-submodule-navigation"] = {
@@ -2289,7 +2313,7 @@ test("Admin sidebar shows all module entries without explicit grants", () => {
     id: String(index),
     module: module.code,
     action: "VIEW",
-  })).filter((right) => right.module !== "DEPARTMENT");
+  }));
   const html = renderToStaticMarkup(DashboardSidebar({
     access: { role: "Admin", catalogue, grants: [], moduleGrants: [] }, active: "/dashboard",
   }));
@@ -2298,34 +2322,31 @@ test("Admin sidebar shows all module entries without explicit grants", () => {
   assert.match(nav, /<a[^>]*href="\/dashboard"[^>]*>Dashboard<\/a>/);
 
   const topLevelModuleLinks = Array.from(nav.matchAll(
-    /<a[^>]*href="(\/dashboard\/(?:customers|products|human-resources|departments|sales|reports))"[^>]*>([^<]*)<\/a>/g
+    /<a\b([^>]*)href="(\/dashboard\/(?:customers|products|human-resources|departments|sales|reports))"([^>]*)>([^<]*)<\/a>/g
   ))
-    .map(([, href, label]) => [href, label])
-    .filter(([href]) => [
-      "/dashboard/customers",
-      "/dashboard/products",
-      "/dashboard/human-resources",
-      "/dashboard/departments",
-      "/dashboard/sales",
-      "/dashboard/reports",
-    ].includes(href));
+    .filter(([, beforeHref, , afterHref]) =>
+      !`${beforeHref} ${afterHref}`.includes("um-side-sub-link")
+    )
+    .map(([, , href, , label]) => [href, label]);
   assert.deepEqual(topLevelModuleLinks, [
     ["/dashboard/customers", "Customers"],
     ["/dashboard/products", "Products"],
     ["/dashboard/human-resources", "Human Resources"],
-    ["/dashboard/departments", "Departments"],
     ["/dashboard/sales", "Sales"],
     ["/dashboard/reports", "Reports"],
   ]);
 
   const submoduleLinks = Array.from(nav.matchAll(
-    /<a[^>]*href="(\/dashboard\/(?:employees|jobs))"[^>]*>([^<]*)<\/a>/g
-  )).map(([, href, label]) => [href, label]);
+    /<a\b([^>]*)href="(\/dashboard\/(?:employees|jobs|departments))"([^>]*)>([^<]*)<\/a>/g
+  )).map(([, beforeHref, href, afterHref, label]) => {
+    assert.match(`${beforeHref} ${afterHref}`, /um-side-sub-link/);
+    return [href, label];
+  });
   assert.deepEqual(submoduleLinks, [
     ["/dashboard/employees", "Employees"],
     ["/dashboard/jobs", "Jobs"],
+    ["/dashboard/departments", "Departments"],
   ]);
-  assert.doesNotMatch(nav, /<a[^>]*href="\/dashboard\/departments"[^>]*um-side-sub-link/);
 });
 
 test("sidebar nests only the HR submodules accessible to the User", () => {
@@ -2361,6 +2382,7 @@ test("sidebar nests only the HR submodules accessible to the User", () => {
   assert.doesNotMatch(hrOnly, /href="\/dashboard\/departments"/);
   assert.doesNotMatch(departmentOnly, /href="\/dashboard\/human-resources"/);
   assert.match(departmentOnly, /href="\/dashboard\/departments"/);
+  assert.match(departmentOnly, /Human Resources submodules/);
   assert.doesNotMatch(departmentOnly, /href="\/dashboard\/employees"/);
   assert.doesNotMatch(departmentOnly, /href="\/dashboard\/jobs"/);
 });
