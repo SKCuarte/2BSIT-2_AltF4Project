@@ -24,7 +24,6 @@ BEGIN
             ('customer', 'custname'),
             ('customer', 'address'),
             ('customer', 'payterm'),
-            ('customer', 'status'),
             ('customer', 'is_deleted'),
             ('customer', 'stamp'),
             ('product', 'prodcode'),
@@ -288,7 +287,6 @@ BEGIN
             payterm = pg_catalog.btrim(p_payterm)
         WHERE target.custno = p_custno
           AND target.is_deleted = FALSE
-          AND target.status = 'Active'
         RETURNING target.* INTO changed_customer;
     ELSIF p_action = 'DELETE' THEN
         UPDATE public.customer AS target
