@@ -66,6 +66,9 @@ function fixture(options = {}) {
             { id: 4, module_id: 2, action: "ADD", label: "Add Product", sort_order: 1, status: "Active" },
             { id: 5, module_id: 2, action: "EDIT", label: "Edit Product", sort_order: 2, status: "Active" },
             { id: 6, module_id: 2, action: "DELETE", label: "Delete Product", sort_order: 3, status: "Active" },
+            { id: 7, module_id: 2, action: "ADD_PRICE", label: "Add Price", sort_order: 4, status: "Active" },
+            { id: 8, module_id: 2, action: "EDIT_PRICE", label: "Edit Price", sort_order: 5, status: "Active" },
+            { id: 9, module_id: 2, action: "DELETE_PRICE", label: "Delete Price", sort_order: 6, status: "Active" },
           ]
         : []),
     ],
@@ -79,6 +82,9 @@ function fixture(options = {}) {
           PRODUCT_ADD: 4,
           PRODUCT_EDIT: 5,
           PRODUCT_DELETE: 6,
+          PRICE_ADD: 7,
+          PRICE_EDIT: 8,
+          PRICE_DELETE: 9,
         }[action],
         status: grantStatus,
       }))
@@ -639,6 +645,68 @@ test("server-side right checks enforce Customer actions and allow Admin Product 
   assert.equal((await userRights("CUSTOMER", "EDIT")).status, "forbidden");
 });
 
+test("Customer, Product, and Price History rights permit only each assigned User action", async () => {
+  const moduleActions = [
+    { right: "ADD", module: "CUSTOMER", action: "ADD" },
+    { right: "EDIT", module: "CUSTOMER", action: "EDIT" },
+    { right: "DELETE", module: "CUSTOMER", action: "DELETE" },
+    { right: "PRODUCT_ADD", module: "PRODUCT", action: "ADD" },
+    { right: "PRODUCT_EDIT", module: "PRODUCT", action: "EDIT" },
+    { right: "PRODUCT_DELETE", module: "PRODUCT", action: "DELETE" },
+    { right: "PRICE_ADD", module: "PRODUCT", action: "ADD_PRICE" },
+    { right: "PRICE_EDIT", module: "PRODUCT", action: "EDIT_PRICE" },
+    { right: "PRICE_DELETE", module: "PRODUCT", action: "DELETE_PRICE" },
+  ];
+
+  for (const grant of [null, ...moduleActions.map((item) => item.right)]) {
+    const { imports } = fixture({
+      role: "User",
+      includeProduct: true,
+      grantActions: grant ? [grant] : [],
+    });
+    const { requireRight } = loadRoute("lib/require-right.ts", imports);
+
+    for (const item of moduleActions) {
+      const access = await requireRight(item.module, item.action);
+      assert.equal(
+        access.status,
+        grant === item.right ? "ok" : "forbidden",
+        `${grant ?? "no right"} attempting ${item.module}/${item.action}`
+      );
+    }
+
+    for (const moduleCode of ["CUSTOMER", "PRODUCT"]) {
+      const canView = moduleActions.some(
+        (item) => item.right === grant && item.module === moduleCode
+      );
+      assert.equal(
+        (await requireRight(moduleCode)).status,
+        canView ? "ok" : "forbidden",
+        `${grant ?? "no right"} viewing ${moduleCode}`
+      );
+    }
+  }
+
+  for (const role of ["Admin", "Superadmin"]) {
+    const { imports } = fixture({
+      role,
+      includeProduct: true,
+      hasGrant: false,
+    });
+    const { requireRight } = loadRoute("lib/require-right.ts", imports);
+
+    for (const item of moduleActions) {
+      assert.equal(
+        (await requireRight(item.module, item.action)).status,
+        "ok",
+        `${role} accessing ${item.module}/${item.action}`
+      );
+    }
+    assert.equal((await requireRight("CUSTOMER")).status, "ok");
+    assert.equal((await requireRight("PRODUCT")).status, "ok");
+  }
+});
+
 test("server-side Product authorization keeps actor identity out of dashboard access responses", async () => {
   const { imports } = fixture({
     role: "User",
@@ -658,7 +726,7 @@ test("server-side Product authorization keeps actor identity out of dashboard ac
   assert.equal(mutationAccess.authUserId, "auth-id");
 });
 
-test("Customer page renders CustomerList while other direct module pages render placeholders", async () => {
+test("Dashboard module page maps role grants to Customer, Product, and Price History controls", async () => {
   const { imports, data } = fixture({ role: "Admin", hasGrant: false });
   data.module = dashboardPolicy.MODULES.map((module, index) => ({
     id: index + 1, code: module.code, status: "Active",
@@ -667,14 +735,22 @@ test("Customer page renders CustomerList while other direct module pages render 
     id: index + 1, module_id: index + 1, action: "VIEW",
     label: `View ${module.name}`, sort_order: 1, status: "Active",
   }));
-  data.rights.push({
-    id: 100, module_id: 1, action: "DELETE", label: "Delete Customer",
-    sort_order: 3, status: "Active",
-  });
-  data.rights.push({
-    id: 101, module_id: 2, action: "DELETE", label: "Delete Product",
-    sort_order: 3, status: "Active",
-  });
+  const actionRights = [
+    { id: 100, module_id: 1, action: "ADD", label: "Add Customer" },
+    { id: 101, module_id: 1, action: "EDIT", label: "Edit Customer" },
+    { id: 102, module_id: 1, action: "DELETE", label: "Delete Customer" },
+    { id: 103, module_id: 2, action: "ADD", label: "Add Product" },
+    { id: 104, module_id: 2, action: "EDIT", label: "Edit Product" },
+    { id: 105, module_id: 2, action: "DELETE", label: "Delete Product" },
+    { id: 106, module_id: 2, action: "ADD_PRICE", label: "Add Price" },
+    { id: 107, module_id: 2, action: "EDIT_PRICE", label: "Edit Price" },
+    { id: 108, module_id: 2, action: "DELETE_PRICE", label: "Delete Price" },
+  ].map((right, index) => ({
+    ...right,
+    sort_order: index + 2,
+    status: "Active",
+  }));
+  data.rights.push(...actionRights);
   let access = await dashboardAccess.loadDashboardAccess(
     imports["@/lib/supabase-admin"].createSupabaseAdminClient(), "auth-id"
   );
@@ -711,14 +787,30 @@ test("Customer page renders CustomerList while other direct module pages render 
       ),
   };
   imports["@/components/product-list"] = {
-    ProductList: ({ role, canDeleteProduct, canRestoreProduct }) =>
+    ProductList: ({
+      role,
+      canAddProduct,
+      canEditProduct,
+      canDeleteProduct,
+      canRestoreProduct,
+      canAddPrice,
+      canEditPrice,
+      canDeletePrice,
+      canRestorePrice,
+    }) =>
       React.createElement(
         "section",
         {
           "data-product-list": "true",
           "data-role": role,
+          "data-can-add": String(canAddProduct),
+          "data-can-edit": String(canEditProduct),
           "data-can-delete": String(canDeleteProduct),
           "data-can-restore": String(canRestoreProduct),
+          "data-can-add-price": String(canAddPrice),
+          "data-can-edit-price": String(canEditPrice),
+          "data-can-delete-price": String(canDeletePrice),
+          "data-can-restore-price": String(canRestorePrice),
         },
         "Product Management"
       ),
@@ -729,8 +821,8 @@ test("Customer page renders CustomerList while other direct module pages render 
     if (entry.code === "CUSTOMER") {
       assert.match(html, /data-customer-list="true"/);
       assert.match(html, /data-role="Admin"/);
-      assert.match(html, /data-can-add="false"/);
-      assert.match(html, /data-can-edit="false"/);
+      assert.match(html, /data-can-add="true"/);
+      assert.match(html, /data-can-edit="true"/);
       assert.match(html, /data-can-delete="true"/);
       assert.match(html, /data-can-restore="true"/);
       assert.match(html, /Customer Management/);
@@ -740,8 +832,14 @@ test("Customer page renders CustomerList while other direct module pages render 
     if (entry.code === "PRODUCT") {
       assert.match(html, /data-product-list="true"/);
       assert.match(html, /data-role="Admin"/);
+      assert.match(html, /data-can-add="true"/);
+      assert.match(html, /data-can-edit="true"/);
       assert.match(html, /data-can-delete="true"/);
       assert.match(html, /data-can-restore="true"/);
+      assert.match(html, /data-can-add-price="true"/);
+      assert.match(html, /data-can-edit-price="true"/);
+      assert.match(html, /data-can-delete-price="true"/);
+      assert.match(html, /data-can-restore-price="true"/);
       assert.match(html, /Product Management/);
       assert.doesNotMatch(html, /Module operations and reports are not implemented yet/);
       continue;
@@ -754,29 +852,88 @@ test("Customer page renders CustomerList while other direct module pages render 
   }
 
   data.role[0].name = "User";
-  data.user_permission = [{ user_id: 7, right_id: 100, status: "Active" }];
+  for (const right of actionRights) {
+    data.user_permission = [{ user_id: 7, right_id: right.id, status: "Active" }];
+    access = await dashboardAccess.loadDashboardAccess(
+      imports["@/lib/supabase-admin"].createSupabaseAdminClient(), "auth-id"
+    );
+    const slug = right.module_id === 1 ? "customers" : "products";
+    const html = renderToStaticMarkup(
+      await page({ params: Promise.resolve({ module: slug }) })
+    );
+    assert.match(html, /data-role="User"/);
+    if (slug === "customers") {
+      for (const [action, attribute] of [
+        ["ADD", "data-can-add"],
+        ["EDIT", "data-can-edit"],
+        ["DELETE", "data-can-delete"],
+      ]) {
+        assert.equal(
+          html.includes(`${attribute}="true"`),
+          right.action === action,
+          `${right.label} should map only to ${attribute}`
+        );
+      }
+      assert.match(html, /data-can-restore="false"/);
+      continue;
+    }
+
+    for (const [action, attribute] of [
+      ["ADD", "data-can-add"],
+      ["EDIT", "data-can-edit"],
+      ["DELETE", "data-can-delete"],
+      ["ADD_PRICE", "data-can-add-price"],
+      ["EDIT_PRICE", "data-can-edit-price"],
+      ["DELETE_PRICE", "data-can-delete-price"],
+    ]) {
+      assert.equal(
+        html.includes(`${attribute}="true"`),
+        right.action === action,
+        `${right.label} should map only to ${attribute}`
+      );
+    }
+    assert.match(html, /data-can-restore="false"/);
+    assert.match(html, /data-can-restore-price="false"/);
+  }
+
+  data.user_permission = [];
   access = await dashboardAccess.loadDashboardAccess(
     imports["@/lib/supabase-admin"].createSupabaseAdminClient(), "auth-id"
   );
-  const userHtml = renderToStaticMarkup(
-    await page({ params: Promise.resolve({ module: "customers" }) })
-  );
-  assert.match(userHtml, /data-role="User"/);
-  assert.match(userHtml, /data-can-delete="true"/);
-  assert.match(userHtml, /data-can-restore="false"/);
+  for (const slug of ["customers", "products"]) {
+    await assert.rejects(
+      () => page({ params: Promise.resolve({ module: slug }) }),
+      /redirect:\/no-access/
+    );
+  }
 
-  data.user_permission = [{ user_id: 7, right_id: 101, status: "Active" }];
+  data.role[0].name = "Superadmin";
   access = await dashboardAccess.loadDashboardAccess(
     imports["@/lib/supabase-admin"].createSupabaseAdminClient(), "auth-id"
   );
-  const userProductHtml = renderToStaticMarkup(
-    await page({ params: Promise.resolve({ module: "products" }) })
-  );
-  assert.match(userProductHtml, /data-role="User"/);
-  assert.match(userProductHtml, /data-can-delete="true"/);
-  assert.match(userProductHtml, /data-can-restore="false"/);
-
-  await assert.rejects(() => page({ params: Promise.resolve({ module: "system-settings" }) }), /redirect:\/no-access/);
+  for (const slug of ["customers", "products"]) {
+    const html = renderToStaticMarkup(
+      await page({ params: Promise.resolve({ module: slug }) })
+    );
+    for (const attribute of [
+      "data-can-add",
+      "data-can-edit",
+      "data-can-delete",
+      "data-can-restore",
+    ]) {
+      assert.match(html, new RegExp(`${attribute}="true"`));
+    }
+    if (slug === "products") {
+      for (const attribute of [
+        "data-can-add-price",
+        "data-can-edit-price",
+        "data-can-delete-price",
+        "data-can-restore-price",
+      ]) {
+        assert.match(html, new RegExp(`${attribute}="true"`));
+      }
+    }
+  }
 });
 
 test("Superadmin implicit rights checklist is read-only", () => {

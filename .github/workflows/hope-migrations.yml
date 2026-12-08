@@ -128,6 +128,9 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 030_allow_product_soft_delete_with_children.sql'
           echo "$status" | grep -Fx 'PENDING 031_active_customer_product_views.sql'
           echo "$status" | grep -Fx 'PENDING 032_active_view_role_permissions.sql'
+          echo "$status" | grep -Fx 'PENDING 033_product_price_history_crud.sql'
+          echo "$status" | grep -Fx 'PENDING 034_restore_customer_active_sales_guard.sql'
+          echo "$status" | grep -Fx 'PENDING 035_employee_current_job_as_of.sql'
       - name: Apply migrations
         run: npm run db:migrate
 
@@ -167,10 +170,18 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 030_allow_product_soft_delete_with_children.sql'
           echo "$status" | grep -Fx 'APPLIED 031_active_customer_product_views.sql'
           echo "$status" | grep -Fx 'APPLIED 032_active_view_role_permissions.sql'
+          echo "$status" | grep -Fx 'APPLIED 033_product_price_history_crud.sql'
+          echo "$status" | grep -Fx 'APPLIED 034_restore_customer_active_sales_guard.sql'
+          echo "$status" | grep -Fx 'APPLIED 035_employee_current_job_as_of.sql'
       - name: Verify HOPE fixtures and constraints
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
+      - name: Verify employee current job as of date
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/employee_current_job_verification.sql
       - name: Verify customer and product child delete checks
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/child_delete_checks_verification.sql
+      - name: Verify lowercase Customer and Product soft-delete guards
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/customer_product_soft_delete_guard_verification.sql
+
       - name: Verify active customer and product views
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/active_views_verification.sql
       - name: Verify user-management schema and permissions

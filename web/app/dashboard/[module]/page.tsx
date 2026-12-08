@@ -38,8 +38,18 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
   const canDeleteProduct = permissions.some(
     (permission: { action: string }) => permission.action === "DELETE"
   );
+  const canAddPrice = permissions.some(
+    (permission: { action: string }) => permission.action === "ADD_PRICE"
+  );
+  const canEditPrice = permissions.some(
+    (permission: { action: string }) => permission.action === "EDIT_PRICE"
+  );
+  const canDeletePrice = permissions.some(
+    (permission: { action: string }) => permission.action === "DELETE_PRICE"
+  );
   const canRestoreProduct = access.status === "ok" &&
     (access.role === "Admin" || access.role === "Superadmin");
+  const canRestorePrice = canRestoreProduct;
   if (access.status === "unauthenticated") redirect("/login");
   if (access.status === "password") redirect("/login?error=setup_required");
   if (access.status === "forbidden" || (access.status === "ok" &&
@@ -73,6 +83,10 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
               canEditProduct={canEditProduct}
               canDeleteProduct={canDeleteProduct}
               canRestoreProduct={canRestoreProduct}
+              canAddPrice={canAddPrice}
+              canEditPrice={canEditPrice}
+              canDeletePrice={canDeletePrice}
+              canRestorePrice={canRestorePrice}
             />
           ) : (
             <div className="dashboard-module-placeholder">
