@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Static Hope, Inc. payment entry and customer balance wireframes for Sprint 4 review.">
+  <title>S4-UIX-02 — Payment Entry and Customer Balances | Hope, Inc.</title>
+  <link rel="stylesheet" href="payment-balance.css">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar" aria-label="Hope, Inc. wireframe navigation">
+    <a class="brand" href="#top" aria-label="Hope, Inc. wireframe index"><span class="brand-mark">H</span><span>HOPE, INC.<small>ERP WIREFRAMES</small></span></a>
+    <div class="side-label">PAYMENTS &amp; BALANCES</div>
+    <nav class="primary-nav" aria-label="Wireframe screens">
+      <a href="#s01"><span class="nav-number">01</span>Payment overview</a>
+      <a href="#s02"><span class="nav-number">02</span>Customer balances</a>
+      <a href="#s03"><span class="nav-number">03</span>Customer detail</a>
+      <a href="#s04"><span class="nav-number">04</span>Payment entry</a>
+      <a href="#s05"><span class="nav-number">05</span>Sale selected</a>
+      <a href="#s06"><span class="nav-number">06</span>Validation states</a>
+      <a href="#s07"><span class="nav-number">07</span>Payment history</a>
+      <a href="#s08"><span class="nav-number">08</span>Transaction detail</a>
+      <a href="#s09"><span class="nav-number">09</span>Customer summary</a>
+      <a href="#s10"><span class="nav-number">10</span>Payment states</a>
+      <a href="#s11"><span class="nav-number">11</span>Unresolved scenarios</a>
+    </nav>
+    <div class="sidebar-note"><span class="status-dot"></span>Static design reference<small>Sample values only · no live records</small></div>
+  </aside>
+
+  <div class="app-main">
+    <header class="topbar">
+      <div class="topbar-context"><span class="mobile-brand">HOPE, INC.</span><span class="crumb">Sprint 4</span><span class="crumb-sep">/</span><strong>Payment &amp; balance wireframes</strong></div>
+      <nav class="screen-links" aria-label="Screen index">
+        <a href="#s01">01</a><a href="#s02">02</a><a href="#s03">03</a><a href="#s04">04</a><a href="#s05">05</a><a href="#s06">06</a><a href="#s07">07</a><a href="#s08">08</a><a href="#s09">09</a><a href="#s10">10</a><a href="#s11">11</a>
+      </nav>
+      <span class="user-chip"><span class="avatar">D</span><span>Design reference</span></span>
+    </header>
+
+    <main id="top" class="prototype">
+      <section class="intro-panel" aria-labelledby="package-title">
+        <div class="intro-copy">
+          <p class="eyebrow">S4-UIX-02 · Sprint 4 · Issue #169</p>
+          <h1 id="package-title">Payment entry and customer balances</h1>
+          <p>Static, editable wireframes for recording a payment against a sale, reviewing payment history, and tracing customer balances back to individual transactions.</p>
+        </div>
+        <div class="prototype-notice"><strong>Design reference only</strong><span>Controls are illustrative. This prototype does not save records, calculate live balances, enforce access, or call an API.</span></div>
+        <div class="source-alert">
+          <strong>Reference gaps and open decisions</strong>
+          <span>The Student Guide file was not found. The linked Sprint 4 developer and database tasks are open, so unresolved rules below are labeled as proposals. Migration 001 leaves the sale reference, payment date, and amount nullable, while the open payment-entry task says to require them. Historical price handling also differs between the verification SQL and the later price helper/task.</span>
+        </div>
+        <nav class="screen-index" aria-label="Screen index">
+          <a href="#s01"><b>01</b><span>Payment overview</span></a>
+          <a href="#s02"><b>02</b><span>Customer balance list</span></a>
+          <a href="#s03"><b>03</b><span>Customer balance detail</span></a>
+          <a href="#s04"><b>04</b><span>Payment entry · initial</span></a>
+          <a href="#s05"><b>05</b><span>Payment entry · sale selected</span></a>
+          <a href="#s06"><b>06</b><span>Validation states</span></a>
+          <a href="#s07"><b>07</b><span>Payment history</span></a>
+          <a href="#s08"><b>08</b><span>Transaction breakdown</span></a>
+          <a href="#s09"><b>09</b><span>Customer summary</span></a>
+          <a href="#s10"><b>10</b><span>Unpaid, partial, paid</span></a>
+          <a href="#s11"><b>11</b><span>Unresolved scenarios</span></a>
+        </nav>
+        <p class="source-footnote">Example transaction values use the checked-in fixture and current verification totals for illustration only. The fixture has no payment rows. Do not treat the example amounts as stored historical snapshots or approved accounting behavior.</p>
+      </section>
+
+      <section class="screen-frame" id="s01" aria-labelledby="title-01">
+        <div class="frame-caption"><div><span class="screen-number">SCREEN 01</span><h2 id="title-01">Payment Overview</h2><p>Calculated receivables at a glance, with entry points to payment history and customer detail.</p></div><span class="sample-tag">ILLUSTRATIVE SUMMARY</span></div>
+        <div class="workbench">
+          <div class="page-heading"><div><p class="eyebrow">Sales <span>/</span> Payments</p><h3>Payment Overview</h3><p class="muted">Outstanding balances are derived from sales, sale details, and linked payment records.</p></div><span class="status-tag status-info">Calculated values</span></div>
+          <div class="toolbar">
+            <label class="toolbar-field"><span>Search</span><input type="search" placeholder="Customer name, customer ID, or sale ID" aria-label="Search customer or transaction"></label>
+            <label class="toolbar-field"><span>Transaction reference</span><input type="search" placeholder="For example, T-002" aria-label="Filter by transaction reference"></label>
+            <a class="button button-secondary" href="#s07">Payment history</a>
+            <a class="button button-primary" href="#s04">Record payment <span class="perm-chip perm-on-dark">Permission mapping requires confirmation</span></a>
+          </div>
+          <div class="summary-grid">
+            <article class="metric-card metric-highlight"><span>Total outstanding</span><strong>$605.00</strong><small>Sum of illustrative transaction balances</small></article>
+            <article class="metric-card"><span>Unpaid transactions</span><strong>1</strong><small>Full sale amount outstanding</small></article>
+            <article class="metric-card"><span>Partially paid</span><strong>1</strong><small>Balance remains above zero</small></article>
+            <article class="metric-card"><span>Paid transactions</span><strong>1</strong><small>Illustrative balance is zero</small></article>
+          </div>
+          <div class="proposal-note"><span class="flag flag-proposed">PROPOSED — NOT APPROVED</span><span>Totals use the open S4-DEV-06 / S4-DBA-02 calculation proposal: active sales, active sale details, and active linked payments. The project owner must confirm inactive-record treatment before implementation.</span></div>
+          <section class="panel">
+            <div class="panel-heading"><div><h4>Customers with outstanding balances</h4><p>Open a customer to trace the total to its sales transactions.</p></div><a class="text-button" href="#s02">View all customers</a></div>
+            <div class="table-scroll"><table class="data-table stack-table">
+              <thead><tr><th>Customer</th><th class="numeric">Outstanding balance</th><th>Unpaid</th><th>Partially paid</th><th>Paid</th><th>Action</th></tr></thead>
+              <tbody>
+                <tr><td data-label="Customer"><strong>C-002 · Globex Industries</strong><small>Active account</small></td><td data-label="Outstanding balance" class="numeric amount">$95.00</td><td data-label="Unpaid">0</td><td data-label="Partially paid">1</td><td data-label="Paid">0</td><td data-label="Action"><a class="text-button" href="#s03">View details</a></td></tr>
+                <tr><td data-label="Customer"><strong>C-003 · Initech LLC</strong><small>Active account</small></td><td data-label="Outstanding balance" class="numeric amount">$510.00</td><td data-label="Unpaid">1</td><td data-label="Partially paid">0</td><td data-label="Paid">0</td><td data-label="Action"><a class="text-button" href="#s09">View details</a></td></tr>
+              </tbody>
+            </table></div>
+            <p class="table-foot">Illustrative counts use active sales only; this visibility rule still requires confirmation.</p>
+          </section>
+          <div class="inline-note"><b>Not an editable field:</b> no customer or transaction balance is entered here. Summary amounts are read-only values derived from records.</div>
+        </div>
+      </section>
+
+      <section class="screen-frame" id="s02" aria-labelledby="title-02">
+        <div class="frame-caption"><div><span class="screen-number">SCREEN 02</span><h2 id="title-02">Customer Balance List</h2><p>Compare calculated balances and payment states across customer accounts.</p></div><span class="sample-tag">CALCULATED · READ-ONLY</span></div>
+        <div class="workbench">
+          <div class="page-heading"><div><p class="eyebrow">Sales <span>/</span> Customer balances</p><h3>Customer Balances</h3><p class="muted">Balances come from the customer's linked sales and their payment records.</p></div><span class="status-tag status-info">Calculated values</span></div>
+          <div class="toolbar">
+            <label class="toolbar-field"><span>Search customers</span><input type="search" placeholder="Customer name or ID" aria-label="Search customers"></label>
+            <label class="toolbar-field"><span>Account status</span><select aria-label="Filter by customer status"><option>All statuses</option><option>Active</option><option>Inactive</option></select></label>
+            <span class="result-count">Illustrative sample · 4 customers</span>
+          </div>
+          <section class="panel">
+            <div class="panel-heading"><div><h4>Customer accounts</h4><p>Each row is read-only. Use View Details to see the linked transactions.</p></div><span class="read-only-label">No editable balance fields</span></div>
+            <div class="table-scroll"><table class="data-table stack-table">
+              <thead><tr><th>Customer ID</th><th>Customer name</th><th class="numeric">Outstanding balance</th><th>Unpaid</th><th>Partially paid</th><th>Paid</th><th>Account status</th><th>Action</th></tr></thead>
+              <tbody>
+                <tr><td data-label="Customer ID" class="id">C-001</td><td data-label="Customer name"><strong>Acme Corporation</strong></td><td data-label="Outstanding balance" class="numeric amount">$0.00</td><td data-label="Unpaid">0</td><td data-label="Partially paid">0</td><td data-label="Paid">1</td><td data-label="Account status"><span class="status-tag status-active">Active</span></td><td data-label="Action"><a class="text-button" href="#s03">View details</a></td></tr>
+                <tr><td data-label="Customer ID" class="id">C-002</td><td data-label="Customer name"><strong>Globex Industries</strong></td><td data-label="Outstanding balance" class="numeric amount">$95.00</td><td data-label="Unpaid">0</td><td data-label="Partially paid">1</td><td data-label="Paid">0</td><td data-label="Account status"><span class="status-tag status-active">Active</span></td><td data-label="Action"><a class="text-button" href="#s03">View details</a></td></tr>
+                <tr><td data-label="Customer ID" class="id">C-003</td><td data-label="Customer name"><strong>Initech LLC</strong></td><td data-label="Outstanding balance" class="numeric amount">$510.00</td><td data-label="Unpaid">1</td><td data-label="Partially paid">0</td><td data-label="Paid">0</td><td data-label="Account status"><span class="status-tag status-active">Active</span></td><td data-label="Action"><a class="text-button" href="#s09">View details</a></td></tr>
+                <tr class="unresolved-row"><td data-label="Customer ID" class="id">C-004</td><td data-label="Customer name"><strong>Umbrella Corp</strong><small>Historical account visibility needs a decision.</small></td><td data-label="Outstanding balance" class="numeric">—</td><td data-label="Unpaid">—</td><td data-label="Partially paid">—</td><td data-label="Paid">—</td><td data-label="Account status"><span class="status-tag status-inactive">Inactive</span></td><td data-label="Action"><span class="flag flag-confirm">REQUIRES CONFIRMATION</span></td></tr>
+              </tbody>
+            </table></div>
+            <div class="proposal-note"><span class="flag flag-proposed">PROPOSED — NOT APPROVED</span><span>Active-sale totals and payment-state counts follow open task #159 for this example. Inactive customer history is not silently hidden or assigned a zero balance.</span></div>
+          </section>
+          <div class="empty-state"><span class="empty-icon">$</span><div><strong>No outstanding balance</strong><p>Acme Corporation has no remaining balance in this example. Its transaction is fully paid; the balance is displayed as a calculated $0.00.</p></div><span class="status-tag status-paid">No outstanding balance</span></div>
+        </div>
+      </section>
+
+      <section class="screen-frame" id="s03" aria-labelledby="title-03">
+        <div class="frame-caption"><div><span class="screen-number">SCREEN 03</span><h2 id="title-03">Customer Balance Detail</h2><p>Show the customer summary and the individual transactions that make up the outstanding balance.</p></div><span class="sample-tag">READ-ONLY DETAIL</span></div>
+        <div class="workbench">
+          <div class="page-heading"><div><p class="eyebrow">Sales <span>/</span> Customer balances <span>/</span> C-002</p><h3>Globex Industries</h3><p class="muted">Customer ID C-002 · linked sales and payment history</p></div><span class="status-tag status-active">Active customer</span></div>
+          <section class="panel">
+            <div class="panel-heading"><div><h4>Customer information</h4><p>Identity and status come from the Customer record.</p></div><span class="read-only-label">Read-only</span></div>
+            <div class="detail-grid">
+              <div class="detail-item"><span>Customer ID</span><strong>C-002</strong></div>
+              <div class="detail-item"><span>Customer Name</span><strong>Globex Industries</strong></div>
+              <div class="detail-item"><span>Customer Status</span><strong><span class="status-tag status-active">Active</span></strong></div>
+            </div>
+          </section>
+          <div class="summary-grid three">
+            <article class="metric-card metric-highlight"><span>Overall outstanding balance</span><strong>$95.00</strong><small>Sum of the transaction balance shown below</small></article>
+            <article class="metric-card"><span>Total sales amount</span><strong>$140.00</strong><small>Illustrative sale total · see price-rule note</small></article>
+            <article class="metric-card"><span>Total payments applied</span><strong>$45.00</strong><small>Active linked payment proposal</small></article>
+          </div>
+          <section class="panel">
+            <div class="panel-heading"><div><h4>Transaction history</h4><p>Transaction balances are calculated per sale; the customer total is their sum.</p></div><a class="text-button" href="#s07">Payment history</a></div>
+            <div class="table-scroll"><table class="data-table stack-table">
+              <thead><tr><th>Sale ID</th><th>Sale date</th><th class="numeric">Original sale amount</th><th class="numeric">Payments applied</th><th class="numeric">Outstanding balance</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody><tr><td data-label="Sale ID" class="id">T-002</td><td data-label="Sale date">2026-10-05</td><td data-label="Original sale amount" class="numeric">$140.00</td><td data-label="Payments applied" class="numeric">$45.00</td><td data-label="Outstanding balance" class="numeric amount">$95.00</td><td data-label="Status"><span class="status-tag status-partial">Partially paid</span></td><td data-label="Action"><a class="text-button" href="#s08">View transaction</a></td></tr></tbody>
+            </table></div>
+            <div class="formula-strip"><span>Customer balance</span><span class="formula">T-002 balance $95.00</span><strong>= $95.00</strong></div>
+          </section>
+          <div class="proposal-note"><span class="flag flag-proposed">PROPOSED — NOT APPROVED</span><span>The summary uses Active sales and Active payments as described by open task #159. Confirm inactive-record treatment and the historical sale total rule before implementation.</span></div>
+        </div>
+      </section>
+
+      <section class="screen-frame" id="s04" aria-labelledby="title-04">
+        <div class="frame-caption"><div><span class="screen-number">SCREEN 04</span><h2 id="title-04">Payment Entry · Initial State</h2><p>Start by selecting a sale. The customer is then shown from the selected sale relationship.</p></div><span class="sample-tag">FORM · NO SALE SELECTED</span></div>
+        <div class="workbench narrow-workbench">
+          <div class="page-heading"><div><p class="eyebrow">Sales <span>/</span> Payments <span>/</span> New</p><h3>Record Payment</h3><p class="muted">Choose a transaction, then enter the payment date and amount.</p></div><span class="flag flag-confirm">Permission mapping requires confirmation</span></div>
+          <section class="panel">
+            <div class="panel-heading"><div><h4>Payment details</h4><p>Fields marked with <span class="required">*</span> are required in the entry proposal.</p></div><span class="flag flag-proposed">PROPOSED — NOT APPROVED</span></div>
+            <div class="form-grid two-column">
+              <label class="field"><span>Payment ID</span><input type="text" value="Assigned on save" readonly aria-readonly="true"><small>Generated by the server · read-only · format to confirm · maximum 8 characters.</small></label>
+              <label class="field"><span>Payment Date <i>*</i></span><input type="date" aria-label="Payment date"><small>Date the payment is recorded.</small></label>
+              <label class="field"><span>Sale or Transaction Reference <i>*</i></span><select aria-label="Select an active sale"><option selected>Select an active sale</option><option>T-001 · 2026-10-01 · Acme Corporation</option><option>T-002 · 2026-10-05 · Globex Industries</option><option>T-003 · 2026-10-08 · Initech LLC</option></select><small>Select the transaction first. The list shows identifying customer context with each sale.</small></label>
+              <label class="field field-derived"><span>Customer</span><input type="text" value="Select a sale to load customer" readonly aria-readonly="true"><small>Read-only context from SALES.customer_id → CUSTOMER.customer_id. Do not select a separate customer.</small></label>
+              <label class="field"><span>Payment Amount <i>*</i></span><div class="money-input"><span>$</span><input type="number" placeholder="0.00" min="0.01" step="0.01" aria-label="Payment amount"></div><small>Enter an amount greater than $0.00. Do not assume it equals the outstanding balance.</small></label>
+            </div>
+            <div class="proposal-note"><span class="flag flag-proposed">PROPOSED — NOT APPROVED</span><span>Sale-first selection follows open task #156. The database foreign key connects PAYMENT.sale_id to SALES.sale_id, but migration 001 leaves sale_id nullable; confirm the schema and entry rule.</span></div>
+          </section>
+          <div class="form-footer"><span class="muted small-text">The balance preview appears after a sale is selected. No payment method or receipt field is included.</span><div class="action-group"><a class="button button-quiet" href="#s01">Cancel</a><button class="button button-primary" type="button">Save Payment <span class="perm-chip perm-on-dark">Requires confirmed authorization</span></button></div></div>
+          <div class="access-note"><strong>Permission mapping requires confirmation.</strong><span>The rights catalogue has no payment-add permission. A Save control in this design does not establish user access or server authorization.</span></div>
+        </div>
+      </section>
+
+      <section class="screen-frame" id="s05" aria-labelledby="title-05">
+        <div class="frame-caption"><div><span class="screen-number">SCREEN 05</span><h2 id="title-05">Payment Entry · Transaction Selected</h2><p>Show the sale, its customer, and the remaining balance before the user records a payment.</p></div><span class="sample-tag">SALE SELECTED</span></div>
+        <div class="workbench narrow-workbench">
+          <div class="page-heading"><div><p class="eyebrow">Sales <span>/</span> Payments <span>/</span> New</p><h3>Record Payment</h3><p class="muted">Transaction context is read-only; enter a date and the amount received.</p></div><span class="flag flag-confirm">Permission mapping requires confirmation</span></div>
+          <section class="panel">
+            <div class="panel-heading"><div><h4>Payment details</h4><p>Customer information is loaded through the selected sale.</p></div><span class="flag flag-proposed">PROPOSED — NOT APPROVED</span></div>
+            <div class="form-grid two-column">
+              <label class="field"><span>Payment ID</span><input type="text" value="Assigned on save" readonly aria-readonly="true"><small>Server-generated · format to confirm · VARCHAR(8).</small></label>
+              <label class="field"><span>Payment Date <i>*</i></span><input type="date" value="2026-12-08"><small>Editable payment input.</small></label>
+              <label class="field"><span>Sale or Transaction Reference <i>*</i></span><select aria-label="Selected sale"><option>T-002 · 2026-10-05 · Globex Industries</option></select><small>Selected sale ID: T-002.</small></label>
+              <label class="field field-derived"><span>Customer</span><input type="text" value="C-002 · Globex Industries" readonly aria-readonly="true"><small>Associated through SALES.customer_id.</small></label>
+              <label class="field"><span>Payment Amount <i>*</i></span><div class="money-input"><span>$</span><input type="number" placeholder="Enter amount" min="0.01" step="0.01" aria-label="Payment amount"></div><small>Greater than $0.00. The outstanding balance is not prefilled.</small></label>
+            </div>
+          </section>
+          <section class="panel transaction-preview" aria-label="Read-only sale balance preview">
+            <div class="panel-heading"><div><h4>Transaction balance preview</h4><p>Retrieved or calculated from the selected sale and linked payment records.</p></div><span class="read-only-label">Read-only</span></div>
+            <div class="detail-grid detail-grid-six">
+              <div class="detail-item"><span>Sale ID</span><strong>T-002</strong></div>
+              <div class="detail-item"><span>Sale Date</span><strong>2026-10-05</strong></div>
+              <div class="detail-item"><span>Customer</span><strong>Globex Industries</strong></div>
+              <div class="detail-item"><span>Original Sale Amount</span><strong>$140.00</strong><small>Illustrative · price-rule decision open</small></div>
+              <div class="detail-item"><span>Previously Applied Payments</span><strong>$45.00</strong><small>Active records only · proposal</small></div>
+              <div class="detail-item balance-item"><span>Outstanding Balance</span><strong>$95.00</strong><small>Shown before this payment</small></div>
+            </div>
+            <div class="balance-status"><span>Payment status</span><span class="status-tag status-partial">Partially paid</span><span class="muted">Example state based on the illustrative totals.</span></div>
+          </section>
+          <div class="proposal-note"><span class="flag flag-proposed">PROPOSED — NOT APPROVED</span><span>The amount preview is not an editable sale total and does not set the payment amount. It uses current fixture calculations for illustration; inactive price-history handling remains unresolved.</span></div>
+          <div class="form-footer"><span class="muted small-text">After a confirmed save, the linked payment would appear in history and balances would be recalculated from records.</span><div class="action-group"><a class="button button-quiet" href="#s01">Cancel</a><button class="button button-primary" type="button">Save Payment <span class="perm-chip perm-on-dark">Authorization to confirm</span></button></div></div>
+          <div class="access-note"><strong>Permission mapping requires confirmation.</strong><span>Do not treat SALES_ADD or SALES_EDIT as authorization to record a payment.</span></div>
+        </div>
+      </section>
+
+      <section class="screen-frame" id="s06" aria-labelledby="title-06">
+        <div class="frame-caption"><div><span class="screen-number">SCREEN 06</span><h2 id="title-06">Payment Entry · Validation States</h2><p>Illustrative inline feedback for required fields and the database positive-amount constraint.</p></div><span class="sample-tag">EXAMPLE MESSAGES</span></div>
+        <div class="workbench">
+          <div class="page-heading"><div><p class="eyebrow">Sales <span>/</span> Payments <span>/</span> Validation</p><h3>Validation and selection feedback</h3><p class="muted">Messages below are design examples. The form does not submit or validate live.</p></div><span class="status-tag status-info">Static examples</span></div>
+          <div class="validation-grid">
+            <article class="validation-card"><span class="validation-index">01 · REQUIRED</span><h4>Missing payment date</h4><label class="field"><span>Payment Date <i>*</i></span><input class="invalid" type="date" aria-invalid="true"><small class="error-text">Enter a payment date.</small></label></article>
+            <article class="validation-card"><span class="validation-index">02 · REQUIRED</span><h4>No sale selected</h4><label class="field"><span>Sale or Transaction Reference <i>*</i></span><select class="invalid" aria-invalid="true"><option>Select an active sale</option></select><small class="error-text">Select a sale to continue. The customer is loaded from that sale.</small></label></article>
+            <article class="validation-card"><span class="validation-index">03 · REQUIRED</span><h4>Empty payment amount</h4><label class="field"><span>Payment Amount <i>*</i></span><input class="invalid" type="text" value="" aria-invalid="true"><small class="error-text">Enter a payment amount.</small></label></article>
+            <article class="validation-card"><span class="validation-index">04 · GREATER THAN ZERO</span><h4>Zero amount</h4><label class="field"><span>Payment Amount <i>*</i></span><input class="invalid" type="text" value="0.00" aria-invalid="true"><small class="error-text">Enter an amount greater than $0.00.</small></label></article>
+            <article class="validation-card"><span class="validation-index">05 · GREATER THAN ZERO</span><h4>Negative amount</h4><label class="field"><span>Payment Amount <i>*</i></span><input class="invalid" type="text" value="-5.00" aria-invalid="true"><small class="error-text">Payment amount must be greater than zero.</small></label></article>
+            <article class="validation-card"><span class="validation-index">06 · DECIMAL FORMAT</span><h4>Invalid amount format</h4><label class="field"><span>Payment Amount <i>*</i></span><input class="invalid" type="text" value="12.345" aria-invalid="true"><small class="error-text">Enter a valid amount with up to two decimal places.</small></label></article>
+            <article class="validation-card"><span class="validation-index">07 · SELECTION</span><h4>Unavailable sale</h4><div class="notice-box error-lite"><strong>Sale T-099 is unavailable.</strong><p>Choose an eligible sale and review its linked customer. Eligibility and active-only selection require confirmation.</p></div></article>
+            <article class="validation-card unresolved-card"><span class="validation-index">08 · OVERPAYMENT</span><h4>Entered amount exceeds balance</h4><div class="overpay-compare"><span>Balance before payment</span><strong>$95.00</strong><span>Illustrative entered amount</span><strong>$110.00</strong></div><div class="notice-box warning-lite"><span class="flag flag-confirm">REQUIRES CONFIRMATION</span><p>Do not block or accept this amount based on this mockup. Open task #156 proposes recording the amount and showing a negative balance, but the rule is not approved.</p></div></article>
+          </div>
+          <div class="inline-note"><b>Schema and task check:</b> PAYMENT.payment_amount is NUMERIC(10,2) with payment_amount &gt; 0, but migration 001 allows NULL for payment_amount and payment_date. Open task #156 proposes requiring both. The design shows no business maximum and does not auto-fill the outstanding balance.</div>
+          <div class="access-note"><strong>Selection rule to confirm:</strong><span>Payment-entry task #156 says to choose an Active sale. That issue is open; this is a proposed interaction, not a confirmed eligibility rule.</span></div>
+        </div>
+      </section>
+
+      <section class="screen-frame" id="s07" aria-labelledby="title-07">
+        <div class="frame-caption"><div><span class="screen-number">SCREEN 07</span><h2 id="title-07">Payment History</h2><p>Find recorded payments and identify the related sale and customer for each row.</p></div><span class="sample-tag">HISTORY · READ-ONLY</span></div>
+        <div class="workbench">
+          <div class="page-heading"><div><p class="eyebrow">Sales <span>/</span> Payments <span>/</span> History</p><h3>Payment History</h3><p class="muted">Selected transaction: T-002 · C-002 Globex Industries</p></div><span class="flag flag-confirm">Permission mapping requires confirmation</span></div>
+          <div class="toolbar">
+            <label class="toolbar-field"><span>Search</span><input type="search" placeholder="Payment ID or sale ID" aria-label="Search payment history"></label>
+            <label class="toolbar-field"><span>Customer</span><select aria-label="Selected customer"><option>C-002 · Globex Industries</option></select></label>
+            <label class="toolbar-field"><span>Transaction</span><select aria-label="Selected transaction"><option>T-002 · 2026-10-05</option></select></label>
+            <label class="toolbar-field"><span>Record status</span><select aria-label="Filter payment status"><option>Active</option><option>All statuses</option><option>Inactive</option></select></label>
+          </div>
+          <section class="panel">
+            <div class="panel-heading"><div><h4>Payments for T-002</h4><p>Payment rows are linked through PAYMENT.sale_id → SALES.sale_id → SALES.customer_id.</p></div><span class="read-only-label">View only</span></div>
+            <div class="table-scroll"><table class="data-table stack-table">
+              <thead><tr><th>Payment ID</th><th>Payment date</th><th>Sale ID</th><th>Customer</th><th class="numeric">Payment amount</th><th>Status</th></tr></thead>
+              <tbody><tr><td data-label="Payment ID" class="id">ID placeholder · format TBD</td><td data-label="Payment date">2026-11-10</td><td data-label="Sale ID" class="id">T-002</td><td data-label="Customer">C-002 · Globex Industries</td><td data-label="Payment amount" class="numeric amount">$45.00</td><td data-label="Status"><span class="status-tag status-active">Active</span></td></tr></tbody>
+            </table></div>
+            <div class="payment-total"><div><span>Total payments applied to transaction</span><small>Illustrative active-payment total</small></div><strong>$45.00</strong><span class="status-tag status-partial">Partially paid</span></div>
+          </section>
+          <div class="proposal-note"><span class="flag flag-confirm">REQUIRES CONFIRMATION</span><span>Open task #141 proposes excluding Inactive payments from balance totals. The history filter and whether inactive rows are visible also need an approved rule; the example total must not imply every payment row is counted.</span></div>
+          <div class="access-note"><strong>Payment history view permission requires confirmation.</strong><span>SALESDETAIL_VIEW exists, but the catalogue does not say it authorizes viewing payment records.</span></div>
+        </div>
+      </section>
+
+      <section class="screen-frame" id="s08" aria-labelledby="title-08">
+        <div class="frame-caption"><div><span class="screen-number">SCREEN 08</span><h2 id="title-08">Transaction Payment Breakdown</h2><p>Show how several payment records relate to one sale and how its balance is derived.</p></div><span class="sample-tag">MULTIPLE PAYMENTS</span></div>
+        <div class="workbench">
+          <div class="page-heading"><div><p class="eyebrow">Sales <span>/</span> Transactions <span>/</span> T-001</p><h3>Transaction Payment Breakdown</h3><p class="muted">Acme Corporation · Sale date 2026-10-01</p></div><span class="status-tag status-paid">Paid · illustrative</span></div>
+          <div class="summary-grid four">
+            <article class="metric-card"><span>Sale ID</span><strong class="id">T-001</strong><small>Linked customer C-001</small></article>
+            <article class="metric-card"><span>Original sale amount</span><strong>$234.50</strong><small>Calculated from active sale lines</small></article>
+            <article class="metric-card"><span>Total payments applied</span><strong>$234.50</strong><small>Two illustrative payment records</small></article>
+            <article class="metric-card metric-highlight"><span>Outstanding balance</span><strong>$0.00</strong><small>Sale amount less applicable payments</small></article>
+          </div>
+          <section class="panel">
+            <div class="panel-heading"><div><h4>Payment history</h4><p>Each payment remains a separate record associated with Sale T-001.</p></div><a class="text-button" href="#s07">Open payment history</a></div>
+            <div class="table-scroll"><table class="data-table stack-table">
+              <thead><tr><th>Payment ID</th><th>Payment date</th><th>Sale ID</th><th>Customer</th><th class="numeric">Payment amount</th><th>Status</th></tr></thead>
+              <tbody>
+                <tr><td data-label="Payment ID" class="id">ID placeholder · format TBD</td><td data-label="Payment date">2026-10-15</td><td data-label="Sale ID" class="id">T-001</td><td data-label="Customer">C-001 · Acme Corporation</td><td data-label="Payment amount" class="numeric">$100.00</td><td data-label="Status"><span class="status-tag status-active">Active</span></td></tr>
+                <tr><td data-label="Payment ID" class="id">ID placeholder · format TBD</td><td data-label="Payment date">2026-11-15</td><td data-label="Sale ID" class="id">T-001</td><td data-label="Customer">C-001 · Acme Corporation</td><td data-label="Payment amount" class="numeric">$134.50</td><td data-label="Status"><span class="status-tag status-active">Active</span></td></tr>
+              </tbody>
+            </table></div>
+          </section>
+          <div class="calculation-card"><div><span>Original Sale Amount</span><strong>$234.50</strong></div><span class="operator">−</span><div><span>Total Payments Applied</span><strong>$100.00 + $134.50 = $234.50</strong></div><span class="operator">=</span><div class="balance-result"><span>Outstanding Balance</span><strong>$0.00</strong></div></div>
+          <div class="proposal-note"><span class="flag flag-proposed">PROPOSED — NOT APPROVED</span><span>The multi-payment example demonstrates the relationship only. The migration has no seeded payments, and payment IDs are placeholders because the generation format is undecided.</span></div>
+        </div>
+      </section>
+
+      <section class="screen-frame" id="s09" aria-labelledby="title-09">
+        <div class="frame-caption"><div><span class="screen-number">SCREEN 09</span><h2 id="title-09">Customer Balance Summary</h2><p>Make the customer total traceable to the balances of its linked transactions.</p></div><span class="sample-tag">CUSTOMER-LEVEL TOTAL</span></div>
+        <div class="workbench">
+          <div class="page-heading"><div><p class="eyebrow">Sales <span>/</span> Customer balances <span>/</span> C-003</p><h3>Initech LLC</h3><p class="muted">Customer ID C-003 · Active</p></div><span class="status-tag status-active">Active customer</span></div>
+          <div class="summary-grid three">
+            <article class="metric-card"><span>Total sales</span><strong>$510.00</strong><small>Linked transaction amount</small></article>
+            <article class="metric-card"><span>Total payments applied</span><strong>$0.00</strong><small>No payment history in this example</small></article>
+            <article class="metric-card metric-highlight"><span>Total outstanding balance</span><strong>$510.00</strong><small>Sum of the transaction balances below</small></article>
+          </div>
+          <section class="panel">
+            <div class="panel-heading"><div><h4>Transaction breakdown</h4><p>Customer Balance = sum of the outstanding balances for linked transactions.</p></div><span class="read-only-label">Calculated · read-only</span></div>
+            <div class="table-scroll"><table class="data-table stack-table">
+              <thead><tr><th>Sale ID</th><th>Sale date</th><th class="numeric">Sale total</th><th class="numeric">Payments applied</th><th class="numeric">Transaction balance</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody><tr><td data-label="Sale ID" class="id">T-003</td><td data-label="Sale date">2026-10-08</td><td data-label="Sale total" class="numeric">$510.00</td><td data-label="Payments applied" class="numeric">$0.00</td><td data-label="Transaction balance" class="numeric amount">$510.00</td><td data-label="Status"><span class="status-tag status-unpaid">Unpaid</span></td><td data-label="Action"><a class="text-button" href="#s08">View transaction</a></td></tr></tbody>
+            </table></div>
+            <div class="formula-strip"><span>Customer balance</span><span class="formula">T-003 $510.00</span><strong>= $510.00</strong></div>
+          </section>
+          <div class="proposal-note"><span class="flag flag-proposed">PROPOSED — NOT APPROVED</span><span>This example follows the open task proposal to total linked Active sales and Active payments. It does not store or allow editing a customer balance.</span></div>
+          <div class="access-note"><strong>Read permission requires confirmation.</strong><span>The catalogue contains no dedicated payment or balance view right. Do not infer access from SALESDETAIL_VIEW.</span></div>
+        </div>
+      </section>
+
+      <section class="screen-frame" id="s10" aria-labelledby="title-10">
+        <div class="frame-caption"><div><span class="screen-number">SCREEN 10</span><h2 id="title-10">Unpaid, Partially Paid, and Paid States</h2><p>Compare the three required states using the same sale, payments, and balance values.</p></div><span class="sample-tag">STATUS EXAMPLES</span></div>
+        <div class="workbench">
+          <div class="page-heading"><div><p class="eyebrow">Sales <span>/</span> Payment states</p><h3>Transaction payment states</h3><p class="muted">Text labels accompany status colors so the state does not rely on color alone.</p></div><span class="flag flag-proposed">PROPOSED — NOT APPROVED</span></div>
+          <div class="state-grid">
+            <article class="state-card state-unpaid"><div class="state-card-top"><span class="status-tag status-unpaid">Unpaid</span><span class="id">T-003</span></div><h4>Initech LLC</h4><dl><div><dt>Original sale amount</dt><dd>$510.00</dd></div><div><dt>Total payments applied</dt><dd>$0.00</dd></div><div class="state-balance"><dt>Outstanding balance</dt><dd>$510.00</dd></div></dl><p>No applicable payment records are shown in this example.</p></article>
+            <article class="state-card state-partial-card"><div class="state-card-top"><span class="status-tag status-partial">Partially paid</span><span class="id">T-002</span></div><h4>Globex Industries</h4><dl><div><dt>Original sale amount</dt><dd>$140.00</dd></div><div><dt>Total payments applied</dt><dd>$45.00</dd></div><div class="state-balance"><dt>Outstanding balance</dt><dd>$95.00</dd></div></dl><p>Payments are below the sale amount and the balance remains above zero.</p></article>
+            <article class="state-card state-paid-card"><div class="state-card-top"><span class="status-tag status-paid">Paid</span><span class="id">T-001</span></div><h4>Acme Corporation</h4><dl><div><dt>Original sale amount</dt><dd>$234.50</dd></div><div><dt>Total payments applied</dt><dd>$234.50</dd></div><div class="state-balance"><dt>Outstanding balance</dt><dd>$0.00</dd></div></dl><p>Applicable payments equal the sale amount in this example.</p></article>
+          </div>
+          <section class="panel">
+            <div class="panel-heading"><div><h4>Proposed status derivation</h4><p>Status is derived from transaction amounts; it is not a stored or editable payment field.</p></div><span class="flag flag-confirm">REQUIRES CONFIRMATION</span></div>
+            <div class="derivation-grid">
+              <div><span class="status-tag status-unpaid">Unpaid</span><p>No applicable payments; outstanding balance equals the sale amount.</p></div>
+              <div><span class="status-tag status-partial">Partially paid</span><p>Payments are greater than zero and below the sale amount; balance remains above zero.</p></div>
+              <div><span class="status-tag status-paid">Paid</span><p>Payments equal the sale amount; outstanding balance is zero.</p></div>
+            </div>
+            <p class="small muted">A negative balance is not labeled Paid in this proposal. Overpayment labeling and any customer-credit meaning remain unresolved.</p>
+          </section>
+        </div>
+      </section>
+
+      <section class="screen-frame" id="s11" aria-labelledby="title-11">
+        <div class="frame-caption"><div><span class="screen-number">SCREEN 11</span><h2 id="title-11">Unresolved Payment Scenarios</h2><p>Show open questions where the schema and developer tasks do not yet establish approved behavior.</p></div><span class="sample-tag">ANNOTATED · NO ACTIONS ENABLED</span></div>
+        <div class="workbench">
+          <div class="page-heading"><div><p class="eyebrow">Sales <span>/</span> Payments <span>/</span> Open decisions</p><h3>Scenarios for project confirmation</h3><p class="muted">These examples document questions. They do not represent implemented workflows or approved accounting decisions.</p></div><span class="flag flag-confirm">REQUIRES CONFIRMATION</span></div>
+          <div class="scenario-grid">
+            <article class="scenario-card"><span class="flag flag-confirm">REQUIRES CONFIRMATION</span><h4>Unallocated payment</h4><p>No unallocated-payment workflow is shown. S4-DEV-03 proposes selecting a sale, but migration 001 permits PAYMENT.sale_id to be NULL despite its SALES foreign key. Confirm whether NULL is allowed and whether the schema should enforce the proposed sale reference.</p><small>Current schema fact: foreign key exists; NOT NULL is absent.</small></article>
+            <article class="scenario-card"><span class="flag flag-confirm">REQUIRES CONFIRMATION</span><h4>Overpayment</h4><p>Example: sale balance $95.00; entered amount $110.00. Open task #156 proposes recording the full amount and showing a negative balance. No credit, transfer, refund, or automatic allocation is designed here.</p><small>Proposed result only: −$15.00. Confirm whether this is allowed and how to label it.</small></article>
+            <article class="scenario-card"><span class="flag flag-confirm">REQUIRES CONFIRMATION</span><h4>Inactive payment</h4><p>PAYMENT.status supports Active and Inactive. Open task #141 proposes counting only Active payments. Confirm balance inclusion and whether inactive rows remain visible in payment history.</p><small>No balance is recalculated for this scenario.</small></article>
+            <article class="scenario-card"><span class="flag flag-confirm">REQUIRES CONFIRMATION</span><h4>Inactive sale</h4><p>SALES.status supports Active and Inactive. Open task #159 proposes excluding inactive sales from current customer balances, while task #160 preserves linked records. Confirm visibility, balance inclusion, and whether a new payment may reference an inactive sale.</p><small>No reversal or cancellation workflow is implied.</small></article>
+            <article class="scenario-card"><span class="flag flag-confirm">REQUIRES CONFIRMATION</span><h4>Inactive customer</h4><p>CUSTOMER.status supports Active and Inactive. Decide whether historical transactions remain visible, whether inactive accounts appear in balance summaries, and whether an existing sale can receive a new payment.</p><small>Historical visibility and new-entry eligibility are separate decisions.</small></article>
+            <article class="scenario-card scenario-supported"><span class="flag flag-proposed">UNPAID EXAMPLE</span><h4>Transaction with no payment history</h4><p>T-003 shows no payment rows in this example. Its illustrative sale total is $510.00, so the unpaid example displays $0.00 applied and $510.00 outstanding.</p><small>No PAYMENT rows exist in the checked-in sample fixture; the payment history here is illustrative.</small></article>
+            <article class="scenario-card"><span class="flag flag-confirm">REQUIRES CONFIRMATION</span><h4>Sale amount with no applicable historical price</h4><p>Example: P-005 on a hypothetical sale dated 2026-10-04, before the seeded 2026-10-05 price. Show the sale amount as unavailable, not $0.00, until the applicable price rule is resolved.</p><small>Open task #140 and migration 026 differ from hope_verification.sql on inactive price-history eligibility.</small></article>
+          </div>
+          <section class="panel">
+            <div class="panel-heading"><div><h4>Do not infer an outcome</h4><p>Resolve the listed questions before these examples become implementation behavior.</p></div><a class="text-button" href="../handoff/unresolved-payment-requirements.md">Open unresolved requirements</a></div>
+            <div class="notice-box warning-lite"><strong>Balance values are derived, never edited.</strong><p>Where the applicable payment set, sale total, or record status cannot be determined from approved rules, display an explicit unresolved or unavailable state instead of a manually entered total.</p></div>
+          </section>
+          <div class="access-note"><strong>Payment action and view permissions remain open.</strong><span>No payment-specific right exists in the current catalogue. The related permission questions are documented in the handoff.</span></div>
+        </div>
+      </section>
+
+      <footer class="prototype-footer"><span>Hope, Inc. ERP · S4-UIX-02 · Static design reference</span><a href="#top">Back to top</a></footer>
+    </main>
+  </div>
+</div>
+</body>
+</html>

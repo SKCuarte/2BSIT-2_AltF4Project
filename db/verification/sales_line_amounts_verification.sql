@@ -19,7 +19,8 @@ VALUES
 INSERT INTO public."SALES" (sale_id, sale_date, status, stamp)
 VALUES
     ('Q140001', '2025-06-15', 'Inactive', 'CREATED db_verification'),
-    ('Q140002', '2025-06-15', 'Active', 'CREATED db_verification');
+    ('Q140002', '2025-06-15', 'Active', 'CREATED db_verification'),
+    ('Q140003', '2025-06-15', 'Active', 'CREATED db_verification');
 
 INSERT INTO public."SALESDETAIL" (
     sale_id, product_id, quantity, status, stamp
@@ -27,12 +28,16 @@ INSERT INTO public."SALESDETAIL" (
 VALUES
     ('Q140001', 'Q14001', 2.00, 'Inactive', 'CREATED db_verification'),
     ('Q140001', 'Q14002', 3.00, 'Active', 'CREATED db_verification'),
+    ('Q140001', 'Q14003', 1.00, 'Inactive', 'CREATED db_verification'),
     ('Q140002', 'Q14002', 1.00, 'Active', 'CREATED db_verification'),
-    ('Q140002', 'Q14003', 4.00, 'Active', 'CREATED db_verification');
+    ('Q140002', 'Q14003', 4.00, 'Active', 'CREATED db_verification'),
+    ('Q140003', 'Q14001', 1.00, 'Inactive', 'CREATED db_verification');
 
 DO $$
 DECLARE
     historical_line RECORD;
+    inactive_missing_line RECORD;
+    inactive_only_line RECORD;
     priced_line RECORD;
     missing_line RECORD;
 BEGIN
@@ -42,8 +47,8 @@ BEGIN
     END IF;
 
     IF (SELECT COUNT(*) FROM public.sales_line_amounts
-        WHERE sale_id = 'Q140001') <> 2 THEN
-        RAISE EXCEPTION 'Expected both lines for multi-line sale Q140001';
+        WHERE sale_id = 'Q140001') <> 3 THEN
+        RAISE EXCEPTION 'Expected all three lines for multi-line sale Q140001';
     END IF;
 
     SELECT * INTO historical_line
@@ -59,10 +64,33 @@ BEGIN
        OR historical_line.price_history_status <> 'Inactive'
        OR historical_line.resolved_unit_price <> 12.00
        OR historical_line.line_amount <> 24.00
-       OR historical_line.sale_total <> 39.00
+       OR historical_line.sale_total <> 15.00
        OR historical_line.unresolved_price_line_count <> 0 THEN
         RAISE EXCEPTION 'Historical/inactive price or status calculation was incorrect: %',
             row_to_json(historical_line);
+    END IF;
+
+    SELECT * INTO inactive_missing_line
+    FROM public.sales_line_amounts
+    WHERE sale_id = 'Q140001'
+      AND product_id = 'Q14003';
+
+    IF inactive_missing_line.sale_line_status <> 'Inactive'
+       OR inactive_missing_line.resolved_unit_price IS NOT NULL
+       OR inactive_missing_line.line_amount IS NOT NULL
+       OR inactive_missing_line.sale_total <> 15.00 THEN
+        RAISE EXCEPTION 'Inactive missing-price line affected the Active-only sale total: %',
+            row_to_json(inactive_missing_line);
+    END IF;
+
+    SELECT * INTO inactive_only_line
+    FROM public.sales_line_amounts
+    WHERE sale_id = 'Q140003';
+
+    IF inactive_only_line.sale_line_status <> 'Inactive'
+       OR inactive_only_line.sale_total <> 0 THEN
+        RAISE EXCEPTION 'Sale with no Active lines should have a zero total: %',
+            row_to_json(inactive_only_line);
     END IF;
 
     SELECT * INTO priced_line

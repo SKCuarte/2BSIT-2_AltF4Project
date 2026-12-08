@@ -2,7 +2,15 @@ import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedRedirect } from "@/lib/auth-policy.mjs";
 import { loadDashboardAccess } from "@/lib/dashboard-access.mjs";
-import { canAccessModuleData, hasRight, routeRequirement } from "@/lib/dashboard-policy.mjs";
+import { findAppUserStatusColumn } from "@/lib/role-lookup.mjs";
+import {
+  canAccessEmployeeData,
+  canAccessJobData,
+  canAccessModuleData,
+  hasJobModuleAccess,
+  hasRight,
+  routeRequirement,
+} from "@/lib/dashboard-policy.mjs";
 import {
   createSupabaseAdminClient,
   getSupabaseServerConfig,
@@ -81,9 +89,27 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const { data, error } = await supabase.auth.getUser();
-  if (isPublicWorkflowPage) return response;
-  if (!data.user || error) {
+const { data, error } = await supabase.auth.getUser();
+
+if (!data.user || error) {
+  console.error("Proxy authentication check failed:", {
+    pathname,
+    hasAuthCookie: request.cookies
+      .getAll()
+      .some(({ name }) => name.includes("-auth-token")),
+    hasUser: Boolean(data.user),
+    authError: error
+      ? {
+          name: error.name,
+          message: error.message,
+          status: error.status,
+        }
+      : null,
+  });
+}
+
+if (isPublicWorkflowPage) return response;
+if (!data.user || error) {
     if (
       pathname === "/" ||
       isLoginPage ||
@@ -108,9 +134,26 @@ export async function proxy(request: NextRequest) {
   }
 
   const admin = createSupabaseAdminClient();
+  const statusSchema = await findAppUserStatusColumn(admin);
+  if (statusSchema.error) {
+    console.error("Authentication status column lookup failed:", {
+      code: statusSchema.error.code ?? "status_lookup_failed",
+    });
+    if (isLoginPage) return response;
+    if (isApi) return copyCookies(response, NextResponse.json({ error: "Access verification is unavailable." }, { status: 503 }));
+    return new NextResponse("Unable to verify your account. Please try again.", {
+      status: 503,
+    });
+  }
+  const profileColumns = [
+    "auth_user_id",
+    "is_blocked",
+    "approval_status",
+    ...(statusSchema.statusColumn ? [statusSchema.statusColumn] : []),
+  ].join(", ");
   const { data: profile, error: profileError } = await admin
     .from("app_user")
-    .select("auth_user_id, is_blocked, approval_status, status")
+    .select(profileColumns)
     .eq("auth_user_id", data.user.id)
     .maybeSingle();
 
@@ -129,13 +172,28 @@ export async function proxy(request: NextRequest) {
     });
   }
 
-  if (!profile && isPublicRegistrationPage && data.user.is_anonymous) {
+  const profileRecord =
+    typeof profile === "object" && profile !== null
+      ? profile as unknown as Record<string, unknown>
+      : null;
+  const normalizedProfile =
+    profileRecord
+      ? {
+          is_blocked: profileRecord.is_blocked,
+          approval_status: profileRecord.approval_status,
+          status: statusSchema.statusColumn
+            ? (profileRecord.status ?? "Inactive")
+            : "Active",
+        }
+      : profileRecord;
+
+  if (!normalizedProfile && isPublicRegistrationPage && data.user.is_anonymous) {
     return response;
   }
 
   const decision = getAuthenticatedRedirect(
     pathname,
-    profile,
+    normalizedProfile,
     data.user.app_metadata
   );
 
@@ -160,7 +218,25 @@ export async function proxy(request: NextRequest) {
     pathname === "/api/customers" &&
     request.method === "GET" &&
     request.nextUrl.searchParams.get("deletion")?.toLowerCase() === "inactive";
+  const departmentDeletionFilter =
+    request.nextUrl.searchParams.get("deletion")?.toLowerCase();
+  const isRestrictedDepartmentList =
+    pathname === "/api/departments" &&
+    request.method === "GET" &&
+    (departmentDeletionFilter === "inactive" ||
+      departmentDeletionFilter === "all");
+  const employeeDeletionFilter =
+    request.nextUrl.searchParams.get("deletion")?.toLowerCase();
+  const isRestrictedEmployeeList =
+    pathname === "/api/employees" &&
+    request.method === "GET" &&
+    (employeeDeletionFilter === "inactive" ||
+      employeeDeletionFilter === "all");
   const isUsers = pathname === "/dashboard/users" || pathname.startsWith("/dashboard/users/");
+  const isJobsPage = pathname === "/dashboard/jobs";
+  const isJobsApi = pathname === "/api/jobs" || pathname.startsWith("/api/jobs/");
+  const isEmployeesApi =
+    pathname === "/api/employees" || pathname.startsWith("/api/employees/");
   const isSettings = ["/dashboard/system-settings", "/api/system-settings"].some(
     (base) => pathname === base || pathname.startsWith(`${base}/`)
   );
@@ -179,9 +255,21 @@ export async function proxy(request: NextRequest) {
         (!isInactiveCustomerList ||
           access.role === "Admin" ||
           access.role === "Superadmin") &&
+        (!isRestrictedDepartmentList ||
+          access.role === "Admin" ||
+          access.role === "Superadmin") &&
+        (!isRestrictedEmployeeList ||
+          access.role === "Admin" ||
+          access.role === "Superadmin") &&
         (isApi
-          ? canAccessModuleData(access, requirement.module, requirement.action)
-          : hasRight(access, requirement.module)) :
+          ? isJobsApi || isEmployeesApi
+            ? isEmployeesApi
+              ? canAccessEmployeeData(access, requirement.action)
+              : canAccessJobData(access, requirement.action)
+            : canAccessModuleData(access, requirement.module, requirement.action)
+          : isJobsPage
+            ? hasJobModuleAccess(access)
+            : hasRight(access, requirement.module)) :
       isUsers ? access.role === "Superadmin" || access.role === "Admin" :
       access.role === "Superadmin"
     );
@@ -205,6 +293,8 @@ export const config = {
     "/approval-pending",
     "/dashboard/:path*",
     "/api/customers/:path*",
+    "/api/departments/:path*",
+    "/api/jobs/:path*",
     "/api/products/:path*",
     "/api/human-resources/:path*",
     "/api/sales/:path*",

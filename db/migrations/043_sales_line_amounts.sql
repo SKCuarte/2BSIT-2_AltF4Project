@@ -65,17 +65,24 @@ SELECT
     price_history_status,
     line_amount,
     CASE
-        WHEN COUNT(*) FILTER (WHERE resolved_unit_price IS NULL)
+        WHEN COUNT(*) FILTER (
+                 WHERE sale_line_status = 'Active'
+                   AND resolved_unit_price IS NULL
+             )
              OVER (PARTITION BY sale_id) > 0
         THEN NULL
-        ELSE SUM(line_amount) OVER (PARTITION BY sale_id)
+        ELSE COALESCE(
+            SUM(line_amount) FILTER (WHERE sale_line_status = 'Active')
+                OVER (PARTITION BY sale_id),
+            0
+        )
     END AS sale_total,
     COUNT(*) FILTER (WHERE resolved_unit_price IS NULL)
         OVER (PARTITION BY sale_id) AS unresolved_price_line_count
 FROM priced_lines;
 
 COMMENT ON VIEW public.sales_line_amounts
-IS 'Derived sales lines priced by the latest PRICEHIST row effective on the sale date. Includes all statuses; sale_total is NULL when any line has no resolved price.';
+IS 'Derived sales lines priced by the latest PRICEHIST row effective on the sale date. Returns all statuses, but sale_total includes only Active sales-detail rows and is NULL when an Active line has no resolved price.';
 
 REVOKE ALL ON FUNCTION public.get_product_price_as_of(VARCHAR, DATE)
     FROM PUBLIC;

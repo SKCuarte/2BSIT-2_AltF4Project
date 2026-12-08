@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900">
+<rect width="100%" height="100%" fill="#fbfcfd"/>
+<style>text{font-family:Arial,"Segoe UI",sans-serif} .muted{fill:#5d7080} .title{fill:#10222e;font-weight:700} .label{fill:#0e5a6b;font-weight:700;letter-spacing:2px}</style>
+<rect width="1440" height="130" fill="#0f2430"/>
+<rect x="70" y="43" width="48" height="48" rx="13" fill="#0e5a6b"/>
+<text x="94" y="77" text-anchor="middle" fill="white" font-size="28" font-weight="700">H</text>
+<text x="135" y="68" fill="white" font-size="20" font-weight="700" letter-spacing="2">HOPE, INC.</text>
+<text x="135" y="91" fill="#b6c8d1" font-size="11" letter-spacing="2">SPRINT 4 DESIGN REFERENCE</text>
+<text x="70" y="235" class="label" font-size="15">S4-UIX-04 · ISSUE #171</text>
+<text x="70" y="315" class="title" font-size="53">High-Fidelity Mockups</text>
+<text x="70" y="382" class="title" font-size="53">and Developer Handoff</text>
+<text x="70" y="445" class="muted" font-size="22">Sales · Payments and balances · Seven reports · Audit Viewer</text>
+<rect x="70" y="510" width="1300" height="220" rx="20" fill="#ffffff" stroke="#e1e8ed"/>
+<text x="105" y="570" class="title" font-size="24">Static, editable design references</text>
+<text x="105" y="615" class="muted" font-size="18">90 rendered desktop, tablet, and mobile references</text>
+<text x="105" y="650" class="muted" font-size="18">Unresolved business rules remain labeled for review</text>
+<rect x="70" y="785" width="1300" height="2" fill="#e1e8ed"/>
+<text x="70" y="827" class="muted" font-size="16">Design review package · No production, database, or remote changes</text>
+</svg>
