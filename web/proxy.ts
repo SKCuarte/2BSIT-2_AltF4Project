@@ -89,9 +89,27 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const { data, error } = await supabase.auth.getUser();
-  if (isPublicWorkflowPage) return response;
-  if (!data.user || error) {
+const { data, error } = await supabase.auth.getUser();
+
+if (!data.user || error) {
+  console.error("Proxy authentication check failed:", {
+    pathname,
+    hasAuthCookie: request.cookies
+      .getAll()
+      .some(({ name }) => name.includes("-auth-token")),
+    hasUser: Boolean(data.user),
+    authError: error
+      ? {
+          name: error.name,
+          message: error.message,
+          status: error.status,
+        }
+      : null,
+  });
+}
+
+if (isPublicWorkflowPage) return response;
+if (!data.user || error) {
     if (
       pathname === "/" ||
       isLoginPage ||
