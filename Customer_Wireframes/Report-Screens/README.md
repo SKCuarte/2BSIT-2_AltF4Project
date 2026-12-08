@@ -6,7 +6,7 @@ Editable, standalone HTML and CSS design references for the seven Hope, Inc. rep
 
 Open [wireframes/reports.html](wireframes/reports.html) to switch among the seven report screens. Each report includes an authorized sample state, a no-results state, and a report-specific denied state. Employee Job History also includes a report-only/no-JOBHISTORY_VIEW state.
 
-Open [wireframes/audit-viewer.html](wireframes/audit-viewer.html) for the separate Audit Log screen and its eligible Superadmin, Admin, Regular User, and ineligible Superadmin states. Candidate fields and filters remain visibly provisional and disabled.
+Open [wireframes/audit-viewer.html](wireframes/audit-viewer.html) for the separate Audit Log screen and its eligible Superadmin, Admin, Regular User, and ineligible Superadmin states. Candidate schema fields are not presented as table headings: the audit table uses a generic provisional placeholder, and its proposed filters remain disabled.
 
 The prototypes use local HTML, CSS, and small JavaScript state switches. No server, package install, external asset, API, database, or build step is required. Print and Save as PDF open the browser print dialog; choose Save as PDF there. These controls are design examples and do not generate report data.
 
@@ -19,7 +19,7 @@ The prototypes use local HTML, CSS, and small JavaScript state switches. No serv
 - annotations/ — report-specific field, filter, permission, state, and unresolved notes.
 - handoff/S4-UIX-03-Developer-Handoff.md — field/source mapping, report behavior, calculations, access, output, responsive rules, and audit status.
 - handoff/report-permissions.md — per-report access rules and Job History salary gate.
-- handoff/audit-field-specification.md — candidate audit fields, filters, and safe-display status.
+- handoff/audit-field-specification.md — internal candidate audit references, filters, and safe-display status; not approved UI columns.
 - handoff/unresolved-report-and-audit-requirements.md — open report and audit questions.
 - screenshots/ — captures of the actual rendered HTML at desktop, tablet, and mobile sizes.
 - [exports/S4-UIX-03-Wireframes.pdf](exports/S4-UIX-03-Wireframes.pdf) — image-based compilation of desktop captures. The HTML remains the editable source of truth.
@@ -31,7 +31,7 @@ The seven report pages are Product Master List, Active Employees, All Employees,
 
 Employee Job History separately shows: both required rights effective; report right without JOBHISTORY_VIEW; no report right; and no matching history. Salary appears only in the illustrative state with both REPORT_EMPLOYEE_JOB_HISTORY and JOBHISTORY_VIEW. Restricted states contain no salary values.
 
-The Audit Log is a separate screen, not an item in the normal report list. Its navigation entry appears only for the eligible Superadmin state. Admin, Regular User, and ineligible Superadmin examples reveal no audit data. All candidate schema fields and filters are marked REQUIRES DB ADMIN CONFIRMATION. No audit records or raw old/new JSON values are displayed.
+The Audit Log is a separate screen, not an item in the normal report list. Its navigation entry appears only for the eligible Superadmin state. The eligible Superadmin view shows a generic "Audit record fields" table placeholder awaiting DB Admin confirmation; no candidate database field names are presented as columns. Admin, Regular User, and ineligible Superadmin examples reveal no audit data. Proposed filters remain disabled and marked pending confirmation. No audit records or raw old/new JSON values are displayed.
 
 ## Data and requirement notes
 
@@ -41,7 +41,7 @@ The Audit Log is a separate screen, not an item in the normal report list. Its n
 - Migration 026’s price-as-of helper filters PRODUCT.status = Active. Open task #140 says current Product status must not prevent historical sale-price resolution. Reconcile this before implementation.
 - No Hope ERP Student Guide was found in the repository or the reviewed Sprint 4 output directory. Report fields therefore follow current migrations and the open developer task requirements; gaps remain annotated.
 - Report rights exist in db/seeds/030_rights_catalogue.sql, but S1-TST-04 says report screens and APIs were not runtime-tested in its scope.
-- No DB Admin-approved audit schema was found. The CI audit schema is a fixture; HopeDB_audit.sql.txt is legacy SQL; base migration 001 excludes audit objects. Open task #143 requires confirmation and remains open. The audit viewer is provisional, not an approved schema contract.
+- No DB Admin-approved audit viewer schema was found. The Task 7 approval package confirms only audit identity generation, not the viewer payload or filters. The CI audit schema is a fixture; HopeDB_audit.sql.txt is legacy SQL; base migration 001 excludes audit objects. Open task #143 requires confirmation and remains open. The audit viewer is provisional, not an approved schema contract, and its table must keep using the generic placeholder until confirmed fields are available.
 
 ## Responsive captures
 
@@ -75,8 +75,6 @@ These issues are currently open. Their text is recorded as task criteria, not as
 
 ## Output directory
 
-All task files are in:
+The committed deliverables are in `Customer_Wireframes/Report-Screens/`.
 
-/home/blck/Documents/Hope, Inc/Sprint_4/S4-UIX-03/
-
-No production application file, database object, permission, branch reference, commit, or GitHub issue was modified by these design deliverables.
+The wireframes do not change production application behavior, database objects, permissions, or GitHub issue content.

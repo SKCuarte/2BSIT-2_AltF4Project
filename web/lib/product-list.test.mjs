@@ -608,6 +608,7 @@ function createProductMutationRoute({
   role = "Admin",
   accessStatus = "ok",
   rights = [],
+  authUserId = "product-actor-id",
   existingProduct = null,
 } = {}) {
   const calls = [];
@@ -625,6 +626,27 @@ function createProductMutationRoute({
   };
 
   const admin = {
+    async rpc(name, args) {
+      const call = { operation: "rpc", name, args };
+      calls.push(call);
+      if (args.p_action === "ADD") {
+        savedRow = {
+          ...savedRow,
+          prodcode: args.p_prodcode,
+          description: args.p_description,
+          unit: args.p_unit,
+          stamp: "ADD test",
+        };
+      } else {
+        savedRow = {
+          ...savedRow,
+          description: args.p_description,
+          unit: args.p_unit,
+          stamp: "EDITED test",
+        };
+      }
+      return { data: { ...savedRow }, error: null };
+    },
     from(table) {
       assert.equal(table, "product");
       const call = { operation: "", filters: [], payload: null, columns: "" };
@@ -696,7 +718,14 @@ function createProductMutationRoute({
       "@/lib/require-right": {
         requireRight: async (module, action) =>
           accessStatus === "ok" && isProductActionAllowed(role, rights, action)
-            ? { status: "ok", role, admin, requestedModule: module, requestedAction: action }
+            ? {
+                status: "ok",
+                role,
+                admin,
+                authUserId,
+                requestedModule: module,
+                requestedAction: action,
+              }
             : { status: accessStatus === "ok" ? "forbidden" : accessStatus },
       },
       "@/lib/product-list": productList,
@@ -738,7 +767,15 @@ test("Product POST and PUT validate live fields and update without Price History
   );
   assert.equal(createResponse.status, 201);
   assert.equal((await createResponse.json()).product.product_id, "P-100");
-  assert.ok(created.calls.some((call) => call.operation === "insert"));
+  const createCall = created.calls.find((call) => call.operation === "rpc");
+  assert.equal(createCall.name, "manage_product");
+  assert.deepEqual(createCall.args, {
+    p_action: "ADD",
+    p_prodcode: "P-100",
+    p_description: "Packing Tape",
+    p_unit: "pkg",
+    p_actor_auth_user_id: "product-actor-id",
+  });
   assert.equal(created.calls.some((call) => call.table === "pricehist"), false);
 
   const edited = createProductMutationRoute();
@@ -755,14 +792,15 @@ test("Product POST and PUT validate live fields and update without Price History
   );
   assert.equal(editResponse.status, 200);
   assert.equal((await editResponse.json()).product.product_name, "Clear Packing Tape");
-  const updateCall = edited.calls.find((call) => call.operation === "update");
-  assert.deepEqual(updateCall.payload, {
-    description: "Clear Packing Tape",
-    unit: "pc",
+  const updateCall = edited.calls.find((call) => call.operation === "rpc");
+  assert.equal(updateCall.name, "manage_product");
+  assert.deepEqual(updateCall.args, {
+    p_action: "EDIT",
+    p_prodcode: "P-100",
+    p_description: "Clear Packing Tape",
+    p_unit: "pc",
+    p_actor_auth_user_id: "product-actor-id",
   });
-  assert.ok(updateCall.filters.some(([column, value]) =>
-    column === "prodcode" && value === "P-100"
-  ));
   assert.equal(edited.calls.some((call) => call.table === "pricehist"), false);
 });
 
@@ -784,7 +822,7 @@ test("Product POST rejects a duplicate Product Code before inserting", async () 
   assert.equal(response.status, 409);
   assert.equal(body.fieldErrors.product_code, "This Product Code is already in use.");
   assert.equal(
-    duplicate.calls.some((call) => call.operation === "insert"),
+    duplicate.calls.some((call) => call.operation === "rpc"),
     false
   );
 });
@@ -877,7 +915,8 @@ async function runProductAction(action, { role, rights }) {
       response,
       effects: route.calls,
       hasWrite: route.calls.some((call) =>
-        call.operation === (isAdd ? "insert" : "update")
+        call.operation === "rpc" &&
+        call.args.p_action === (isAdd ? "ADD" : "EDIT")
       ),
     };
   }

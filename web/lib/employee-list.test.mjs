@@ -74,6 +74,7 @@ function createRoute(role = "Admin", authorized = true) {
   const queryCalls = [];
   const imports = {
     "next/server": { NextResponse },
+    "@/lib/employee-mutation": loadModule("lib/employee-mutation.ts", {}),
     "@/lib/require-right": {
       requireHRModuleAccess: async () => authorized
         ? {
@@ -161,7 +162,163 @@ function createRoute(role = "Admin", authorized = true) {
   };
 }
 
-function renderEmployeeList(role, stateOverrides = {}) {
+function createMutationRoute({
+  role = "Admin",
+  authorized = true,
+  authUserId = "employee-actor-id",
+  initialRows = [],
+} = {}) {
+  const rows = new Map(initialRows.map((row) => [row.empno, { ...row }]));
+  const calls = [];
+  const admin = {
+    async rpc(name, args) {
+      const call = { operation: "rpc", name, args };
+      calls.push(call);
+      if (args.p_action === "ADD") {
+        if (rows.has(args.p_empno)) {
+          return { data: null, error: { code: "23505" } };
+        }
+        const inserted = {
+          empno: args.p_empno,
+          firstname: args.p_firstname,
+          lastname: args.p_lastname,
+          gender: args.p_gender,
+          birthdate: args.p_birthdate,
+          hiredate: args.p_hiredate,
+          sepdate: args.p_sepdate,
+          status: "Active",
+          is_deleted: false,
+          stamp: "ADD test",
+        };
+        rows.set(inserted.empno, inserted);
+        return { data: { ...inserted }, error: null };
+      }
+
+      const current = rows.get(args.p_empno);
+      if (!current || current.status !== "Active" || current.is_deleted) {
+        return { data: null, error: null };
+      }
+      const updated = {
+        ...current,
+        firstname: args.p_firstname,
+        lastname: args.p_lastname,
+        gender: args.p_gender,
+        birthdate: args.p_birthdate,
+        hiredate: args.p_hiredate,
+        sepdate: args.p_sepdate,
+        stamp: "EDIT test",
+      };
+      rows.set(updated.empno, updated);
+      return { data: { ...updated }, error: null };
+    },
+    from(table) {
+      assert.equal(table, "employee");
+      let operation = "select";
+      let payload = null;
+      const filters = [];
+      const query = {
+        select(columns) {
+          calls.push({ operation, type: "select", columns });
+          return this;
+        },
+        eq(column, value) {
+          filters.push([column, value]);
+          return this;
+        },
+        neq(column, value) {
+          filters.push([column, value, "neq"]);
+          return this;
+        },
+        insert(value) {
+          operation = "insert";
+          payload = value;
+          calls.push({ operation, payload });
+          return this;
+        },
+        update(value) {
+          operation = "update";
+          payload = value;
+          calls.push({ operation, payload });
+          return this;
+        },
+        maybeSingle() {
+          const matches = [...rows.values()].filter((row) =>
+            filters.every(([column, value, comparator]) =>
+              comparator === "neq"
+                ? row[column] !== value
+                : row[column] === value
+            )
+          );
+          if (operation === "select") {
+            return Promise.resolve({ data: matches[0] ?? null, error: null });
+          }
+          if (operation === "insert") {
+            if (rows.has(payload.empno)) {
+              return Promise.resolve({
+                data: null,
+                error: { code: "23505" },
+              });
+            }
+            const inserted = {
+              ...payload,
+              status: "Active",
+              is_deleted: false,
+              stamp: "ADD test",
+            };
+            rows.set(inserted.empno, inserted);
+            return Promise.resolve({
+              data: { empno: inserted.empno },
+              error: null,
+            });
+          }
+          const current = matches[0];
+          if (!current) {
+            return Promise.resolve({ data: null, error: null });
+          }
+          if (
+            payload.empno !== current.empno &&
+            rows.has(payload.empno)
+          ) {
+            return Promise.resolve({
+              data: null,
+              error: { code: "23505" },
+            });
+          }
+          rows.delete(current.empno);
+          const updated = {
+            ...current,
+            ...payload,
+            stamp: "EDIT test",
+          };
+          rows.set(updated.empno, updated);
+          return Promise.resolve({
+            data: { empno: updated.empno },
+            error: null,
+          });
+        },
+      };
+      return query;
+    },
+  };
+  const imports = {
+    "next/server": { NextResponse },
+    "@/lib/require-right": {
+      requireEmployeeRight: async () => authorized
+        ? { status: "ok", role, admin, authUserId }
+        : { status: "forbidden" },
+      requireHRModuleAccess: async () => ({ status: "forbidden" }),
+    },
+    "@/lib/employee-mutation": loadModule("lib/employee-mutation.ts", {}),
+  };
+  return {
+    collection: loadModule("app/api/employees/route.ts", imports),
+    item: loadModule("app/api/employees/[employeeNumber]/route.ts", imports),
+    calls,
+    rows,
+  };
+}
+
+function renderEmployeeList(role, stateOverrides = {}, actionProps = {}) {
   let stateIndex = 0;
   const imports = {
     react: {
@@ -183,7 +340,12 @@ function renderEmployeeList(role, stateOverrides = {}) {
     imports
   );
   return renderToStaticMarkup(
-    React.createElement(EmployeeList, { role })
+    React.createElement(EmployeeList, {
+      role,
+      canAddEmployee: false,
+      canEditEmployee: false,
+      ...actionProps,
+    })
   );
 }
 
@@ -272,6 +434,266 @@ test("Users cannot request inactive or all Employee rows, even through the API",
   assert.equal(denied.queryCalls.length, 0);
 });
 
+const validEmployeeInput = {
+  employee_number: "E-004",
+  first_name: "Paula",
+  last_name: "Reyes",
+  gender: "F",
+  birthdate: "1993-07-14",
+  hire_date: "2021-08-02",
+  sep_date: "",
+};
+
+test("Employee API creates records without accepting system-managed fields", async () => {
+  const { collection, calls, rows } = createMutationRoute();
+  const response = await collection.POST(
+    new Request("http://localhost/api/employees", {
+      method: "POST",
+      body: JSON.stringify(validEmployeeInput),
+    })
+  );
+  assert.equal(response.status, 201);
+  assert.deepEqual(await response.json(), { employee_number: "E-004" });
+
+  const insert = calls.find((call) => call.operation === "rpc");
+  assert.equal(insert.name, "manage_employee");
+  assert.deepEqual(insert.args, {
+    p_action: "ADD",
+    p_empno: "E-004",
+    p_firstname: "Paula",
+    p_lastname: "Reyes",
+    p_gender: "F",
+    p_birthdate: "1993-07-14",
+    p_hiredate: "2021-08-02",
+    p_sepdate: null,
+    p_actor_auth_user_id: "employee-actor-id",
+  });
+  assert.equal("stamp" in insert.args, false);
+  assert.equal("status" in insert.args, false);
+  assert.equal("is_deleted" in insert.args, false);
+  assert.equal(rows.get("E-004").stamp, "ADD test");
+});
+
+test("Employee API validates dates and Separation Date ordering before writing", async () => {
+  const { collection, calls } = createMutationRoute();
+  const response = await collection.POST(
+    new Request("http://localhost/api/employees", {
+      method: "POST",
+      body: JSON.stringify({
+        ...validEmployeeInput,
+        birthdate: "2023-02-29",
+        sep_date: "2021-08-01",
+      }),
+    })
+  );
+  assert.equal(response.status, 400);
+  const result = await response.json();
+  assert.match(result.fieldErrors.birthdate, /valid Birth Date/);
+  assert.match(result.fieldErrors.sep_date, /earlier than Hire Date/);
+  assert.equal(calls.some((call) => call.operation === "insert"), false);
+});
+
+test("Employee API rejects duplicate Employee Numbers before insert", async () => {
+  const { collection, calls } = createMutationRoute({
+    initialRows: [employeeRows[0]],
+  });
+  const response = await collection.POST(
+    new Request("http://localhost/api/employees", {
+      method: "POST",
+      body: JSON.stringify({
+        ...validEmployeeInput,
+        employee_number: "E-001",
+      }),
+    })
+  );
+  assert.equal(response.status, 409);
+  assert.equal(calls.some((call) => call.operation === "insert"), false);
+});
+
+test("Employee API does not accept Stamp or status fields from clients", async () => {
+  const { collection, calls } = createMutationRoute();
+  const response = await collection.POST(
+    new Request("http://localhost/api/employees", {
+      method: "POST",
+      body: JSON.stringify({
+        ...validEmployeeInput,
+        stamp: "ADD forged",
+        status: "Inactive",
+      }),
+    })
+  );
+  assert.equal(response.status, 400);
+  assert.equal(calls.some((call) => call.operation === "insert"), false);
+});
+
+test("Employee edit preserves omitted values and rejects number changes, duplicates, or inactive records", async () => {
+  const current = {
+    ...employeeRows[0],
+    status: "Active",
+    is_deleted: false,
+  };
+  const { item, calls, rows } = createMutationRoute({
+    initialRows: [current, employeeRows[1]],
+  });
+  const response = await item.PUT(
+    new Request("http://localhost/api/employees/E-001", {
+      method: "PUT",
+      body: JSON.stringify({ first_name: "Anne" }),
+    }),
+    { params: Promise.resolve({ employeeNumber: "E-001" }) }
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { employee_number: "E-001" });
+  const update = calls.find((call) => call.operation === "rpc");
+  assert.equal(update.args.p_action, "EDIT");
+  assert.equal(update.args.p_firstname, "Anne");
+  assert.equal(update.args.p_lastname, "Lee");
+  assert.equal(update.args.p_gender, "F");
+  assert.equal(update.args.p_birthdate, "1990-05-12");
+  assert.equal(update.args.p_hiredate, "2020-03-01");
+  assert.equal(update.args.p_sepdate, null);
+  assert.equal(update.args.p_empno, "E-001");
+  assert.equal(update.args.p_actor_auth_user_id, "employee-actor-id");
+  assert.equal("stamp" in update.args, false);
+  assert.equal("status" in update.args, false);
+  assert.equal(rows.get("E-001").lastname, "Lee");
+  assert.equal(rows.get("E-001").gender, "F");
+  assert.equal(rows.get("E-001").birthdate, "1990-05-12");
+  assert.equal(rows.get("E-001").sepdate, null);
+  assert.equal(rows.get("E-001").empno, "E-001");
+
+  const rename = createMutationRoute({ initialRows: [current] });
+
+  test("Employee edit clears explicitly empty optional fields and updates supplied values", async () => {
+    const current = {
+      ...employeeRows[0],
+      status: "Active",
+      is_deleted: false,
+    };
+    const cleared = createMutationRoute({ initialRows: [current] });
+    const clearResponse = await cleared.item.PUT(
+      new Request("http://localhost/api/employees/E-001", {
+        method: "PUT",
+        body: JSON.stringify({
+          first_name: "",
+          last_name: null,
+          gender: "",
+          birthdate: "",
+          sep_date: null,
+        }),
+      }),
+      { params: Promise.resolve({ employeeNumber: "E-001" }) }
+    );
+
+    assert.equal(clearResponse.status, 200);
+    const clearCall = cleared.calls.find((call) => call.operation === "rpc");
+    assert.equal(clearCall.args.p_firstname, null);
+    assert.equal(clearCall.args.p_lastname, null);
+    assert.equal(clearCall.args.p_gender, null);
+    assert.equal(clearCall.args.p_birthdate, null);
+    assert.equal(clearCall.args.p_sepdate, null);
+    assert.equal(clearCall.args.p_hiredate, "2020-03-01");
+    assert.equal(cleared.rows.get("E-001").firstname, null);
+    assert.equal(cleared.rows.get("E-001").birthdate, null);
+
+    const supplied = createMutationRoute({ initialRows: [current] });
+    const suppliedResponse = await supplied.item.PUT(
+      new Request("http://localhost/api/employees/E-001", {
+        method: "PUT",
+        body: JSON.stringify({
+          first_name: "Mia",
+          last_name: "Park",
+          gender: "F",
+          birthdate: "1995-01-02",
+          hire_date: "2022-05-01",
+          sep_date: "2024-12-01",
+        }),
+      }),
+      { params: Promise.resolve({ employeeNumber: "E-001" }) }
+    );
+
+    assert.equal(suppliedResponse.status, 200);
+    assert.deepEqual(
+      [
+        supplied.rows.get("E-001").firstname,
+        supplied.rows.get("E-001").lastname,
+        supplied.rows.get("E-001").gender,
+        supplied.rows.get("E-001").birthdate,
+        supplied.rows.get("E-001").hiredate,
+        supplied.rows.get("E-001").sepdate,
+      ],
+      ["Mia", "Park", "F", "1995-01-02", "2022-05-01", "2024-12-01"]
+    );
+  });
+  const renameResponse = await rename.item.PUT(
+    new Request("http://localhost/api/employees/E-001", {
+      method: "PUT",
+      body: JSON.stringify({ employee_number: "E-004" }),
+    }),
+    { params: Promise.resolve({ employeeNumber: "E-001" }) }
+  );
+  assert.equal(renameResponse.status, 400);
+  assert.match((await renameResponse.json()).fieldErrors.employee_number, /cannot be changed/i);
+  assert.equal(rename.calls.some((call) => call.operation === "rpc"), false);
+  assert.equal(rename.rows.has("E-001"), true);
+  assert.equal(rename.rows.has("E-004"), false);
+  assert.equal(rename.rows.size, 1);
+
+  const duplicate = createMutationRoute({
+    initialRows: [current, employeeRows[1]],
+  });
+  const duplicateResponse = await duplicate.item.PUT(
+    new Request("http://localhost/api/employees/E-001", {
+      method: "PUT",
+      body: JSON.stringify({ employee_number: "E-002" }),
+    }),
+    { params: Promise.resolve({ employeeNumber: "E-001" }) }
+  );
+  assert.equal(duplicateResponse.status, 400);
+  assert.equal(
+    duplicate.calls.some((call) => call.operation === "rpc"),
+    false
+  );
+
+  const inactive = createMutationRoute({
+    initialRows: [{ ...employeeRows[1], is_deleted: true }],
+  });
+  const inactiveResponse = await inactive.item.PUT(
+    new Request("http://localhost/api/employees/E-002", {
+      method: "PUT",
+      body: JSON.stringify({ first_name: "Updated" }),
+    }),
+    { params: Promise.resolve({ employeeNumber: "E-002" }) }
+  );
+  assert.equal(inactiveResponse.status, 409);
+  assert.equal(
+    inactive.calls.some((call) => call.operation === "rpc"),
+    false
+  );
+});
+
+test("Employee write API rejects callers without the corresponding right", async () => {
+  const { collection, item, calls } = createMutationRoute({
+    authorized: false,
+  });
+  const create = await collection.POST(
+    new Request("http://localhost/api/employees", {
+      method: "POST",
+      body: JSON.stringify(validEmployeeInput),
+    })
+  );
+  const edit = await item.PUT(
+    new Request("http://localhost/api/employees/E-001", {
+      method: "PUT",
+      body: JSON.stringify({ first_name: "Updated" }),
+    }),
+    { params: Promise.resolve({ employeeNumber: "E-001" }) }
+  );
+  assert.equal(create.status, 403);
+  assert.equal(edit.status, 403);
+  assert.equal(calls.length, 0);
+});
+
 test("Employee list presents only role-appropriate columns and filters", () => {
   const activeEmployee = {
     ...employeePayload(employeeRows[0]),
@@ -327,6 +749,99 @@ test("Employee list presents only role-appropriate columns and filters", () => {
   assert.match(superadminHtml, /Filter employees by status/);
   assert.match(superadminHtml, />Status</);
   assert.match(superadminHtml, />Stamp</);
+});
+
+test("Employee Add and Edit actions respect rights and inactive records", () => {
+  const activeEmployee = {
+    ...employeePayload(employeeRows[0]),
+    status: "Active",
+  };
+  const inactiveEmployee = {
+    ...employeePayload(employeeRows[1]),
+    status: "Inactive",
+  };
+
+  const addHtml = renderEmployeeList(
+    "User",
+    { 4: false, 5: "" },
+    { canAddEmployee: true }
+  );
+  assert.match(addHtml, /Add Employee/);
+  assert.doesNotMatch(
+    renderEmployeeList("User", { 4: false }, { canAddEmployee: false }),
+    /Add Employee/
+  );
+
+  const activeHtml = renderEmployeeList(
+    "Admin",
+    { 0: [activeEmployee], 4: false, 5: "" },
+    { canEditEmployee: true }
+  );
+  assert.match(activeHtml, />Edit<\/button>/);
+
+  const inactiveHtml = renderEmployeeList(
+    "Admin",
+    { 0: [inactiveEmployee], 4: false, 5: "" },
+    { canEditEmployee: true }
+  );
+  assert.doesNotMatch(inactiveHtml, />Edit<\/button>/);
+});
+
+test("Employee form contains editable master fields but no Job History or audit fields", () => {
+  const createFormHtml = renderEmployeeList(
+    "Admin",
+    {
+      4: false,
+      5: "",
+      6: {
+        mode: "create",
+        original_employee_number: null,
+        employee_number: "",
+        first_name: "",
+        last_name: "",
+        gender: "",
+        birthdate: "",
+        hire_date: "",
+        sep_date: "",
+      },
+    }
+  );
+  const editFormHtml = renderEmployeeList(
+    "Admin",
+    {
+      4: false,
+      5: "",
+      6: {
+        mode: "edit",
+        original_employee_number: "E-001",
+        employee_number: "E-001",
+        first_name: "Anna",
+        last_name: "Lee",
+        gender: "F",
+        birthdate: "1990-05-12",
+        hire_date: "2020-03-01",
+        sep_date: "",
+      },
+    }
+  );
+  const form = createFormHtml.slice(
+    createFormHtml.indexOf("<form"),
+    createFormHtml.indexOf("</form>") + "</form>".length
+  );
+  const editForm = editFormHtml.slice(
+    editFormHtml.indexOf("<form"),
+    editFormHtml.indexOf("</form>") + "</form>".length
+  );
+  assert.match(form, /Employee Number/);
+  assert.doesNotMatch(form, /readonly/);
+  assert.match(editForm, /Employee Number/);
+  assert.match(editForm, /readOnly/);
+  assert.match(form, /First Name/);
+  assert.match(form, /Last Name/);
+  assert.match(form, /Birth Date/);
+  assert.match(form, /Hire Date/);
+  assert.match(form, /Separation Date/);
+  assert.doesNotMatch(form, /Department|Job History|Stamp|Status/);
 });
 
 test("Employee list renders loading, empty, and error states", () => {

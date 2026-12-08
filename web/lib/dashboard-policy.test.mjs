@@ -7,7 +7,9 @@ import {
   canAccessModuleData,
   getAccessibleHRSubmodules,
   getEffectiveModuleRights,
+  canAccessEmployeeData,
   canAccessJobData,
+  hasEmployeeRight,
   hasJobModuleAccess,
   hasJobRight,
   HR_SUBMODULES,
@@ -351,6 +353,38 @@ test("Job authorization remains independent and grants Admin and Superadmin impl
   };
   assert.equal(hasJobModuleAccess(noGrants), false);
   assert.equal(canAccessJobData(noGrants), false);
+});
+
+test("Employee Add and Edit rights are role-aware and independent", () => {
+  const catalogue = [
+    { id: "14", module: "HR", action: "ADD_EMPLOYEE", label: "Add Employee" },
+    { id: "15", module: "HR", action: "EDIT_EMPLOYEE", label: "Edit Employee" },
+  ];
+
+  for (const role of ["Admin", "Superadmin"]) {
+    const access = {
+      status: "ok",
+      role,
+      catalogue,
+      grants: [],
+      moduleGrants: [],
+    };
+    assert.equal(canAccessEmployeeData(access, "ADD_EMPLOYEE"), true);
+    assert.equal(canAccessEmployeeData(access, "EDIT_EMPLOYEE"), true);
+  }
+
+  const addOnly = {
+    status: "ok",
+    role: "User",
+    catalogue,
+    grants: [catalogue[0]],
+    moduleGrants: [],
+  };
+  assert.equal(hasEmployeeRight(addOnly, "ADD_EMPLOYEE"), true);
+  assert.equal(canAccessEmployeeData(addOnly, "ADD_EMPLOYEE"), true);
+  assert.equal(hasEmployeeRight(addOnly, "EDIT_EMPLOYEE"), false);
+  assert.equal(canAccessEmployeeData(addOnly, "EDIT_EMPLOYEE"), false);
+  assert.equal(canAccessEmployeeData(addOnly, "DELETE_EMPLOYEE"), false);
 });
 
 test("module permissions display active user assignments and implicit role rights dynamically", async () => {
@@ -729,6 +763,14 @@ test("HR parent and submodule page routes require their independent module acces
   );
   assert.deepEqual(
     routeRequirement("/api/employees", "POST"),
+    { module: "HR", action: "ADD_EMPLOYEE", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/employees/E-001", "PUT"),
+    { module: "HR", action: "EDIT_EMPLOYEE", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/employees/E-001", "DELETE"),
     { module: "HR", unsupported: true }
   );
   assert.deepEqual(

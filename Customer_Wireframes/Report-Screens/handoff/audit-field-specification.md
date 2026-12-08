@@ -4,11 +4,15 @@
 
 No DB Admin-approved audit viewer schema or safe display allowlist was found in the repository or the reviewed Sprint 4 task records. Open task #143 requires confirmation of the Development audit schema, actor field, timestamp field, actions, and permissions. It has no approval comment.
 
+A separate Task 7 approval package (docs/Task-7-Rights-Management-Approval.md) records partial DB Admin confirmation of audit identity generation: audit_log.audit_id is the canonical primary key, and both identity columns are omitted from inserts. The same document states that required audit payload columns and complete insertion behavior still need DB Admin review. That partial identity confirmation does not approve any viewer column, filter, or display contract.
+
 The canonical migration chain does not create the audit_log table. Migration 001 excludes it; later feature migrations check that audit objects already exist. The CI schema in db/verification/ci_professor_schema.sql and the legacy HopeDB_audit.sql.txt are candidates only. The CI schema and legacy SQL are not interchangeable approval sources.
+
+**UI presentation:** The prototype does not render the candidate fields below as table headings. It uses a single generic "Audit record fields" placeholder with "Awaiting DB Admin confirmation" and a provisional-status annotation. The candidate names are retained here only for internal traceability and must not be treated as approved columns. Replace the placeholder only after Issue #143 confirms the Development audit schema and its supported fields.
 
 ## Candidate fields — not approved for display
 
-The following declarations appear in the CI fixture. Every row remains REQUIRES DB ADMIN CONFIRMATION.
+The following declarations appear in the CI fixture. Every row remains REQUIRES DB ADMIN CONFIRMATION and is an internal reference, not an approved UI column.
 
 | Candidate label | Candidate field | CI fixture type / declaration | Intended use in wireframe | Approval state |
 | --- | --- | --- | --- | --- |
@@ -25,6 +29,8 @@ Legacy SQL has a similar field set but is built around legacy names and an older
 
 ## Candidate filters — not approved
 
+The wireframe keeps every proposed filter disabled and does not present any of them as an approved control.
+
 | Label | Candidate source | Proposed input | Status and open behavior |
 | --- | --- | --- | --- |
 | Start Date | action_at | Date | Requires confirmation; inclusive boundary and timezone are not approved |
@@ -38,7 +44,7 @@ Open task #143 proposes date range, table/entity, action, and actor filters. Bec
 
 ## Safe display and restricted behavior
 
-- The prototype shows no audit records or example values.
+- The prototype shows no audit records, no example values, and no candidate field headings.
 - old_values and new_values are never expanded as raw JSON.
 - The detail placeholder states that values remain withheld until a DB Admin approves a field-level allowlist and redaction behavior.
 - Exclude credentials, password hashes, authentication/session/recovery tokens, API keys, secret keys, and other unsafe values from all results and details.

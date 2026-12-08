@@ -87,6 +87,7 @@ function fixture(options = {}) {
         ? [
             { id: 13, module_id: 4, action: "ADD_JOB", label: "Add Job", sort_order: 1, status: "Active" },
             { id: 14, module_id: 4, action: "ADD_EMPLOYEE", label: "Add Employee", sort_order: 2, status: "Active" },
+            { id: 15, module_id: 4, action: "EDIT_EMPLOYEE", label: "Edit Employee", sort_order: 3, status: "Active" },
           ]
         : []),
     ],
@@ -108,6 +109,7 @@ function fixture(options = {}) {
           DEPARTMENT_DELETE: 12,
           JOB_ADD: 13,
           EMPLOYEE_ADD: 14,
+          EMPLOYEE_EDIT: 15,
         }[action],
         status: grantStatus,
       }))
@@ -281,10 +283,18 @@ test("module API proxy checks authenticated roles, grants, account state, and ma
     ["Department Superadmin can restore", { role: "Superadmin", hasGrant: false, includeDepartment: true }, "/api/departments/D01", "PATCH", 200],
     ["HR module access permits Employee list API", { includeHR: true, hasGrant: false, moduleGrants: ["HR"] }, "/api/employees", "GET", 200],
     ["HR module access does not permit Employee writes", { includeHR: true, hasGrant: false, moduleGrants: ["HR"] }, "/api/employees", "POST", 403],
+    ["Employee Add right permits create", { includeHR: true, grantActions: ["EMPLOYEE_ADD"] }, "/api/employees", "POST", 200],
+    ["Employee Edit right permits update", { includeHR: true, grantActions: ["EMPLOYEE_EDIT"] }, "/api/employees/E-001", "PUT", 200],
+    ["Employee Add right does not permit update", { includeHR: true, grantActions: ["EMPLOYEE_ADD"] }, "/api/employees/E-001", "PUT", 403],
+    ["Employee Edit right does not permit create", { includeHR: true, grantActions: ["EMPLOYEE_EDIT"] }, "/api/employees", "POST", 403],
     ["Users cannot request inactive Employees", { includeHR: true, hasGrant: false, moduleGrants: ["HR"] }, "/api/employees?deletion=inactive", "GET", 403],
     ["Users cannot request all Employees", { includeHR: true, hasGrant: false, moduleGrants: ["HR"] }, "/api/employees?deletion=all", "GET", 403],
     ["Admin retains Employee list access", { role: "Admin", includeHR: true, hasGrant: false }, "/api/employees", "GET", 200],
+    ["Admin can create Employees by default", { role: "Admin", includeHR: true, hasGrant: false }, "/api/employees", "POST", 200],
+    ["Admin can edit Employees by default", { role: "Admin", includeHR: true, hasGrant: false }, "/api/employees/E-001", "PUT", 200],
     ["Superadmin retains Employee list access", { role: "Superadmin", includeHR: true, hasGrant: false }, "/api/employees", "GET", 200],
+    ["Superadmin can create Employees by default", { role: "Superadmin", includeHR: true, hasGrant: false }, "/api/employees", "POST", 200],
+    ["Superadmin can edit Employees by default", { role: "Superadmin", includeHR: true, hasGrant: false }, "/api/employees/E-001", "PUT", 200],
   ];
   for (const [label, options, path, method, expected] of cases) {
     await t.test(label, async () => {
