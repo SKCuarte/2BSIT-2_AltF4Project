@@ -538,7 +538,7 @@ test("Price History RPC migration preserves trigger actor, soft-delete, restore,
   assert.match(migration, /REVOKE ALL PRIVILEGES ON FUNCTION public\.manage_price_history[\s\S]*?FROM PUBLIC, anon, authenticated, service_role/);
 });
 
-function renderPriceHistoryWithRights(rights) {
+function renderPriceHistoryWithRights(rights, canRestorePrice = false) {
   const states = [
     "all",
     records,
@@ -578,7 +578,7 @@ function renderPriceHistoryWithRights(rights) {
       canAddPrice: rights.includes("PRICE_ADD"),
       canEditPrice: rights.includes("PRICE_EDIT"),
       canDeletePrice: rights.includes("PRICE_DELETE"),
-      canRestorePrice: false,
+      canRestorePrice,
       onClose() {},
       onChanged() {},
     })
@@ -620,6 +620,22 @@ test("Price History Add, Edit, and Delete controls are independently permission-
         `${grant ?? "no right"} should ${grant === control.right ? "" : "not "}show ${control.label}`
       );
     }
+    assert.ok(
+      !buttonNames.includes("Restore"),
+      `${grant ?? "no right"} must not show Restore`
+    );
+  }
+
+  for (const role of ["Admin", "Superadmin"]) {
+    const html = renderPriceHistoryWithRights(
+      controls.map((control) => control.right),
+      true
+    );
+    const buttonNames = getButtonAccessibleNames(html);
+    for (const control of controls) {
+      assert.ok(buttonNames.includes(control.label), `${role} should show ${control.label}`);
+    }
+    assert.ok(buttonNames.includes("Restore"), `${role} should show Restore`);
   }
 });
 

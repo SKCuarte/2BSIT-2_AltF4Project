@@ -16,6 +16,22 @@ access rules to those views, denies direct table access to `anon` and `authentic
 server-only `service_role` reads. The CI workflow runs `db/verification/active_views_verification.sql`
 after all migrations; it checks active fixture counts, view filtering, lookup indexes, and role access.
 
+Migration `035_employee_current_job_as_of.sql` creates
+`public.employee_current_job(p_as_of_date DATE DEFAULT CURRENT_DATE)`. Call it with a
+`SELECT * FROM public.employee_current_job(DATE '2026-12-08')` for an explicit date,
+or call `SELECT * FROM public.employee_current_job()` to use `CURRENT_DATE`. It returns
+active employees as of that date and chooses the latest active job-history row on or after
+the employee's hire date and on or before that date, requiring an active job and a non-NULL,
+active department. Inactive employee records, employees not yet hired, and employees
+separated before the requested date are excluded. Inactive job-history rows and rows with
+inactive jobs or departments are ineligible, so an earlier eligible assignment can still
+be returned. When eligible rows tie on effective date, the lowest job ID and then the
+lowest department ID wins. Employees who are active on the requested date but have no
+eligible history are included with NULL job title, department name, and effective date.
+The function is security-invoker and executable only by `service_role`. Run
+`db/verification/employee_current_job_verification.sql` to verify date boundaries, future
+and inactive history, inactive catalog entries, the no-history result, and access.
+
 The effective-rights migrations originally proposed in #107 are present on main. Migration `021` grants
 eligible Admins implicit active rights, so `032_active_view_role_permissions.sql` uses the current
 `v_user_effective_rights` policy for Customer access and the verification covers implicit Admin access.
