@@ -10,6 +10,8 @@
     "db:migrate": "node db/scripts/db.js migrate",
     "db:status": "node db/scripts/db.js status",
     "db:reset": "node db/scripts/db.js reset",
+    "db:backup": "node db/scripts/backup-restore.js backup",
+    "db:restore": "node db/scripts/backup-restore.js restore",
     "db:seed": "node db/scripts/seed.js",
     "db:seed:team": "node db/scripts/seed-team.js",
     "db:seed:team:web": "node db/scripts/seed-team-api.js --env-file web/.env.local",

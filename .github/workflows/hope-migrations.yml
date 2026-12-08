@@ -9,7 +9,7 @@ on:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16
@@ -39,7 +39,16 @@ jobs:
         with:
           node-version: 20
           cache: npm
+      - name: Install PostgreSQL 16 client tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client-16
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+          /usr/lib/postgresql/16/bin/pg_dump --version
+          /usr/lib/postgresql/16/bin/pg_restore --version
       - run: npm ci
+      - name: Test backup and restore safety
+        run: node --test db/scripts/backup-restore.test.js
 
       - name: Prepare local Supabase Auth reference for CI
         run: |
@@ -219,6 +228,31 @@ jobs:
 
       - name: Verify HR demo data
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hr_demo_data_verification.sql
+
+      - name: Test local database backup and restore
+        run: |
+          backup_output="$(npm run db:backup --silent)"
+          printf '%s\n' "$backup_output"
+          backup_file="${backup_output#Backup created: }"
+          if [ "$backup_file" = "$backup_output" ] || [ ! -s "$backup_file" ]; then
+            echo "db:backup did not create a non-empty backup file"
+            exit 1
+          fi
+          psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE hope_restore_dev'
+          npm run db:restore -- --file "$backup_file" --target hope_restore_dev --confirm "RESTORE hope_restore_dev"
+          restored_status="$(DB_NAME=hope_restore_dev npm run db:status --silent)"
+          printf '%s\n' "$restored_status"
+          if printf '%s\n' "$restored_status" | grep -q '^PENDING '; then
+            echo "The restored database is missing applied migrations"
+            exit 1
+          fi
+          expected_migrations="$(find db/migrations -maxdepth 1 -type f -name '*.sql' | wc -l)"
+          applied_migrations="$(printf '%s\n' "$restored_status" | grep -c '^APPLIED ')"
+          if [ "$applied_migrations" -ne "$expected_migrations" ]; then
+            echo "The restored database has an unexpected migration count"
+            exit 1
+          fi
+          psql -h localhost -U postgres -d hope_restore_dev -v ON_ERROR_STOP=1 -f db/verification/seed_verification.sql
 
       - name: Check committed SQL for secrets
         run: node db/scripts/check-sql-secrets.js --all
