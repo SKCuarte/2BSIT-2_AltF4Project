@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payment History · Hope, Inc.</title><link rel="stylesheet" href="../../payment-balance.css"></head>
+<body><div class="app-shell"><aside class="sidebar" aria-label="Hope, Inc. wireframe navigation"><a class="brand" href="#" aria-label="Hope, Inc. design reference"><span class="brand-mark">H</span><span>HOPE, INC.<small>ERP WIREFRAMES</small></span></a><div class="side-label">PAYMENTS &amp; BALANCES</div><nav class="primary-nav" aria-label="Wireframe screens"><a href="#"><span class="nav-number">01</span>Payment overview</a><a href="#"><span class="nav-number">02</span>Customer balances</a><a href="#"><span class="nav-number">03</span>Customer detail</a><a href="#"><span class="nav-number">04</span>Payment entry</a><a href="#"><span class="nav-number">05</span>Sale selected</a><a href="#"><span class="nav-number">06</span>Validation states</a><a href="#"><span class="nav-number">07</span>Payment history</a><a href="#"><span class="nav-number">08</span>Transaction detail</a><a href="#"><span class="nav-number">09</span>Customer summary</a><a href="#"><span class="nav-number">10</span>Payment states</a><a href="#"><span class="nav-number">11</span>Unresolved scenarios</a></nav><div class="sidebar-note"><span class="status-dot"></span>Static design reference<small>Illustrative records only</small></div></aside><div class="app-main">
+<header class="topbar"><div class="topbar-context"><span class="mobile-brand">HOPE, INC.</span><span class="crumb">Sprint 4</span><span class="crumb-sep">/</span><strong>Payment &amp; balance wireframes</strong></div><span class="user-chip"><span class="avatar">D</span><span>Design reference</span></span></header>
+<main class="prototype"><section class="screen-frame" id="s07" aria-labelledby="title-07">
+        <div class="frame-caption"><div><span class="screen-number">SCREEN 07</span><h2 id="title-07">Payment History</h2><p>Find recorded payments and identify the related sale and customer for each row.</p></div><span class="sample-tag">HISTORY · READ-ONLY</span></div>
+        <div class="workbench">
+          <div class="page-heading"><div><p class="eyebrow">Sales <span>/</span> Payments <span>/</span> History</p><h3>Payment History</h3><p class="muted">Selected transaction: T-002 · C-002 Globex Industries</p></div><span class="flag flag-confirm">Permission mapping requires confirmation</span></div>
+          <div class="toolbar">
+            <label class="toolbar-field"><span>Search</span><input type="search" placeholder="Payment ID or sale ID" aria-label="Search payment history"></label>
+            <label class="toolbar-field"><span>Customer</span><select aria-label="Selected customer"><option>C-002 · Globex Industries</option></select></label>
+            <label class="toolbar-field"><span>Transaction</span><select aria-label="Selected transaction"><option>T-002 · 2026-10-05</option></select></label>
+            <label class="toolbar-field"><span>Record status</span><select aria-label="Filter payment status"><option>Active</option><option>All statuses</option><option>Inactive</option></select></label>
+          </div>
+          <section class="panel">
+            <div class="panel-heading"><div><h4>Payments for T-002</h4><p>Payment rows are linked through PAYMENT.sale_id → SALES.sale_id → SALES.customer_id.</p></div><span class="read-only-label">View only</span></div>
+            <div class="table-scroll"><table class="data-table stack-table">
+              <thead><tr><th>Payment ID</th><th>Payment date</th><th>Sale ID</th><th>Customer</th><th class="numeric">Payment amount</th><th>Status</th></tr></thead>
+              <tbody><tr><td data-label="Payment ID" class="id">ID placeholder · format TBD</td><td data-label="Payment date">2026-11-10</td><td data-label="Sale ID" class="id">T-002</td><td data-label="Customer">C-002 · Globex Industries</td><td data-label="Payment amount" class="numeric amount">$45.00</td><td data-label="Status"><span class="status-tag status-active">Active</span></td></tr></tbody>
+            </table></div>
+            <div class="payment-total"><div><span>Total payments applied to transaction</span><small>Illustrative active-payment total</small></div><strong>$45.00</strong><span class="status-tag status-partial">Partially paid</span></div>
+          </section>
+          <div class="proposal-note"><span class="flag flag-confirm">REQUIRES CONFIRMATION</span><span>Open task #141 proposes excluding Inactive payments from balance totals. The history filter and whether inactive rows are visible also need an approved rule; the example total must not imply every payment row is counted.</span></div>
+          <div class="access-note"><strong>Payment history view permission requires confirmation.</strong><span>SALESDETAIL_VIEW exists, but the catalogue does not say it authorizes viewing payment records.</span></div>
+        </div>
+      </section></main></div></div></body></html>
