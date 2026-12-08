@@ -1,9 +1,16 @@
+
+
 DO $department_code_alignment$
 DECLARE
     department_code_type TEXT;
     department_code_not_null BOOLEAN;
     jobhistory_department_code_type TEXT;
     jobhistory_department_code_not_null BOOLEAN;
+    jobhistory_fk_name TEXT;
+    jobhistory_fk_definition TEXT;
+    had_department_active_view BOOLEAN := FALSE;
+    had_jobhistory_active_view BOOLEAN := FALSE;
+    needs_alignment BOOLEAN;
 BEGIN
     IF pg_catalog.to_regclass('public.department') IS NULL
         OR pg_catalog.to_regclass('public.jobhistory') IS NULL THEN
@@ -46,40 +53,105 @@ BEGIN
             'Department CRUD can only widen nullable public.jobhistory.deptcode from VARCHAR(4) to VARCHAR(5)';
     END IF;
 
-    IF NOT EXISTS (
-        SELECT 1
-        FROM pg_catalog.pg_constraint AS foreign_key
-        JOIN pg_catalog.pg_attribute AS child_column
-          ON child_column.attrelid = foreign_key.conrelid
-         AND child_column.attname = 'deptcode'
-         AND child_column.attnum = ANY(foreign_key.conkey)
-        JOIN pg_catalog.pg_attribute AS parent_column
-          ON parent_column.attrelid = foreign_key.confrelid
-         AND parent_column.attname = 'deptcode'
-         AND parent_column.attnum = ANY(foreign_key.confkey)
-        WHERE foreign_key.contype = 'f'
-          AND foreign_key.conrelid = 'public.jobhistory'::regclass
-          AND foreign_key.confrelid = 'public.department'::regclass
-          AND foreign_key.conkey = ARRAY[child_column.attnum]
-          AND foreign_key.confkey = ARRAY[parent_column.attnum]
-    ) THEN
+    SELECT constraint_info.conname,
+           pg_catalog.pg_get_constraintdef(constraint_info.oid, TRUE)
+    INTO jobhistory_fk_name, jobhistory_fk_definition
+    FROM pg_catalog.pg_constraint AS constraint_info
+    JOIN pg_catalog.pg_attribute AS child_column
+      ON child_column.attrelid = constraint_info.conrelid
+     AND child_column.attname = 'deptcode'
+     AND child_column.attnum = ANY(constraint_info.conkey)
+    JOIN pg_catalog.pg_attribute AS parent_column
+      ON parent_column.attrelid = constraint_info.confrelid
+     AND parent_column.attname = 'deptcode'
+     AND parent_column.attnum = ANY(constraint_info.confkey)
+    WHERE constraint_info.contype = 'f'
+      AND constraint_info.conrelid = 'public.jobhistory'::regclass
+      AND constraint_info.confrelid = 'public.department'::regclass
+      AND constraint_info.conkey = ARRAY[child_column.attnum]
+      AND constraint_info.confkey = ARRAY[parent_column.attnum];
+
+    IF jobhistory_fk_name IS NULL THEN
         RAISE EXCEPTION
             'Department CRUD requires the existing Job History Department foreign key';
     END IF;
 
-    IF department_code_type <> 'character varying(5)' THEN
-        EXECUTE
-            'ALTER TABLE public.department
-             ALTER COLUMN deptcode TYPE VARCHAR(5)';
-    END IF;
+    needs_alignment :=
+        department_code_type <> 'character varying(5)'
+        OR jobhistory_department_code_type <> 'character varying(5)';
 
-    IF jobhistory_department_code_type <> 'character varying(5)' THEN
-        EXECUTE
-            'ALTER TABLE public.jobhistory
-             ALTER COLUMN deptcode TYPE VARCHAR(5)';
+    IF needs_alignment THEN
+        IF pg_catalog.to_regclass('public.department_active') IS NOT NULL THEN
+            IF (
+                SELECT relation.relkind
+                FROM pg_catalog.pg_class AS relation
+                WHERE relation.oid =
+                    pg_catalog.to_regclass('public.department_active')
+            ) IS DISTINCT FROM 'v' THEN
+                RAISE EXCEPTION
+                    'public.department_active exists but is not a view';
+            END IF;
+
+            had_department_active_view := TRUE;
+            DROP VIEW public.department_active;
+        END IF;
+
+        IF pg_catalog.to_regclass('public.jobhistory_active') IS NOT NULL THEN
+            IF (
+                SELECT relation.relkind
+                FROM pg_catalog.pg_class AS relation
+                WHERE relation.oid =
+                    pg_catalog.to_regclass('public.jobhistory_active')
+            ) IS DISTINCT FROM 'v' THEN
+                RAISE EXCEPTION
+                    'public.jobhistory_active exists but is not a view';
+            END IF;
+
+            had_jobhistory_active_view := TRUE;
+            DROP VIEW public.jobhistory_active;
+        END IF;
+
+        -- Temporarily remove the existing FK so both column types
+        -- can be widened. Its original definition is preserved below.
+        EXECUTE pg_catalog.format(
+            'ALTER TABLE public.jobhistory DROP CONSTRAINT %I',
+            jobhistory_fk_name
+        );
+
+        IF department_code_type <> 'character varying(5)' THEN
+            ALTER TABLE public.department
+                ALTER COLUMN deptcode TYPE VARCHAR(5);
+        END IF;
+
+        IF jobhistory_department_code_type <> 'character varying(5)' THEN
+            ALTER TABLE public.jobhistory
+                ALTER COLUMN deptcode TYPE VARCHAR(5);
+        END IF;
+
+        EXECUTE pg_catalog.format(
+            'ALTER TABLE public.jobhistory ADD CONSTRAINT %I %s',
+            jobhistory_fk_name,
+            jobhistory_fk_definition
+        );
+
+        IF had_department_active_view THEN
+            CREATE VIEW public.department_active AS
+            SELECT *
+            FROM public.department
+            WHERE NOT is_deleted;
+        END IF;
+
+        IF had_jobhistory_active_view THEN
+            CREATE VIEW public.jobhistory_active AS
+            SELECT *
+            FROM public.jobhistory
+            WHERE NOT is_deleted;
+        END IF;
     END IF;
 END;
 $department_code_alignment$;
+
+
 
 DO $preflight$
 DECLARE
@@ -171,6 +243,7 @@ BEGIN
     END LOOP;
 END;
 $preflight$;
+
 
 CREATE FUNCTION public.manage_department(
     p_action TEXT,
@@ -303,11 +376,14 @@ BEGIN
 END;
 $function$;
 
+
 ALTER FUNCTION public.manage_department(TEXT, TEXT, TEXT, UUID)
     OWNER TO postgres;
+
 REVOKE ALL PRIVILEGES ON FUNCTION public.manage_department(
     TEXT, TEXT, TEXT, UUID
 ) FROM PUBLIC, anon, authenticated, service_role;
+
 GRANT EXECUTE ON FUNCTION public.manage_department(
     TEXT, TEXT, TEXT, UUID
 ) TO service_role;
