@@ -91,10 +91,10 @@ jobs:
               ('00000000-0000-4000-8000-000000000018', 'view.blockeduser@example.invalid', CURRENT_TIMESTAMP),
               ('00000000-0000-4000-8000-000000000019', 'view.pendinguser@example.invalid', CURRENT_TIMESTAMP),
               ('00000000-0000-4000-8000-000000000020', 'view.rejecteduser@example.invalid', CURRENT_TIMESTAMP),
-              ('00000000-0000-4000-8000-000000000021', 'verify.employee.user@example.invalid', CURRENT_TIMESTAMP),
-              ('00000000-0000-4000-8000-000000000022', 'verify.employee.no-right@example.invalid', CURRENT_TIMESTAMP),
-              ('00000000-0000-4000-8000-000000000023', 'verify.employee.admin@example.invalid', CURRENT_TIMESTAMP),
-              ('00000000-0000-4000-8000-000000000024', 'verify.employee.superadmin@example.invalid', CURRENT_TIMESTAMP);
+              ('00000000-0000-4000-8000-000000000021', 'emp.user@ci.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000022', 'emp.noright@ci.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000023', 'emp.admin@ci.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000024', 'emp.super@ci.invalid', CURRENT_TIMESTAMP);
           SQL
 
       - name: Prepare professor lowercase schema for CI

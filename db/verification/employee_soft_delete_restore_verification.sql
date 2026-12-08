@@ -32,10 +32,10 @@ BEGIN
     SELECT COUNT(*)
     INTO fixture_count
     FROM (VALUES
-        ('00000000-0000-4000-8000-000000000021', 'verify.employee.user@example.invalid'),
-        ('00000000-0000-4000-8000-000000000022', 'verify.employee.no-right@example.invalid'),
-        ('00000000-0000-4000-8000-000000000023', 'verify.employee.admin@example.invalid'),
-        ('00000000-0000-4000-8000-000000000024', 'verify.employee.superadmin@example.invalid')
+        ('00000000-0000-4000-8000-000000000021', 'emp.user@ci.invalid'),
+        ('00000000-0000-4000-8000-000000000022', 'emp.noright@ci.invalid'),
+        ('00000000-0000-4000-8000-000000000023', 'emp.admin@ci.invalid'),
+        ('00000000-0000-4000-8000-000000000024', 'emp.super@ci.invalid')
     ) AS fixture(auth_user_id, email)
     JOIN auth.users AS existing_user
       ON existing_user.id = fixture.auth_user_id::UUID
@@ -70,10 +70,10 @@ SELECT fixture.first_name,
        FALSE,
        auth_user.email_confirmed_at
 FROM (VALUES
-    ('Employee', 'User', 'verify.employee.user@example.invalid', 'User', '00000000-0000-4000-8000-000000000021'),
-    ('Employee', 'NoRight', 'verify.employee.no-right@example.invalid', 'User', '00000000-0000-4000-8000-000000000022'),
-    ('Employee', 'Admin', 'verify.employee.admin@example.invalid', 'Admin', '00000000-0000-4000-8000-000000000023'),
-    ('Employee', 'Superadmin', 'verify.employee.superadmin@example.invalid', 'Superadmin', '00000000-0000-4000-8000-000000000024')
+    ('Employee', 'User', 'emp.user@ci.invalid', 'User', '00000000-0000-4000-8000-000000000021'),
+    ('Employee', 'NoRight', 'emp.noright@ci.invalid', 'User', '00000000-0000-4000-8000-000000000022'),
+    ('Employee', 'Admin', 'emp.admin@ci.invalid', 'Admin', '00000000-0000-4000-8000-000000000023'),
+    ('Employee', 'Superadmin', 'emp.super@ci.invalid', 'Superadmin', '00000000-0000-4000-8000-000000000024')
 ) AS fixture(first_name, last_name, email, role_name, auth_user_id)
 JOIN public.role AS account_role
   ON account_role.name = fixture.role_name
@@ -86,7 +86,7 @@ SELECT set_config(
     'app.user_id',
     (SELECT id::TEXT
      FROM public.app_user
-     WHERE email = 'verify.employee.superadmin@example.invalid'),
+     WHERE email = 'emp.super@ci.invalid'),
     TRUE
 );
 INSERT INTO public.user_permission (user_id, right_id, granted_by)
@@ -100,8 +100,8 @@ JOIN public.module AS module
  AND module.code = 'HR'
  AND module.status = 'Active'
 JOIN public.app_user AS grantor
-  ON grantor.email = 'verify.employee.superadmin@example.invalid'
-WHERE target.email = 'verify.employee.user@example.invalid';
+  ON grantor.email = 'emp.super@ci.invalid'
+WHERE target.email = 'emp.user@ci.invalid';
 
 INSERT INTO public.employee (
     empno, firstname, lastname, gender, hiredate, sepdate, status, is_deleted
@@ -173,7 +173,7 @@ BEGIN
         FROM public.employee
         WHERE empno = 'E901' AND status = 'Inactive' AND is_deleted = TRUE
           AND hiredate = DATE '2020-01-02' AND sepdate = DATE '2024-06-30'
-          AND stamp LIKE 'DELETE verify.employee.user@example.invalid %'
+          AND stamp LIKE 'DELETE emp.user@ci.invalid %'
     ) THEN
         RAISE EXCEPTION
             'User delete did not soft-delete the Employee or preserve its dates and actor stamp';
@@ -264,7 +264,7 @@ BEGIN
         FROM public.employee
         WHERE empno = 'E901' AND status = 'Active' AND is_deleted = FALSE
           AND hiredate = DATE '2020-01-02' AND sepdate = DATE '2024-06-30'
-          AND stamp LIKE 'RESTORE verify.employee.admin@example.invalid %'
+          AND stamp LIKE 'RESTORE emp.admin@ci.invalid %'
     ) THEN
         RAISE EXCEPTION
             'Admin restore did not synchronize flags, preserve dates, and stamp the actor';
@@ -275,13 +275,13 @@ BEGIN
         FROM public.audit_log
         WHERE table_name = 'employee' AND record_key = 'E901'
           AND action = 'DELETE'
-          AND action_by = 'verify.employee.user@example.invalid'
+          AND action_by = 'emp.user@ci.invalid'
     ) OR NOT EXISTS (
         SELECT 1
         FROM public.audit_log
         WHERE table_name = 'employee' AND record_key = 'E901'
           AND action = 'RESTORE'
-          AND action_by = 'verify.employee.admin@example.invalid'
+          AND action_by = 'emp.admin@ci.invalid'
     ) THEN
         RAISE EXCEPTION 'Employee transition audit records did not preserve the acting user';
     END IF;
@@ -291,7 +291,7 @@ BEGIN
         FROM public.employee
         WHERE empno = 'E906' AND status = 'Active' AND is_deleted = FALSE
           AND hiredate = DATE '2019-03-04' AND sepdate = DATE '2022-05-06'
-          AND stamp LIKE 'RESTORE verify.employee.superadmin@example.invalid %'
+          AND stamp LIKE 'RESTORE emp.super@ci.invalid %'
     ) THEN
         RAISE EXCEPTION
             'Superadmin restore did not synchronize flags, preserve dates, and stamp the actor';
