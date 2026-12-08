@@ -88,6 +88,7 @@ function fixture(options = {}) {
             { id: 13, module_id: 4, action: "ADD_JOB", label: "Add Job", sort_order: 1, status: "Active" },
             { id: 14, module_id: 4, action: "ADD_EMPLOYEE", label: "Add Employee", sort_order: 2, status: "Active" },
             { id: 15, module_id: 4, action: "EDIT_EMPLOYEE", label: "Edit Employee", sort_order: 3, status: "Active" },
+            { id: 16, module_id: 4, action: "DELETE_EMPLOYEE", label: "Delete Employee", sort_order: 4, status: "Active" },
           ]
         : []),
     ],
@@ -110,6 +111,7 @@ function fixture(options = {}) {
           JOB_ADD: 13,
           EMPLOYEE_ADD: 14,
           EMPLOYEE_EDIT: 15,
+          EMPLOYEE_DELETE: 16,
         }[action],
         status: grantStatus,
       }))
@@ -287,14 +289,21 @@ test("module API proxy checks authenticated roles, grants, account state, and ma
     ["Employee Edit right permits update", { includeHR: true, grantActions: ["EMPLOYEE_EDIT"] }, "/api/employees/E-001", "PUT", 200],
     ["Employee Add right does not permit update", { includeHR: true, grantActions: ["EMPLOYEE_ADD"] }, "/api/employees/E-001", "PUT", 403],
     ["Employee Edit right does not permit create", { includeHR: true, grantActions: ["EMPLOYEE_EDIT"] }, "/api/employees", "POST", 403],
+    ["Employee Delete right permits soft delete", { includeHR: true, grantActions: ["EMPLOYEE_DELETE"] }, "/api/employees/E-001", "DELETE", 200],
+    ["Employee Edit right does not permit soft delete", { includeHR: true, grantActions: ["EMPLOYEE_EDIT"] }, "/api/employees/E-001", "DELETE", 403],
+    ["Employee User cannot restore even with Delete right", { includeHR: true, grantActions: ["EMPLOYEE_DELETE"] }, "/api/employees/E-001", "PATCH", 403],
     ["Users cannot request inactive Employees", { includeHR: true, hasGrant: false, moduleGrants: ["HR"] }, "/api/employees?deletion=inactive", "GET", 403],
     ["Users cannot request all Employees", { includeHR: true, hasGrant: false, moduleGrants: ["HR"] }, "/api/employees?deletion=all", "GET", 403],
     ["Admin retains Employee list access", { role: "Admin", includeHR: true, hasGrant: false }, "/api/employees", "GET", 200],
     ["Admin can create Employees by default", { role: "Admin", includeHR: true, hasGrant: false }, "/api/employees", "POST", 200],
     ["Admin can edit Employees by default", { role: "Admin", includeHR: true, hasGrant: false }, "/api/employees/E-001", "PUT", 200],
+    ["Admin can delete Employees by default", { role: "Admin", includeHR: true, hasGrant: false }, "/api/employees/E-001", "DELETE", 200],
+    ["Admin can restore Employees", { role: "Admin", includeHR: true, hasGrant: false }, "/api/employees/E-001", "PATCH", 200],
     ["Superadmin retains Employee list access", { role: "Superadmin", includeHR: true, hasGrant: false }, "/api/employees", "GET", 200],
     ["Superadmin can create Employees by default", { role: "Superadmin", includeHR: true, hasGrant: false }, "/api/employees", "POST", 200],
     ["Superadmin can edit Employees by default", { role: "Superadmin", includeHR: true, hasGrant: false }, "/api/employees/E-001", "PUT", 200],
+    ["Superadmin can delete Employees by default", { role: "Superadmin", includeHR: true, hasGrant: false }, "/api/employees/E-001", "DELETE", 200],
+    ["Superadmin can restore Employees", { role: "Superadmin", includeHR: true, hasGrant: false }, "/api/employees/E-001", "PATCH", 200],
   ];
   for (const [label, options, path, method, expected] of cases) {
     await t.test(label, async () => {
@@ -834,7 +843,7 @@ test("Department handlers authorize independent writes and call the audited RPC"
     options,
     operation,
     rpcResponse = { data: true, error: null },
-    departmentCode = "D-001"
+    departmentCode = "D01"
   ) {
     const { imports } = fixture({
       includeDepartment: true,
@@ -893,7 +902,7 @@ test("Department handlers authorize independent writes and call the audited RPC"
       if (allowed) {
         assert.equal(rpcCalls[0].name, "manage_department");
         assert.equal(rpcCalls[0].args.p_action, operation.action);
-        assert.equal(rpcCalls[0].args.p_deptcode, "D-001");
+        assert.equal(rpcCalls[0].args.p_deptcode, "D01");
         assert.equal(rpcCalls[0].args.p_actor_auth_user_id, "auth-id");
       }
     }
@@ -907,7 +916,7 @@ test("Department handlers authorize independent writes and call the audited RPC"
       { role: "Admin", hasGrant: false },
       operation,
       undefined,
-      "D-0001"
+      "D001"
     );
     assert.equal(response.status, 400, `${operation.action} rejects overlong codes`);
     assert.equal(rpcCalls.length, 0);

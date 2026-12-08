@@ -1,4 +1,4 @@
--- CI-only lowercase professor schema prerequisite for migrations 028-032.
+-- CI-only lowercase professor schema prerequisite for migrations 028-042.
 -- The Price History audit/status functions match verified MAIN definitions.
 -- Sample data and destructive table drops are intentionally excluded.
 -- app_user and role come from migrations.
@@ -12,7 +12,9 @@ CREATE TABLE public.employee (
     gender CHAR(1) CONSTRAINT gender_ck CHECK (gender IN ('M', 'F')),
     birthdate DATE,
     hiredate DATE,
-    sepdate DATE
+    sepdate DATE,
+    status VARCHAR(8) NOT NULL DEFAULT 'Active'
+        CHECK (status IN ('Active', 'Inactive'))
 );
 
 CREATE TABLE public.department (

@@ -99,6 +99,114 @@ async function getEmployeeNumber(context: EmployeeRouteContext) {
   return employeeNumber;
 }
 
+function transitionDatabaseError(action: "DELETE" | "RESTORE", error: unknown) {
+  const code = databaseErrorCode(error);
+  const message =
+    typeof error === "object" && error !== null &&
+    "message" in error && typeof error.message === "string"
+      ? error.message
+      : "";
+
+  if (
+    action === "DELETE" &&
+    code === "P0001" &&
+    /Cannot delete employee row: \d+ active related record\(s\) still exist\./i.test(message)
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "This employee has active Job History or Sales records and cannot be deleted.",
+      },
+      { status: 409 }
+    );
+  }
+  if (code === "42501") {
+    return NextResponse.json(
+      { error: "You are not authorized to perform this employee action." },
+      { status: 403 }
+    );
+  }
+  if (code === "22023") {
+    return NextResponse.json(
+      { error: "Submit a valid employee action." },
+      { status: 400 }
+    );
+  }
+
+  console.error(`Employee ${action.toLowerCase()} query failed:`, { code });
+  return NextResponse.json(
+    { error: "Unable to update this employee. Please try again or contact support." },
+    { status: 503 }
+  );
+}
+
+function transitionAuthorizationError(
+  authorization: Exclude<
+    Awaited<ReturnType<typeof requireEmployeeRight>>,
+    { status: "ok" }
+  >
+) {
+  const status =
+    authorization.status === "unauthenticated"
+      ? 401
+      : authorization.status === "unavailable"
+        ? 503
+        : 403;
+  return NextResponse.json(
+    {
+      error:
+        status === 401
+          ? "Sign in to change employees."
+          : status === 403
+            ? "You do not have permission to change employees."
+            : "Employee access is temporarily unavailable.",
+    },
+    { status }
+  );
+}
+
+async function performEmployeeTransition(
+  authorization: Extract<
+    Awaited<ReturnType<typeof requireEmployeeRight>>,
+    { status: "ok" }
+  >,
+  action: "DELETE" | "RESTORE",
+  employeeNumber: string
+) {
+  if (!authorization.authUserId) {
+    return NextResponse.json(
+      { error: "Unable to verify the acting account." },
+      { status: 503 }
+    );
+  }
+
+  let result;
+  try {
+    result = await authorization.admin.rpc("manage_employee_transition", {
+      p_action: action,
+      p_empno: employeeNumber,
+      p_actor_auth_user_id: authorization.authUserId,
+    });
+  } catch (error) {
+    return transitionDatabaseError(action, error);
+  }
+  if (result.error) {
+    return transitionDatabaseError(action, result.error);
+  }
+  if (result.data !== true) {
+    return NextResponse.json(
+      {
+        error:
+          action === "DELETE"
+            ? "Employee not found or is no longer active."
+            : "Employee not found or is no longer inactive.",
+      },
+      { status: 404 }
+    );
+  }
+  return null;
+}
+
 export async function PUT(
   request: Request,
   context: EmployeeRouteContext
@@ -251,4 +359,85 @@ export async function PUT(
   }
 
   return NextResponse.json({ employee_number: result.data.empno });
+}
+
+export async function DELETE(
+  _request: Request,
+  context: EmployeeRouteContext
+) {
+  const authorization = await requireEmployeeRight("DELETE_EMPLOYEE");
+  if (authorization.status !== "ok") {
+    return transitionAuthorizationError(authorization);
+  }
+
+  const employeeNumber = await getEmployeeNumber(context);
+  if (!employeeNumber) {
+    return NextResponse.json(
+      { error: "Enter a valid Employee Number." },
+      { status: 400 }
+    );
+  }
+
+  const failure = await performEmployeeTransition(
+    authorization,
+    "DELETE",
+    employeeNumber
+  );
+  if (failure) return failure;
+  return NextResponse.json({ employee_number: employeeNumber });
+}
+
+export async function PATCH(
+  request: Request,
+  context: EmployeeRouteContext
+) {
+  const authorization = await requireEmployeeRight("DELETE_EMPLOYEE");
+  if (authorization.status !== "ok") {
+    return transitionAuthorizationError(authorization);
+  }
+  if (
+    authorization.role !== "Admin" &&
+    authorization.role !== "Superadmin"
+  ) {
+    return NextResponse.json(
+      { error: "Only administrators can restore employees." },
+      { status: 403 }
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { error: "Submit a valid restore request." },
+      { status: 400 }
+    );
+  }
+  if (
+    !isRecord(body) ||
+    Object.keys(body).length !== 1 ||
+    body.is_deleted !== false
+  ) {
+    return NextResponse.json(
+      { error: "Submit a valid restore request." },
+      { status: 400 }
+    );
+  }
+
+  const employeeNumber = await getEmployeeNumber(context);
+  if (!employeeNumber) {
+    return NextResponse.json(
+      { error: "Enter a valid Employee Number." },
+      { status: 400 }
+    );
+  }
+
+  const failure = await performEmployeeTransition(
+    authorization,
+    "RESTORE",
+    employeeNumber
+  );
+  if (failure) return failure;
+  return NextResponse.json({ employee_number: employeeNumber });
 }

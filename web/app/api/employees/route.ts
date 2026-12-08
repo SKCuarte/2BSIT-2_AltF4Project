@@ -20,6 +20,7 @@ type EmployeeRow = {
   sep_date: string;
   status?: "Active" | "Inactive";
   stamp?: string;
+  is_deleted?: boolean;
 };
 
 type EmployeeQueryResult = {
@@ -70,8 +71,9 @@ function projectEmployee(
     return null;
   }
 
-  employee.status = value.is_deleted ? "Inactive" : value.status;
+  employee.status = value.status;
   employee.stamp = value.stamp ?? "";
+  employee.is_deleted = value.is_deleted;
   return employee;
 }
 

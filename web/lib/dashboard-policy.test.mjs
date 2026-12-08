@@ -355,10 +355,11 @@ test("Job authorization remains independent and grants Admin and Superadmin impl
   assert.equal(canAccessJobData(noGrants), false);
 });
 
-test("Employee Add and Edit rights are role-aware and independent", () => {
+test("Employee Add, Edit, and Delete rights are role-aware and independent", () => {
   const catalogue = [
     { id: "14", module: "HR", action: "ADD_EMPLOYEE", label: "Add Employee" },
     { id: "15", module: "HR", action: "EDIT_EMPLOYEE", label: "Edit Employee" },
+    { id: "16", module: "HR", action: "DELETE_EMPLOYEE", label: "Delete Employee" },
   ];
 
   for (const role of ["Admin", "Superadmin"]) {
@@ -371,6 +372,7 @@ test("Employee Add and Edit rights are role-aware and independent", () => {
     };
     assert.equal(canAccessEmployeeData(access, "ADD_EMPLOYEE"), true);
     assert.equal(canAccessEmployeeData(access, "EDIT_EMPLOYEE"), true);
+    assert.equal(canAccessEmployeeData(access, "DELETE_EMPLOYEE"), true);
   }
 
   const addOnly = {
@@ -385,6 +387,13 @@ test("Employee Add and Edit rights are role-aware and independent", () => {
   assert.equal(hasEmployeeRight(addOnly, "EDIT_EMPLOYEE"), false);
   assert.equal(canAccessEmployeeData(addOnly, "EDIT_EMPLOYEE"), false);
   assert.equal(canAccessEmployeeData(addOnly, "DELETE_EMPLOYEE"), false);
+  const deleteOnly = {
+    ...addOnly,
+    grants: [catalogue[2]],
+  };
+  assert.equal(canAccessEmployeeData(deleteOnly, "DELETE_EMPLOYEE"), true);
+  assert.equal(canAccessEmployeeData(deleteOnly, "ADD_EMPLOYEE"), false);
+  assert.equal(canAccessEmployeeData(deleteOnly, "EDIT_EMPLOYEE"), false);
 });
 
 test("module permissions display active user assignments and implicit role rights dynamically", async () => {
@@ -771,7 +780,16 @@ test("HR parent and submodule page routes require their independent module acces
   );
   assert.deepEqual(
     routeRequirement("/api/employees/E-001", "DELETE"),
-    { module: "HR", unsupported: true }
+    { module: "HR", action: "DELETE_EMPLOYEE", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/employees/E-001", "PATCH"),
+    {
+      module: "HR",
+      action: "DELETE_EMPLOYEE",
+      adminOnly: true,
+      unsupported: false,
+    }
   );
   assert.deepEqual(
     routeRequirement("/dashboard/departments", "GET"),

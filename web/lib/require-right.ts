@@ -52,7 +52,7 @@ export async function requireJobRight(action?: "ADD_JOB" | "EDIT_JOB" | "DELETE_
 }
 
 export async function requireEmployeeRight(
-  action?: "ADD_EMPLOYEE" | "EDIT_EMPLOYEE"
+  action?: "ADD_EMPLOYEE" | "EDIT_EMPLOYEE" | "DELETE_EMPLOYEE"
 ) {
   const access = await getDashboardAccess(true);
   if (access.status !== "ok") return access;
