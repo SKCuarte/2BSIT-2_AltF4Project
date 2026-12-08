@@ -198,6 +198,8 @@ jobs:
 
       - name: Verify user-management schema and permissions
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/user_management_verification.sql
+      - name: Verify optional app_user employee link
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/app_user_employee_link_verification.sql
 
       - name: Verify independent module access and Department CRUD
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/module_access_department_verification.sql
