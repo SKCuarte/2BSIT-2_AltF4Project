@@ -1,3 +1,86 @@
+DO $department_code_alignment$
+DECLARE
+    department_code_type TEXT;
+    department_code_not_null BOOLEAN;
+    jobhistory_department_code_type TEXT;
+    jobhistory_department_code_not_null BOOLEAN;
+BEGIN
+    IF pg_catalog.to_regclass('public.department') IS NULL
+        OR pg_catalog.to_regclass('public.jobhistory') IS NULL THEN
+        RAISE EXCEPTION
+            'Department CRUD requires the existing Department and Job History tables';
+    END IF;
+
+    SELECT pg_catalog.format_type(attribute.atttypid, attribute.atttypmod),
+           attribute.attnotnull
+    INTO department_code_type, department_code_not_null
+    FROM pg_catalog.pg_attribute AS attribute
+    WHERE attribute.attrelid = 'public.department'::regclass
+      AND attribute.attname = 'deptcode'
+      AND attribute.attnum > 0
+      AND NOT attribute.attisdropped;
+
+    SELECT pg_catalog.format_type(attribute.atttypid, attribute.atttypmod),
+           attribute.attnotnull
+    INTO jobhistory_department_code_type,
+         jobhistory_department_code_not_null
+    FROM pg_catalog.pg_attribute AS attribute
+    WHERE attribute.attrelid = 'public.jobhistory'::regclass
+      AND attribute.attname = 'deptcode'
+      AND attribute.attnum > 0
+      AND NOT attribute.attisdropped;
+
+    IF department_code_type NOT IN (
+            'character varying(3)', 'character varying(5)'
+        )
+        OR department_code_not_null IS DISTINCT FROM TRUE THEN
+        RAISE EXCEPTION
+            'Department CRUD can only widen public.department.deptcode from VARCHAR(3) to VARCHAR(5)';
+    END IF;
+
+    IF jobhistory_department_code_type NOT IN (
+            'character varying(4)', 'character varying(5)'
+        )
+        OR jobhistory_department_code_not_null IS DISTINCT FROM FALSE THEN
+        RAISE EXCEPTION
+            'Department CRUD can only widen nullable public.jobhistory.deptcode from VARCHAR(4) to VARCHAR(5)';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_catalog.pg_constraint AS foreign_key
+        JOIN pg_catalog.pg_attribute AS child_column
+          ON child_column.attrelid = foreign_key.conrelid
+         AND child_column.attname = 'deptcode'
+         AND child_column.attnum = ANY(foreign_key.conkey)
+        JOIN pg_catalog.pg_attribute AS parent_column
+          ON parent_column.attrelid = foreign_key.confrelid
+         AND parent_column.attname = 'deptcode'
+         AND parent_column.attnum = ANY(foreign_key.confkey)
+        WHERE foreign_key.contype = 'f'
+          AND foreign_key.conrelid = 'public.jobhistory'::regclass
+          AND foreign_key.confrelid = 'public.department'::regclass
+          AND foreign_key.conkey = ARRAY[child_column.attnum]
+          AND foreign_key.confkey = ARRAY[parent_column.attnum]
+    ) THEN
+        RAISE EXCEPTION
+            'Department CRUD requires the existing Job History Department foreign key';
+    END IF;
+
+    IF department_code_type <> 'character varying(5)' THEN
+        EXECUTE
+            'ALTER TABLE public.department
+             ALTER COLUMN deptcode TYPE VARCHAR(5)';
+    END IF;
+
+    IF jobhistory_department_code_type <> 'character varying(5)' THEN
+        EXECUTE
+            'ALTER TABLE public.jobhistory
+             ALTER COLUMN deptcode TYPE VARCHAR(5)';
+    END IF;
+END;
+$department_code_alignment$;
+
 DO $preflight$
 DECLARE
     expected_column RECORD;
@@ -111,7 +194,7 @@ BEGIN
         OR p_deptcode IS NULL
         OR p_deptcode <> pg_catalog.btrim(p_deptcode)
         OR pg_catalog.btrim(p_deptcode) = ''
-        OR pg_catalog.char_length(p_deptcode) > 3
+        OR pg_catalog.char_length(p_deptcode) > 5
         OR p_deptcode ~ '[[:cntrl:]]'
         OR p_actor_auth_user_id IS NULL
         OR (p_action IN ('ADD', 'EDIT') AND (
