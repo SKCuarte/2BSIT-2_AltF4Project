@@ -22,13 +22,15 @@ CREATE TABLE public.department (
 );
 
 CREATE TABLE public.job (
-    jobcode VARCHAR(4) NOT NULL PRIMARY KEY,
-    jobdesc VARCHAR(20)
+    jobcode VARCHAR(5) NOT NULL PRIMARY KEY,
+    jobdesc VARCHAR(20),
+    status VARCHAR(8) NOT NULL DEFAULT 'Active'
+        CHECK (status IN ('Active', 'Inactive'))
 );
 
 CREATE TABLE public.jobhistory (
     empno VARCHAR(5) NOT NULL REFERENCES public.employee,
-    jobcode VARCHAR(4) NOT NULL REFERENCES public.job,
+    jobcode VARCHAR(5) NOT NULL REFERENCES public.job,
     effdate DATE NOT NULL,
     salary DECIMAL(10, 2) CONSTRAINT salary_ck CHECK (salary >= 0.0),
     deptcode VARCHAR(4),
@@ -384,6 +386,10 @@ $ci_professor_schema$;
 
 CREATE TRIGGER pricehist_biu_sync_status
     BEFORE INSERT OR UPDATE ON public.pricehist
+    FOR EACH ROW EXECUTE FUNCTION public.trg_sync_hopedb_status();
+
+CREATE TRIGGER job_biu_sync_status
+    BEFORE INSERT OR UPDATE ON public.job
     FOR EACH ROW EXECUTE FUNCTION public.trg_sync_hopedb_status();
 
 CREATE TRIGGER audit_log_protect_row

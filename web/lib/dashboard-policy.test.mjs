@@ -7,6 +7,9 @@ import {
   canAccessModuleData,
   getAccessibleHRSubmodules,
   getEffectiveModuleRights,
+  canAccessJobData,
+  hasJobModuleAccess,
+  hasJobRight,
   HR_SUBMODULES,
   hasModuleAccess,
   hasRight,
@@ -301,6 +304,53 @@ test("all roles reject inactive modules and modules without active rights", asyn
     assert.equal(hasRight(access, "HR"), false);
     assert.equal(hasRight(access, "HR", "ADD"), false);
   }
+});
+
+test("Job authorization remains independent and grants Admin and Superadmin implicit access", () => {
+  const catalogue = [
+    { id: "13", module: "HR", action: "ADD_JOB", label: "Add Job" },
+    { id: "14", module: "HR", action: "EDIT_JOB", label: "Edit Job" },
+    { id: "15", module: "HR", action: "DELETE_JOB", label: "Delete Job" },
+  ];
+
+  for (const role of ["Admin", "Superadmin"]) {
+    const access = {
+      status: "ok",
+      role,
+      catalogue,
+      grants: [],
+      moduleGrants: [],
+    };
+    assert.equal(hasJobModuleAccess(access), true);
+    assert.equal(hasJobRight(access, "ADD_JOB"), true);
+    assert.equal(hasJobRight(access, "EDIT_JOB"), true);
+    assert.equal(hasJobRight(access, "DELETE_JOB"), true);
+    assert.equal(canAccessJobData(access), true);
+  }
+
+  const addOnly = {
+    status: "ok",
+    role: "User",
+    catalogue,
+    grants: [catalogue[0]],
+    moduleGrants: [],
+  };
+  assert.equal(hasJobModuleAccess(addOnly), true);
+  assert.equal(hasJobRight(addOnly, "ADD_JOB"), true);
+  assert.equal(hasJobRight(addOnly, "EDIT_JOB"), false);
+  assert.equal(hasJobRight(addOnly, "DELETE_JOB"), false);
+  assert.equal(canAccessJobData(addOnly, "ADD_JOB"), true);
+  assert.equal(canAccessJobData(addOnly, "EDIT_JOB"), false);
+
+  const noGrants = {
+    status: "ok",
+    role: "User",
+    catalogue,
+    grants: [],
+    moduleGrants: [],
+  };
+  assert.equal(hasJobModuleAccess(noGrants), false);
+  assert.equal(canAccessJobData(noGrants), false);
 });
 
 test("module permissions display active user assignments and implicit role rights dynamically", async () => {
@@ -672,6 +722,14 @@ test("HR parent and submodule page routes require their independent module acces
   assert.deepEqual(
     routeRequirement("/dashboard/jobs", "GET"),
     { module: "HR", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/employees", "GET"),
+    { module: "HR", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/employees", "POST"),
+    { module: "HR", unsupported: true }
   );
   assert.deepEqual(
     routeRequirement("/dashboard/departments", "GET"),

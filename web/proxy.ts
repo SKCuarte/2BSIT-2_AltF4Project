@@ -3,7 +3,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedRedirect } from "@/lib/auth-policy.mjs";
 import { loadDashboardAccess } from "@/lib/dashboard-access.mjs";
 import { findAppUserStatusColumn } from "@/lib/role-lookup.mjs";
-import { canAccessModuleData, hasRight, routeRequirement } from "@/lib/dashboard-policy.mjs";
+import {
+  canAccessJobData,
+  canAccessModuleData,
+  hasJobModuleAccess,
+  hasRight,
+  routeRequirement,
+} from "@/lib/dashboard-policy.mjs";
 import {
   createSupabaseAdminClient,
   getSupabaseServerConfig,
@@ -200,7 +206,17 @@ export async function proxy(request: NextRequest) {
     request.method === "GET" &&
     (departmentDeletionFilter === "inactive" ||
       departmentDeletionFilter === "all");
+  const employeeDeletionFilter =
+    request.nextUrl.searchParams.get("deletion")?.toLowerCase();
+  const isRestrictedEmployeeList =
+    pathname === "/api/employees" &&
+    request.method === "GET" &&
+    (employeeDeletionFilter === "inactive" ||
+      employeeDeletionFilter === "all");
   const isUsers = pathname === "/dashboard/users" || pathname.startsWith("/dashboard/users/");
+  const isJobsPage = pathname === "/dashboard/jobs";
+  const isJobsApi = pathname === "/api/jobs" || pathname.startsWith("/api/jobs/");
+  const isEmployeesApi = pathname === "/api/employees";
   const isSettings = ["/dashboard/system-settings", "/api/system-settings"].some(
     (base) => pathname === base || pathname.startsWith(`${base}/`)
   );
@@ -222,9 +238,16 @@ export async function proxy(request: NextRequest) {
         (!isRestrictedDepartmentList ||
           access.role === "Admin" ||
           access.role === "Superadmin") &&
+        (!isRestrictedEmployeeList ||
+          access.role === "Admin" ||
+          access.role === "Superadmin") &&
         (isApi
-          ? canAccessModuleData(access, requirement.module, requirement.action)
-          : hasRight(access, requirement.module)) :
+          ? isJobsApi || isEmployeesApi
+            ? canAccessJobData(access, requirement.action)
+            : canAccessModuleData(access, requirement.module, requirement.action)
+          : isJobsPage
+            ? hasJobModuleAccess(access)
+            : hasRight(access, requirement.module)) :
       isUsers ? access.role === "Superadmin" || access.role === "Admin" :
       access.role === "Superadmin"
     );
@@ -249,6 +272,7 @@ export const config = {
     "/dashboard/:path*",
     "/api/customers/:path*",
     "/api/departments/:path*",
+    "/api/jobs/:path*",
     "/api/products/:path*",
     "/api/human-resources/:path*",
     "/api/sales/:path*",

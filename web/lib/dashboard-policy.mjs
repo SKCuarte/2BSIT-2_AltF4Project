@@ -50,6 +50,44 @@ const DEPARTMENT_ACTIONS = [
   { action: "DELETE_DEPARTMENT", label: "Delete Department" },
 ];
 
+const JOB_ACTIONS = [
+  { action: "ADD_JOB", label: "Add Job" },
+  { action: "EDIT_JOB", label: "Edit Job" },
+  { action: "DELETE_JOB", label: "Delete Job" },
+];
+
+export function hasJobModuleAccess(access) {
+  if (access.role === "Superadmin" || access.role === "Admin") {
+    return true;
+  }
+  return hasModuleAccess(access, "HR");
+}
+
+export function hasJobRight(access, action) {
+  if (action === undefined) {
+    return hasJobModuleAccess(access);
+  }
+  if (!JOB_ACTIONS.some((right) => right.action === action)) {
+    return false;
+  }
+  if (access.role === "Superadmin" || access.role === "Admin") {
+    return true;
+  }
+  return (
+    Array.isArray(access.grants) &&
+    access.grants.some((right) =>
+      right.module === "HR" && right.action === action
+    )
+  );
+}
+
+export function canAccessJobData(access, action) {
+  if (access.status && access.status !== "ok") return false;
+  return action === undefined
+    ? hasJobModuleAccess(access)
+    : hasJobModuleAccess(access) && hasJobRight(access, action);
+}
+
 export function getHRSubmodule(slug) {
   return HR_SUBMODULES.find((submodule) => submodule.slug === slug) ?? null;
 }
@@ -179,6 +217,40 @@ export function routeRequirement(pathname, method) {
       module: "HR",
       unsupported: !["GET", "HEAD"].includes(method),
     };
+  }
+
+  if (pathname === "/api/employees") {
+    return {
+      module: "HR",
+      unsupported: !["GET", "HEAD"].includes(method),
+    };
+  }
+
+  if (pathname === "/api/jobs" && ["GET", "HEAD", "POST", "PUT"].includes(method)) {
+    const actions = {
+      POST: "ADD_JOB",
+      PUT: "EDIT_JOB",
+    };
+    return {
+      module: "HR",
+      ...(actions[method] ? { action: actions[method] } : {}),
+      unsupported: false,
+    };
+  }
+
+  if (/^\/api\/jobs\/[^/]+$/.test(pathname)) {
+    if (method === "DELETE") {
+      return { module: "HR", action: "DELETE_JOB", unsupported: false };
+    }
+    if (method === "PATCH") {
+      return {
+        module: "HR",
+        action: "DELETE_JOB",
+        adminOnly: true,
+        unsupported: false,
+      };
+    }
+    return { module: "HR", unsupported: true };
   }
 
   const match = pathname.match(

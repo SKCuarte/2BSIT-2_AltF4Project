@@ -3,6 +3,8 @@ import { connection } from "next/server";
 import Link from "next/link";
 import { CustomerList } from "@/components/customer-list";
 import { DepartmentList } from "@/components/department-list";
+import { EmployeeList } from "@/components/employee-list";
+import { JobList } from "@/components/job-list";
 import {
   HRSubmoduleRedirect,
   HRSubmoduleVisitTracker,
@@ -13,6 +15,7 @@ import {
   getAccessibleHRSubmodules,
   getHRSubmodule,
   getEffectiveModuleRights,
+  hasJobRight,
   hasModuleAccess,
   MODULES,
 } from "@/lib/dashboard-policy.mjs";
@@ -28,8 +31,9 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
   const isHRParent = slug === "human-resources";
   if (!entry && !hrSubmodule && !isHRParent && slug !== "system-settings") notFound();
   const access = await getDashboardAccess(isHRParent || Boolean(hrSubmodule));
-  const permissions = access.status === "ok" && entry
-    ? getEffectiveModuleRights(access, entry.code)
+  const permissionModule = hrSubmodule?.module ?? entry?.code;
+  const permissions = access.status === "ok" && permissionModule
+    ? getEffectiveModuleRights(access, permissionModule)
     : [];
   const accessibleHRSubmodules = access.status === "ok"
     ? getAccessibleHRSubmodules(access)
@@ -78,6 +82,14 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
   );
   const canRestoreDepartment = access.status === "ok" &&
     (access.role === "Admin" || access.role === "Superadmin");
+  const canAddJob = access.status === "ok" &&
+    hasJobRight(access, "ADD_JOB");
+  const canEditJob = access.status === "ok" &&
+    hasJobRight(access, "EDIT_JOB");
+  const canDeleteJob = access.status === "ok" &&
+    hasJobRight(access, "DELETE_JOB");
+  const canRestoreJob = access.status === "ok" &&
+    (access.role === "Admin" || access.role === "Superadmin");
   if (access.status === "unauthenticated") redirect("/login");
   if (access.status === "password") redirect("/login?error=setup_required");
   if (access.status === "forbidden" || (access.status === "ok" &&
@@ -104,6 +116,28 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
             authUserId={access.authUserId ?? ""}
             accessibleSubmodules={accessibleHRSubmodules.map((submodule) => submodule.slug)}
           />
+        ) : hrSubmodule?.slug === "employees" ? (
+          <>
+            <HRSubmoduleVisitTracker
+              authUserId={access.authUserId ?? ""}
+              slug="employees"
+            />
+            <EmployeeList role={access.role} />
+          </>
+        ) : hrSubmodule?.slug === "jobs" ? (
+          <>
+            <HRSubmoduleVisitTracker
+              authUserId={access.authUserId ?? ""}
+              slug="jobs"
+            />
+            <JobList
+              role={access.role}
+              canAddJob={canAddJob}
+              canEditJob={canEditJob}
+              canDeleteJob={canDeleteJob}
+              canRestoreJob={canRestoreJob}
+            />
+          </>
         ) : hrSubmodule?.module === "HR" ? (
           <div className="dashboard-module-placeholder">
             <HRSubmoduleVisitTracker
