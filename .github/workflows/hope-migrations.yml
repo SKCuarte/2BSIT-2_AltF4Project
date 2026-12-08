@@ -146,6 +146,7 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 037_department_crud_rpc.sql'
           echo "$status" | grep -Fx 'PENDING 038_jobhistory_active_effective_date.sql'
           echo "$status" | grep -Fx 'PENDING 039_job_crud_rpc.sql'
+          echo "$status" | grep -Fx 'PENDING 040_job_title_required.sql'
       - name: Apply migrations
         run: npm run db:migrate
 
@@ -192,6 +193,7 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 037_department_crud_rpc.sql'
           echo "$status" | grep -Fx 'APPLIED 038_jobhistory_active_effective_date.sql'
           echo "$status" | grep -Fx 'APPLIED 039_job_crud_rpc.sql'
+          echo "$status" | grep -Fx 'APPLIED 040_job_title_required.sql'
       - name: Verify HOPE fixtures and constraints
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
       - name: Verify active JOBHISTORY effective-date uniqueness
