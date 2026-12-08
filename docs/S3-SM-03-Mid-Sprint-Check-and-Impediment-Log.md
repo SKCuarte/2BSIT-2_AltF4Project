@@ -1,12 +1,12 @@
 # Sprint 3 Progress Check and Impediment Log
 
 - **Reviewed:** December 9, 2026
-- **Evidence basis:** Live [Sprint 3 Project Board](https://github.com/users/SKCuarte/projects/1/views/8), Sprint 3 milestone issues, and linked pull requests, checked December 9, 2026 after draft PR #247 was opened.
+- **Evidence basis:** Live [Sprint 3 Project Board](https://github.com/users/SKCuarte/projects/1/views/8), Sprint 3 milestone issues, and linked pull requests, checked December 9, 2026 after PR #247 was marked ready and issue #187 moved to In Review.
 - **Check-in limitation:** No team meeting notes or check-in comments are recorded on [issue #187](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/187). This is an evidence-based progress audit, not a claim that a live team meeting occurred.
 
 ## Progress by role
 
-The Sprint 3 milestone contains 30 planned Sprint 3 task issues plus three Sprint 2 carryovers. GitHub issue state shows 16 task issues closed and 17 open. The live board has 43 cards (33 task issues plus 10 linked pull requests): 26 Done, 4 In Progress, 2 In Review, and 11 Todo. Done includes pull-request cards; do not report all 26 as completed tasks. An open issue is not automatically blocked or in progress.
+The Sprint 3 milestone contains 30 planned Sprint 3 task issues plus three Sprint 2 carryovers. GitHub issue state shows 16 task issues closed and 17 open. The live board has 43 cards (33 task issues plus 10 linked pull requests): 26 Done, 3 In Progress, 3 In Review, and 11 Todo. Done includes pull-request cards; do not report all 26 as completed tasks. An open issue is not automatically blocked or in progress.
 
 | Role | Completed / open work recorded in GitHub |
 | --- | --- |
@@ -14,7 +14,7 @@ The Sprint 3 milestone contains 30 planned Sprint 3 task issues plus three Sprin
 | Developer | [#146–#150](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/146) are Done; [#151–#153](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/151) are Todo for Job History, the employee timeline, and job-history/salary visibility. |
 | UI/UX Designer | [#163–#167](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/163) are Done. |
 | Tester | [#173](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/173) and [#174](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/174) are In Progress with PRs [#234](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/234) and [#235](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/235); #173 is unassigned. [#175–#178](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/175) are Todo. Carryovers [#105](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/105) and [#109](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/109) are In Progress and Todo respectively. |
-| Scrum Master | [#185](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/185) and [#186](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/186) are In Review with PRs [#245](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/245) and [#246](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/246). Issue #187 is In Progress with draft PR [#247](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/247) linked; [#188](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/188) and [#189](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/189) are Todo. |
+| Scrum Master | [#185](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/185), [#186](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/186), and [#187](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/187) are In Review with PRs [#245](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/245), [#246](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/246), and [#247](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/247). [#188](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/188) and [#189](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/189) are Todo. |
 
 ## Impediment log
 
@@ -35,6 +35,6 @@ Other open issues are recorded as open work only; no blocker status is inferred 
 
 ## Project Board evidence
 
-The live owner board view currently shows 43 items: 33 task issues and 10 linked pull-request items; 26 Done, 4 In Progress, 2 In Review, and 11 Todo. Done includes PR cards; it is not a count of completed tasks. Project Board workflow status must not be conflated with GitHub issue open/closed state.
+The live owner board view shows 43 items: 33 task issues and 10 linked pull-request items; 26 Done, 3 In Progress, 3 In Review, and 11 Todo. Done includes PR cards; it is not a count of completed tasks. Project Board workflow status must not be conflated with GitHub issue open/closed state.
 
-The repository's existing Sprint 3 board is [the Sprint 3 view](https://github.com/users/SKCuarte/projects/1/views/8); no duplicate board or task card was created. Issue #187 is already on the board, In Progress, and linked to draft PR #247. After the PR is marked ready for review, move the existing card to In Review and record the resulting board counts here.
+The repository's existing Sprint 3 board is [the Sprint 3 view](https://github.com/users/SKCuarte/projects/1/views/8); no duplicate board or task card was created. Issue #187 is on the board, In Review, and linked to PR #247. This is the verified post-update board snapshot for this PR.
