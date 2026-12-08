@@ -11,7 +11,6 @@ const SIDEBAR_MODULE_ORDER = [
   "CUSTOMER",
   "PRODUCT",
   "HR",
-  "DEPARTMENT",
   "SALES",
   "REPORTS",
 ];
@@ -38,10 +37,13 @@ export function DashboardSidebar({
   ].filter(Boolean).join(" ") || "Hope, Inc. Account";
 
   const hrSubmodules = getAccessibleHRSubmodules(access);
+  const canViewDepartments = hasModuleAccess(access, "DEPARTMENT");
+  const showHRGroup = hrSubmodules.length > 0 || canViewDepartments;
   const sidebarModules = MODULES.filter((module) =>
     module.code === "HR"
-      ? hrSubmodules.length > 0
-      : hasModuleAccess(access, module.code)
+      ? showHRGroup
+      : module.code !== "DEPARTMENT" &&
+        hasModuleAccess(access, module.code)
   ).sort(
     (left, right) =>
       SIDEBAR_MODULE_ORDER.indexOf(left.code) -
@@ -75,15 +77,21 @@ export function DashboardSidebar({
         {links.map((link) => (
           link.code === "HR" ? (
             <div className="um-side-group" key={link.href}>
-              <Link
-                href={link.href}
-                className={`um-side-link${
-                  active === link.href ? " um-side-link-active" : ""
-                }`}
-                aria-current={active === link.href ? "page" : undefined}
-              >
-                {link.name}
-              </Link>
+              {hrSubmodules.length > 0 ? (
+                <Link
+                  href={link.href}
+                  className={`um-side-link${
+                    active === link.href ? " um-side-link-active" : ""
+                  }`}
+                  aria-current={active === link.href ? "page" : undefined}
+                >
+                  {link.name}
+                </Link>
+              ) : (
+                <span className="um-side-link um-side-link-label">
+                  {link.name}
+                </span>
+              )}
               <div
                 role="group"
                 aria-label="Human Resources submodules"
@@ -104,6 +112,21 @@ export function DashboardSidebar({
                     </Link>
                   );
                 })}
+                {canViewDepartments && (
+                  <Link
+                    href="/dashboard/departments"
+                    className={`um-side-link um-side-sub-link${
+                      active === "/dashboard/departments"
+                        ? " um-side-link-active"
+                        : ""
+                    }`}
+                    aria-current={
+                      active === "/dashboard/departments" ? "page" : undefined
+                    }
+                  >
+                    Departments
+                  </Link>
+                )}
               </div>
             </div>
           ) : (

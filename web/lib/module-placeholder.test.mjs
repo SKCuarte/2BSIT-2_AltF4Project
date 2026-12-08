@@ -49,6 +49,30 @@ function renderModulePage(access, slug = "sales") {
         `Department list for ${role}`
       ),
     },
+    "@/components/employee-list": {
+      EmployeeList: ({ role }) =>
+        React.createElement("section", { "data-employee-role": role }, `Employee list for ${role}`),
+    },
+    "@/components/job-list": {
+      JobList: ({
+        role,
+        canAddJob,
+        canEditJob,
+        canDeleteJob,
+        canRestoreJob,
+      }) =>
+        React.createElement(
+          "section",
+          {
+            "data-role": role,
+            "data-can-add": String(canAddJob),
+            "data-can-edit": String(canEditJob),
+            "data-can-delete": String(canDeleteJob),
+            "data-can-restore": String(canRestoreJob),
+          },
+          "Job list"
+        ),
+    },
     "@/components/hr-submodule-navigation": {
       HRSubmoduleRedirect: ({ authUserId, accessibleSubmodules }) =>
         React.createElement(
@@ -192,28 +216,41 @@ test("Department module-only access is view-only and each action grant stays ind
   assert.match(editOnlyHtml, /data-delete="false"/);
 });
 
-test("Employees and Jobs placeholders require HR module access and record the visit", async () => {
+test("Employee list and Jobs implementation require HR module access", async () => {
   const catalogue = [
     { id: "job", module: "HR", action: "ADD_JOB", label: "Add Job" },
     { id: "employee", module: "HR", action: "ADD_EMPLOYEE", label: "Add Employee" },
     { id: "department", module: "DEPARTMENT", action: "ADD_DEPARTMENT", label: "Add Department" },
   ];
 
-  for (const slug of ["employees", "jobs"]) {
-    const page = await renderModulePage({
-      status: "ok",
-      role: "User",
-      authUserId: "auth-user",
-      catalogue,
-      grants: [],
-      moduleGrants: ["HR"],
-    }, slug);
-    const html = require("react-dom/server").renderToStaticMarkup(page);
+  const employeePage = await renderModulePage({
+    status: "ok",
+    role: "User",
+    authUserId: "auth-user",
+    catalogue,
+    grants: [],
+    moduleGrants: ["HR"],
+  }, "employees");
+  const employeeHtml = require("react-dom/server").renderToStaticMarkup(employeePage);
+  assert.match(employeeHtml, /Employee list for User/);
+  assert.match(employeeHtml, /data-hr-visit="employees"/);
+  assert.doesNotMatch(employeeHtml, /Employees functionality is not implemented yet\./);
 
-    assert.match(html, new RegExp(`${slug === "employees" ? "Employees" : "Jobs"} functionality is not implemented yet\\.`));
-    assert.match(html, new RegExp(`data-hr-visit="${slug}"`));
-    assert.doesNotMatch(html, /<form|<button/);
-  }
+  const jobsPage = await renderModulePage({
+    status: "ok",
+    role: "User",
+    authUserId: "auth-user",
+    catalogue,
+    grants: [],
+    moduleGrants: ["HR"],
+  }, "jobs");
+  const jobsHtml = require("react-dom/server").renderToStaticMarkup(jobsPage);
+  assert.match(jobsHtml, /<section[^>]*data-role="User"/);
+  assert.match(jobsHtml, /data-can-add="false"/);
+  assert.match(jobsHtml, /data-can-edit="false"/);
+  assert.match(jobsHtml, /data-can-delete="false"/);
+  assert.match(jobsHtml, /data-can-restore="false"/);
+  assert.match(jobsHtml, /data-hr-visit="jobs"/);
 });
 
 test("HR and Department module access cannot authorize each other’s submodules", async () => {

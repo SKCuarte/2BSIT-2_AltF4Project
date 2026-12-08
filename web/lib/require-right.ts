@@ -3,7 +3,11 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { loadDashboardAccess } from "@/lib/dashboard-access.mjs";
-import { canAccessModuleData } from "@/lib/dashboard-policy.mjs";
+import {
+  canAccessJobData,
+  canAccessModuleData,
+  hasJobModuleAccess,
+} from "@/lib/dashboard-policy.mjs";
 import { createSupabaseAdminClient, getSupabaseServerConfig } from "@/lib/supabase-admin";
 
 export async function getDashboardAccess(includeAuthUserId = false) {
@@ -36,4 +40,20 @@ export async function requireRight(module: string, action?: string) {
   const access = await getDashboardAccess(true);
   if (access.status !== "ok") return access;
   return canAccessModuleData(access, module, action) ? access : { status: "forbidden" as const };
+}
+
+export async function requireJobRight(action?: "ADD_JOB" | "EDIT_JOB" | "DELETE_JOB") {
+  const access = await getDashboardAccess(true);
+  if (access.status !== "ok") return access;
+  return canAccessJobData(access, action)
+    ? access
+    : { status: "forbidden" as const };
+}
+
+export async function requireHRModuleAccess() {
+  const access = await getDashboardAccess();
+  if (access.status !== "ok") return access;
+  return hasJobModuleAccess(access)
+    ? access
+    : { status: "forbidden" as const };
 }
