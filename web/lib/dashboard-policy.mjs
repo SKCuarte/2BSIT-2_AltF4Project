@@ -56,6 +56,11 @@ const JOB_ACTIONS = [
   { action: "DELETE_JOB", label: "Delete Job" },
 ];
 
+const EMPLOYEE_ACTIONS = [
+  { action: "ADD_EMPLOYEE", label: "Add Employee" },
+  { action: "EDIT_EMPLOYEE", label: "Edit Employee" },
+];
+
 export function hasJobModuleAccess(access) {
   if (access.role === "Superadmin" || access.role === "Admin") {
     return true;
@@ -86,6 +91,25 @@ export function canAccessJobData(access, action) {
   return action === undefined
     ? hasJobModuleAccess(access)
     : hasJobModuleAccess(access) && hasJobRight(access, action);
+}
+
+export function hasEmployeeRight(access, action) {
+  if (action === undefined) return hasJobModuleAccess(access);
+  if (!EMPLOYEE_ACTIONS.some((right) => right.action === action)) return false;
+  if (access.role === "Superadmin" || access.role === "Admin") return true;
+  return (
+    Array.isArray(access.grants) &&
+    access.grants.some((right) =>
+      right.module === "HR" && right.action === action
+    )
+  );
+}
+
+export function canAccessEmployeeData(access, action) {
+  if (access.status && access.status !== "ok") return false;
+  return action === undefined
+    ? hasJobModuleAccess(access)
+    : hasJobModuleAccess(access) && hasEmployeeRight(access, action);
 }
 
 export function getHRSubmodule(slug) {
@@ -222,8 +246,15 @@ export function routeRequirement(pathname, method) {
   if (pathname === "/api/employees") {
     return {
       module: "HR",
-      unsupported: !["GET", "HEAD"].includes(method),
+      ...(method === "POST" ? { action: "ADD_EMPLOYEE" } : {}),
+      unsupported: !["GET", "HEAD", "POST"].includes(method),
     };
+  }
+
+  if (/^\/api\/employees\/[^/]+$/.test(pathname)) {
+    return method === "PUT"
+      ? { module: "HR", action: "EDIT_EMPLOYEE", unsupported: false }
+      : { module: "HR", unsupported: true };
   }
 
   if (pathname === "/api/jobs" && ["GET", "HEAD", "POST", "PUT"].includes(method)) {

@@ -4,6 +4,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { loadDashboardAccess } from "@/lib/dashboard-access.mjs";
 import {
+  canAccessEmployeeData,
   canAccessJobData,
   canAccessModuleData,
   hasJobModuleAccess,
@@ -46,6 +47,16 @@ export async function requireJobRight(action?: "ADD_JOB" | "EDIT_JOB" | "DELETE_
   const access = await getDashboardAccess(true);
   if (access.status !== "ok") return access;
   return canAccessJobData(access, action)
+    ? access
+    : { status: "forbidden" as const };
+}
+
+export async function requireEmployeeRight(
+  action?: "ADD_EMPLOYEE" | "EDIT_EMPLOYEE"
+) {
+  const access = await getDashboardAccess(true);
+  if (access.status !== "ok") return access;
+  return canAccessEmployeeData(access, action)
     ? access
     : { status: "forbidden" as const };
 }

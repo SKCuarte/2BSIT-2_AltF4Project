@@ -4,6 +4,7 @@ import { getAuthenticatedRedirect } from "@/lib/auth-policy.mjs";
 import { loadDashboardAccess } from "@/lib/dashboard-access.mjs";
 import { findAppUserStatusColumn } from "@/lib/role-lookup.mjs";
 import {
+  canAccessEmployeeData,
   canAccessJobData,
   canAccessModuleData,
   hasJobModuleAccess,
@@ -216,7 +217,8 @@ export async function proxy(request: NextRequest) {
   const isUsers = pathname === "/dashboard/users" || pathname.startsWith("/dashboard/users/");
   const isJobsPage = pathname === "/dashboard/jobs";
   const isJobsApi = pathname === "/api/jobs" || pathname.startsWith("/api/jobs/");
-  const isEmployeesApi = pathname === "/api/employees";
+  const isEmployeesApi =
+    pathname === "/api/employees" || pathname.startsWith("/api/employees/");
   const isSettings = ["/dashboard/system-settings", "/api/system-settings"].some(
     (base) => pathname === base || pathname.startsWith(`${base}/`)
   );
@@ -243,7 +245,9 @@ export async function proxy(request: NextRequest) {
           access.role === "Superadmin") &&
         (isApi
           ? isJobsApi || isEmployeesApi
-            ? canAccessJobData(access, requirement.action)
+            ? isEmployeesApi
+              ? canAccessEmployeeData(access, requirement.action)
+              : canAccessJobData(access, requirement.action)
             : canAccessModuleData(access, requirement.module, requirement.action)
           : isJobsPage
             ? hasJobModuleAccess(access)
