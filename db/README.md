@@ -117,7 +117,7 @@ Expected: psql reports `CREATE ROLE`, `CREATE DATABASE`, and `GRANT`; `\password
    ```text
    npm run db:status
    ```
-   Expected: every migration file in this checkout is `APPLIED`, including `031_active_customer_product_views.sql`, `032_active_view_role_permissions.sql`, `035_employee_current_job_as_of.sql`, and `036_jobhistory_active_effective_date.sql`.
+   Expected: every migration file in this checkout is `APPLIED`, including `031_active_customer_product_views.sql`, `032_active_view_role_permissions.sql`, `035_employee_current_job_as_of.sql`, `036_independent_module_access.sql`, `037_department_crud_rpc.sql`, and `038_jobhistory_active_effective_date.sql`.
 5. Run repeatable seed scripts:
    ```text
    npm run db:seed

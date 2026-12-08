@@ -27,7 +27,7 @@ BEGIN
     IF conflict_details IS NOT NULL THEN
         RAISE EXCEPTION 'Cannot enforce unique active JOBHISTORY effective dates while conflicts exist'
             USING DETAIL = conflict_details,
-                  HINT = 'Review the affected history with the data owner, preserve all rows, and resolve approved superseded assignments before retrying migration 036.';
+                  HINT = 'Review the affected history with the data owner, preserve all rows, and resolve approved superseded assignments before retrying migration 038.';
     END IF;
 END;
 $preflight$;

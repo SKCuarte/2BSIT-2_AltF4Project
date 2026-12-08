@@ -10,6 +10,17 @@ token redemption around the external Supabase Auth password update; `024` extend
 rejection notices, snapshots registered recipients, and allows unverified manual registrations to be approved
 using the email setup link as the verification step.
 
+Migration `003_user_management.sql` already defines `app_user.employee_id` as the
+canonical optional one-to-one employee link: it is nullable, references
+`public."EMPLOYEE"(employee_id)`, and is unique across `app_user` rows. Migration 004's
+`app_user.auth_user_id` remains a separate required unique FK to `auth.users(id)`.
+`SALES.employee_id` is a separate salesperson relationship to `EMPLOYEE`; do not add an
+`empno` column or use either identity as a substitute for `app_user.employee_id`.
+`db/verification/app_user_employee_link_verification.sql` tests valid and NULL links,
+foreign-key and uniqueness rejection, and confirms the existing status/stamp behavior
+without changing or deleting persistent records. It runs in a transaction and rolls back
+its disposable fixtures.
+
 Migration `031_active_customer_product_views.sql` creates the active Customer and Product views and
 lookup indexes. Migration `032_active_view_role_permissions.sql` applies the approved-role and module-right
 access rules to those views, denies direct table access to `anon` and `authenticated`, and preserves
@@ -32,7 +43,7 @@ The function is security-invoker and executable only by `service_role`. Run
 `db/verification/employee_current_job_verification.sql` to verify date boundaries, future
 and inactive history, inactive catalog entries, the no-history result, and access.
 
-Migration `036_jobhistory_active_effective_date.sql` adds the partial unique index
+Migration `038_jobhistory_active_effective_date.sql` adds the partial unique index
 `uq_jobhistory_active_employee_effective_date`, enforcing at most one Active
 `JOBHISTORY` row per employee and effective date. It does not change the existing primary
 key, which continues to reject repeated `(employee_id, job_id, effective_date)` tuples

@@ -1,3 +1,7 @@
+INSERT INTO public.module (code, name, sort_order)
+VALUES ('DEPARTMENT', 'Departments', 6)
+ON CONFLICT (code) DO NOTHING;
+
 INSERT INTO public.rights (code, module_id, action, label, sort_order)
 SELECT seed.code, module.id, seed.action, seed.label, seed.sort_order
 FROM (VALUES
@@ -13,9 +17,9 @@ FROM (VALUES
     ('JOB_ADD', 'HR', 'ADD_JOB', 'Add Job', 1),
     ('JOB_EDIT', 'HR', 'EDIT_JOB', 'Edit Job', 2),
     ('JOB_DELETE', 'HR', 'DELETE_JOB', 'Delete Job', 3),
-    ('DEPARTMENT_ADD', 'HR', 'ADD_DEPARTMENT', 'Add Department', 4),
-    ('DEPARTMENT_EDIT', 'HR', 'EDIT_DEPARTMENT', 'Edit Department', 5),
-    ('DEPARTMENT_DELETE', 'HR', 'DELETE_DEPARTMENT', 'Delete Department', 6),
+    ('DEPARTMENT_ADD', 'DEPARTMENT', 'ADD_DEPARTMENT', 'Add Department', 1),
+    ('DEPARTMENT_EDIT', 'DEPARTMENT', 'EDIT_DEPARTMENT', 'Edit Department', 2),
+    ('DEPARTMENT_DELETE', 'DEPARTMENT', 'DELETE_DEPARTMENT', 'Delete Department', 3),
     ('EMPLOYEE_ADD', 'HR', 'ADD_EMPLOYEE', 'Add Employee', 7),
     ('EMPLOYEE_EDIT', 'HR', 'EDIT_EMPLOYEE', 'Edit Employee', 8),
     ('EMPLOYEE_DELETE', 'HR', 'DELETE_EMPLOYEE', 'Delete Employee', 9),
@@ -46,16 +50,17 @@ DECLARE
     mismatch TEXT;
 BEGIN
     IF (SELECT COUNT(*) FROM public.role) <> 3
-        OR (SELECT COUNT(*) FROM public.module) <> 5
+        OR (SELECT COUNT(*) FROM public.module) <> 6
         OR (SELECT COUNT(*) FROM public.rights) <> 36 THEN
-        RAISE EXCEPTION 'Seed catalogue must contain exactly 3 roles, 5 modules, and 36 rights';
+        RAISE EXCEPTION 'Seed catalogue must contain exactly 3 roles, 6 modules, and 36 rights';
     END IF;
 
     SELECT string_agg(module_code || '=' || rights_count, ', ')
     INTO mismatch
     FROM public.v_rights_count_by_module
     WHERE (module_code, rights_count) NOT IN (
-        ('CUSTOMER', 3), ('PRODUCT', 6), ('HR', 13), ('SALES', 7), ('REPORTS', 7)
+        ('CUSTOMER', 3), ('PRODUCT', 6), ('HR', 10), ('DEPARTMENT', 3),
+        ('SALES', 7), ('REPORTS', 7)
     );
     IF mismatch IS NOT NULL THEN
         RAISE EXCEPTION 'Rights per module do not match the guide: %', mismatch;

@@ -75,7 +75,8 @@ export async function POST(
     authorization.role,
     String(actor.id),
     targetId,
-    selection.rightIds
+    selection.rightIds,
+    selection.moduleIds
   );
 
   if (result.status === "forbidden" || result.status === "protected") {
