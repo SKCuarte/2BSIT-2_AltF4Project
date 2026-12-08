@@ -10,11 +10,66 @@ token redemption around the external Supabase Auth password update; `024` extend
 rejection notices, snapshots registered recipients, and allows unverified manual registrations to be approved
 using the email setup link as the verification step.
 
+Migration `003_user_management.sql` already defines `app_user.employee_id` as the
+canonical optional one-to-one employee link: it is nullable, references
+`public."EMPLOYEE"(employee_id)`, and is unique across `app_user` rows. Migration 004's
+`app_user.auth_user_id` remains a separate required unique FK to `auth.users(id)`.
+`SALES.employee_id` is a separate salesperson relationship to `EMPLOYEE`; do not add an
+`empno` column or use either identity as a substitute for `app_user.employee_id`.
+`db/verification/app_user_employee_link_verification.sql` tests valid and NULL links,
+foreign-key and uniqueness rejection, and confirms the existing status/stamp behavior
+without changing or deleting persistent records. It runs in a transaction and rolls back
+its disposable fixtures.
+
 Migration `031_active_customer_product_views.sql` creates the active Customer and Product views and
 lookup indexes. Migration `032_active_view_role_permissions.sql` applies the approved-role and module-right
 access rules to those views, denies direct table access to `anon` and `authenticated`, and preserves
 server-only `service_role` reads. The CI workflow runs `db/verification/active_views_verification.sql`
 after all migrations; it checks active fixture counts, view filtering, lookup indexes, and role access.
+
+Migration `035_employee_current_job_as_of.sql` creates
+`public.employee_current_job(p_as_of_date DATE DEFAULT CURRENT_DATE)`. Call it with a
+`SELECT * FROM public.employee_current_job(DATE '2026-12-08')` for an explicit date,
+or call `SELECT * FROM public.employee_current_job()` to use `CURRENT_DATE`. It returns
+active employees as of that date and chooses the latest active job-history row on or after
+the employee's hire date and on or before that date, requiring an active job and a non-NULL,
+active department. Inactive employee records, employees not yet hired, and employees
+separated before the requested date are excluded. Inactive job-history rows and rows with
+inactive jobs or departments are ineligible, so an earlier eligible assignment can still
+be returned. When eligible rows tie on effective date, the lowest job ID and then the
+lowest department ID wins. Employees who are active on the requested date but have no
+eligible history are included with NULL job title, department name, and effective date.
+The function is security-invoker and executable only by `service_role`. Run
+`db/verification/employee_current_job_verification.sql` to verify date boundaries, future
+and inactive history, inactive catalog entries, the no-history result, and access.
+
+Migration `038_jobhistory_active_effective_date.sql` adds the partial unique index
+`uq_jobhistory_active_employee_effective_date`, enforcing at most one Active
+`JOBHISTORY` row per employee and effective date. It does not change the existing primary
+key, which continues to reject repeated `(employee_id, job_id, effective_date)` tuples
+regardless of status. Inactive rows are retained and are excluded from the new index; a
+different job may therefore be made active on an inactive row's date. Different employees
+may also have active rows on the same date.
+
+Before creating the index, the migration reports any pre-existing conflicts and aborts
+without changing rows or adding the index. To inspect conflicts, use:
+
+```sql
+SELECT employee_id, effective_date, array_agg(job_id ORDER BY job_id) AS active_job_ids
+FROM public."JOBHISTORY"
+WHERE status = 'Active'
+GROUP BY employee_id, effective_date
+HAVING COUNT(*) > 1
+ORDER BY employee_id, effective_date;
+```
+
+Do not delete rows or silently change job/date keys. The DBA must review each conflict
+with the data owner, obtain an approved disposition, and only then mark superseded records
+Inactive with an accurate stamp, preserving the original history rows. Rerun the conflict
+query and apply the migration only after no conflicting Active groups remain. The CI
+baseline contains no such conflicts. `db/verification/jobhistory_active_effective_date_verification.sql`
+checks duplicate rejection, different-employee allowance, inactive-date reuse, and the
+unchanged primary-key behavior inside a rolled-back transaction.
 
 The effective-rights migrations originally proposed in #107 are present on main. Migration `021` grants
 eligible Admins implicit active rights, so `032_active_view_role_permissions.sql` uses the current

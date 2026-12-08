@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireRight } from "@/lib/require-right";
-import { PRODUCT_UNITS } from "@/lib/product-list";
+import { getManilaBusinessDate, PRODUCT_UNITS } from "@/lib/product-list";
 
 const MAX_SEARCH_LENGTH = 100;
 const PRODUCT_SEARCH_COLUMNS = ["prodcode", "description", "unit"] as const;
@@ -343,7 +343,7 @@ export async function GET(request: Request) {
   const orderedProducts = [...products.values()].sort(
     (left, right) => left.product_id.localeCompare(right.product_id)
   );
-  const targetDate = new Date().toISOString().slice(0, 10);
+  const targetDate = getManilaBusinessDate();
   const latestPrices = new Map<string, string>();
 
   if (orderedProducts.length > 0) {
