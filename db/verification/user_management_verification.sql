@@ -3,7 +3,7 @@
 -- directly into a shared or production Supabase Auth schema.
 -- Supports BIGINT or UUID app_user IDs with the required role_id-based schema.
 -- This does not establish compatibility with any particular live schema.
--- Expected catalogue: 3 roles, 5 modules, 36 rights, and the module counts below.
+-- Expected catalogue: 3 roles, 6 modules, 36 rights, and the module counts below.
 -- The transaction rolls back its temporary user and permission fixtures.
 -- Identity-sequence increments are not rolled back; never use a shared database.
 BEGIN;
@@ -64,7 +64,7 @@ SELECT 'role' AS catalogue, 3 AS expected_count, COUNT(*) AS actual_count,
        COUNT(*) = 3 AS passed
 FROM public.role
 UNION ALL
-SELECT 'module', 5, COUNT(*), COUNT(*) = 5 FROM public.module
+SELECT 'module', 6, COUNT(*), COUNT(*) = 6 FROM public.module
 UNION ALL
 SELECT 'rights', 36, COUNT(*), COUNT(*) = 36 FROM public.rights;
 
@@ -73,7 +73,8 @@ SELECT expected.module_name, actual.rights_count AS actual_count, expected.expec
 FROM (VALUES
     ('Customer', 3),
     ('Product', 6),
-    ('Human Resources', 13),
+    ('Human Resources', 10),
+    ('Departments', 3),
     ('Sales', 7),
     ('Reports', 7)
 ) AS expected(module_name, expected_count)
@@ -132,8 +133,8 @@ BEGIN
     IF (SELECT COUNT(*) FROM public.role) <> 3 THEN
         RAISE EXCEPTION 'Expected 3 roles';
     END IF;
-    IF (SELECT COUNT(*) FROM public.module) <> 5 THEN
-        RAISE EXCEPTION 'Expected 5 modules';
+    IF (SELECT COUNT(*) FROM public.module) <> 6 THEN
+        RAISE EXCEPTION 'Expected 6 modules';
     END IF;
     IF (SELECT COUNT(*) FROM public.rights) <> 36 THEN
         RAISE EXCEPTION 'Expected 36 rights';

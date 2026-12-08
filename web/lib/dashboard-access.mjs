@@ -5,7 +5,8 @@ import { findActiveRoleName, findAuthorizationAccount } from "./role-lookup.mjs"
  *   status: "ok", role: "User" | "Admin" | "Superadmin",
  *   firstName: string | null, lastName: string | null,
  *   catalogue: {id: string, module: string, action: string, label: string}[],
- *   grants: {id: string, module: string, action: string, label: string}[]
+ *   grants: {id: string, module: string, action: string, label: string}[],
+ *   moduleGrants: string[]
  * }>}
  */
 export async function loadDashboardAccess(admin, authUserId) {
@@ -59,18 +60,63 @@ export async function loadDashboardAccess(admin, authUserId) {
   const firstName = typeof account.first_name === "string" ? account.first_name : null;
   const lastName = typeof account.last_name === "string" ? account.last_name : null;
   if (role === "Superadmin" || role === "Admin") {
-    return { status: "ok", role, firstName, lastName, catalogue, grants: [] };
+    return {
+      status: "ok",
+      role,
+      firstName,
+      lastName,
+      catalogue,
+      grants: [],
+      moduleGrants: [],
+    };
   }
 
-  const { data: permissions, error: permissionError, count: permissionCount } = await admin.from("user_permission")
-    .select("right_id", { count: "exact" }).eq("user_id", account.id).eq("status", "Active");
+  let permissionResult;
+  let modulePermissionResult;
+  try {
+    [permissionResult, modulePermissionResult] = await Promise.all([
+      admin.from("user_permission")
+        .select("right_id", { count: "exact" })
+        .eq("user_id", account.id)
+        .eq("status", "Active"),
+      admin.from("user_module_access")
+        .select("module_id", { count: "exact" })
+        .eq("user_id", account.id)
+        .eq("status", "Active"),
+    ]);
+  } catch (error) {
+    console.error("Dashboard permission query failed:", {
+      code: typeof error?.code === "string" ? error.code : "query_exception",
+    });
+    return { status: "unavailable" };
+  }
+  const {
+    data: permissions,
+    error: permissionError,
+    count: permissionCount,
+  } = permissionResult;
+  const {
+    data: modulePermissions,
+    error: modulePermissionError,
+    count: modulePermissionCount,
+  } = modulePermissionResult;
   if (permissionError || !Array.isArray(permissions) || permissionCount !== permissions.length) {
     console.error("Dashboard permission lookup failed:", {
       code: permissionError?.code ?? "invalid_permissions",
     });
     return { status: "unavailable" };
   }
+  if (modulePermissionError || !Array.isArray(modulePermissions) ||
+      modulePermissionCount !== modulePermissions.length) {
+    console.error("Dashboard module access lookup failed:", {
+      code: modulePermissionError?.code ?? "invalid_module_access",
+    });
+    return { status: "unavailable" };
+  }
   const assigned = new Set(permissions.map((item) => String(item.right_id)));
+  const assignedModuleIds = new Set(
+    modulePermissions.map((item) => String(item.module_id))
+  );
   return {
     status: "ok",
     role,
@@ -78,5 +124,8 @@ export async function loadDashboardAccess(admin, authUserId) {
     lastName,
     catalogue,
     grants: catalogue.filter((right) => assigned.has(right.id)),
+    moduleGrants: modules
+      .filter((module) => assignedModuleIds.has(String(module.id)))
+      .map((module) => module.code),
   };
 }

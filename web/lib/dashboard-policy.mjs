@@ -15,7 +15,7 @@ export const MODULES = [
     code: "HR",
     name: "Human Resources",
     slug: "human-resources",
-    description: "Jobs, departments, employees, and job history management.",
+    description: "Employees, jobs, and job history management.",
   },
   {
     code: "SALES",
@@ -29,22 +29,45 @@ export const MODULES = [
     slug: "reports",
     description: "Customer, product, employee, job history, and sales reports.",
   },
+  {
+    code: "DEPARTMENT",
+    name: "Departments",
+    slug: "departments",
+    description: "Department information management.",
+  },
 ];
 
-export function hasRight(access, module, action) {
+/** @type {Array<{slug: "employees" | "jobs", name: string, module: "HR"}>} */
+export const HR_SUBMODULES = [
+  { slug: "employees", name: "Employees", module: "HR" },
+
+  { slug: "jobs", name: "Jobs", module: "HR" },
+];
+
+const DEPARTMENT_ACTIONS = [
+  { action: "ADD_DEPARTMENT", label: "Add Department" },
+  { action: "EDIT_DEPARTMENT", label: "Edit Department" },
+  { action: "DELETE_DEPARTMENT", label: "Delete Department" },
+];
+
+export function getHRSubmodule(slug) {
+  return HR_SUBMODULES.find((submodule) => submodule.slug === slug) ?? null;
+}
+
+export function hasModuleAccess(access, module) {
   if (!MODULES.some((item) => item.code === module)) return false;
 
   if (
-    action !== undefined &&
-    (typeof action !== "string" || action.length === 0)
+    module === "DEPARTMENT" &&
+    (access.role === "Superadmin" || access.role === "Admin")
   ) {
-    return false;
+    return true;
   }
 
   if (
+    !Array.isArray(access.catalogue) ||
     !access.catalogue.some((right) =>
-      right.module === module &&
-      (action === undefined || right.action === action)
+      right.module === module
     )
   ) {
     return false;
@@ -54,9 +77,55 @@ export function hasRight(access, module, action) {
     return true;
   }
 
+  return (
+    (Array.isArray(access.moduleGrants) &&
+      access.moduleGrants.includes(module)) ||
+    access.grants.some((right) => right.module === module)
+  );
+}
+
+export function getAccessibleHRSubmodules(access) {
+  return HR_SUBMODULES.filter((submodule) =>
+    hasModuleAccess(access, submodule.module)
+  );
+}
+
+export function resolveHRSubmodule(rememberedSlug, accessibleSubmodules) {
+  const supportedSlugs = new Set(HR_SUBMODULES.map((submodule) => submodule.slug));
+  const accessibleSlugs = new Set(
+    accessibleSubmodules.filter((slug) => supportedSlugs.has(slug))
+  );
+
+  if (
+    supportedSlugs.has(rememberedSlug) &&
+    accessibleSlugs.has(rememberedSlug)
+  ) {
+    return rememberedSlug;
+  }
+
+  return ["employees", "jobs"].find((slug) =>
+    accessibleSlugs.has(slug)
+  ) ?? null;
+}
+
+export function hasRight(access, module, action) {
+  if (!MODULES.some((item) => item.code === module)) return false;
+
+  if (action === undefined) return hasModuleAccess(access, module);
+  if (typeof action !== "string" || action.length === 0) return false;
+  if (
+    module === "DEPARTMENT" &&
+    (access.role === "Superadmin" || access.role === "Admin") &&
+    DEPARTMENT_ACTIONS.some((right) => right.action === action)
+  ) {
+    return true;
+  }
+  if (!access.catalogue.some((right) =>
+    right.module === module && right.action === action
+  )) return false;
+  if (access.role === "Superadmin" || access.role === "Admin") return true;
   return access.grants.some((right) =>
-    right.module === module &&
-    (action === undefined || right.action === action)
+    right.module === module && right.action === action
   );
 }
 
@@ -66,8 +135,18 @@ export function getEffectiveModuleRights(access, module) {
   const catalogue = Array.isArray(access.catalogue)
     ? access.catalogue.filter((right) => right.module === module)
     : [];
-  if (!hasRight(access, module)) return [];
-  if (access.role === "Admin" || access.role === "Superadmin") return catalogue;
+  if (!hasModuleAccess(access, module)) return [];
+  if (access.role === "Admin" || access.role === "Superadmin") {
+    if (module === "DEPARTMENT" && catalogue.length === 0) {
+      return DEPARTMENT_ACTIONS.map((right, index) => ({
+        id: `department-${index}`,
+        module: "DEPARTMENT",
+        action: right.action,
+        label: right.label,
+      }));
+    }
+    return catalogue;
+  }
 
   const assignedIds = new Set(
     (Array.isArray(access.grants) ? access.grants : []).map((right) => right.id)
@@ -79,12 +158,29 @@ export function canAccessModuleData(access, module, action) {
   return (
     module === "CUSTOMER" ||
     module === "PRODUCT" ||
+    module === "DEPARTMENT" ||
     access.role !== "Admin"
   ) &&
-    hasRight(access, module, action);
+    (action === undefined
+      ? hasModuleAccess(access, module)
+      : hasModuleAccess(access, module) && hasRight(access, module, action));
 }
 
 export function routeRequirement(pathname, method) {
+  if (pathname === "/dashboard/human-resources") {
+    return {
+      module: "HR",
+      unsupported: !["GET", "HEAD"].includes(method),
+    };
+  }
+
+  if (pathname === "/dashboard/employees" || pathname === "/dashboard/jobs") {
+    return {
+      module: "HR",
+      unsupported: !["GET", "HEAD"].includes(method),
+    };
+  }
+
   const match = pathname.match(
     /^\/(?:dashboard|api)\/([^/]+)(?:\/(.*))?$/
   );
@@ -171,6 +267,41 @@ export function routeRequirement(pathname, method) {
         };
       }
       return { module: entry.code, unsupported: true };
+    }
+  }
+
+  if (entry.code === "DEPARTMENT" && pathname.startsWith("/api/")) {
+    if (/^\/api\/departments\/[^/]+$/.test(pathname)) {
+      if (method === "DELETE") {
+        return {
+          module: entry.code,
+          action: "DELETE_DEPARTMENT",
+          unsupported: false,
+        };
+      }
+      if (method === "PATCH") {
+        return {
+          module: entry.code,
+          action: "DELETE_DEPARTMENT",
+          adminOnly: true,
+          unsupported: false,
+        };
+      }
+      return { module: entry.code, unsupported: true };
+    }
+
+    if (!match[2]) {
+      const departmentActions = {
+        POST: "ADD_DEPARTMENT",
+        PUT: "EDIT_DEPARTMENT",
+      };
+      const action = departmentActions[method];
+      const supported = ["GET", "HEAD"].includes(method) || Boolean(action);
+      return {
+        module: entry.code,
+        ...(action ? { action } : {}),
+        unsupported: !supported,
+      };
     }
   }
 

@@ -130,6 +130,8 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 032_active_view_role_permissions.sql'
           echo "$status" | grep -Fx 'PENDING 033_product_price_history_crud.sql'
           echo "$status" | grep -Fx 'PENDING 034_restore_customer_active_sales_guard.sql'
+          echo "$status" | grep -Fx 'PENDING 035_independent_module_access.sql'
+          echo "$status" | grep -Fx 'PENDING 036_department_crud_rpc.sql'
       - name: Apply migrations
         run: npm run db:migrate
 
@@ -171,6 +173,8 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 032_active_view_role_permissions.sql'
           echo "$status" | grep -Fx 'APPLIED 033_product_price_history_crud.sql'
           echo "$status" | grep -Fx 'APPLIED 034_restore_customer_active_sales_guard.sql'
+          echo "$status" | grep -Fx 'APPLIED 035_independent_module_access.sql'
+          echo "$status" | grep -Fx 'APPLIED 036_department_crud_rpc.sql'
       - name: Verify HOPE fixtures and constraints
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
       - name: Verify customer and product child delete checks
@@ -182,6 +186,9 @@ jobs:
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/active_views_verification.sql
       - name: Verify user-management schema and permissions
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/user_management_verification.sql
+
+      - name: Verify independent module access and Department CRUD
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/module_access_department_verification.sql
 
       - name: Verify registration email verification and Auth read grant
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/registration_email_verification.sql

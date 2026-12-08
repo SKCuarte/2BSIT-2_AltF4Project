@@ -3,6 +3,7 @@ import { getRightsWritePolicyDecision } from "./rights-management-policy.mjs";
 
 
 const MAX_RIGHTS_PER_USER = 36;
+const MAX_MODULES_PER_USER = 100;
 const MAX_BIGINT = 9223372036854775807n;
 
 const UUID_PATTERN =
@@ -40,24 +41,30 @@ export function validateRightsSelection(value) {
     typeof value !== "object" ||
     value === null ||
     Array.isArray(value) ||
-    Object.keys(value).length !== 1 ||
+    Object.keys(value).length !== 2 ||
     !Object.hasOwn(value, "rightIds") ||
     !Array.isArray(value.rightIds) ||
-    value.rightIds.length > MAX_RIGHTS_PER_USER
+    value.rightIds.length > MAX_RIGHTS_PER_USER ||
+    !Object.hasOwn(value, "moduleIds") ||
+    !Array.isArray(value.moduleIds) ||
+    value.moduleIds.length > MAX_MODULES_PER_USER
   ) {
     return { status: "invalid" };
   }
 
   const rightIds = value.rightIds.map(normalizeRightId);
+  const moduleIds = value.moduleIds.map(normalizeRightId);
 
   if (
     rightIds.some((id) => id === null) ||
-    new Set(rightIds).size !== rightIds.length
+    new Set(rightIds).size !== rightIds.length ||
+    moduleIds.some((id) => id === null) ||
+    new Set(moduleIds).size !== moduleIds.length
   ) {
     return { status: "invalid" };
   }
 
-  return { status: "ok", rightIds };
+  return { status: "ok", rightIds, moduleIds };
 }
 
 export function planRightsChanges(
@@ -125,9 +132,10 @@ export async function saveManagedUserRights(
   actorRole,
   actorId,
   targetId,
-  rightIds
+  rightIds,
+  moduleIds = []
 ) {
-  const selection = validateRightsSelection({ rightIds });
+  const selection = validateRightsSelection({ rightIds, moduleIds });
   const normalizedActorId = normalizeAppUserId(actorId);
   const normalizedTargetId = normalizeAppUserId(targetId);
 
@@ -162,11 +170,12 @@ export async function saveManagedUserRights(
   }
 
   const { data, error } = await admin.rpc(
-    "manage_user_permissions_managed_roles",
+    "manage_user_access_managed_roles",
     {
       p_actor_id: normalizedActorId,
       p_target_user_id: normalizedTargetId,
       p_right_ids: selection.rightIds,
+      p_module_ids: selection.moduleIds,
     }
   );
 
