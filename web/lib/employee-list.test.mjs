@@ -63,7 +63,7 @@ const employeeRows = [
     gender: "F",
     birthdate: "1992-04-15",
     hiredate: "2021-02-15",
-    sepdate: null,
+    sepdate: "2022-02-14",
     status: "Active",
     is_deleted: false,
     stamp: "EDITED admin 2025-06-01 10:00 AM",
@@ -218,6 +218,20 @@ test("Employee API searches employee number, first name, and last name with stat
   assert.deepEqual((await byFirstName.json()).employees, [
     employeePayload(employeeRows[0]),
   ]);
+
+  const activeWithSeparationDate = await route.GET(
+    new Request("http://localhost/api/employees?deletion=active&search=E-003")
+  );
+  const activeWithSeparationDateResult = await activeWithSeparationDate.json();
+  assert.equal(activeWithSeparationDate.status, 200);
+  assert.equal(
+    activeWithSeparationDateResult.employees[0].sep_date,
+    "2022-02-14"
+  );
+  assert.equal(
+    activeWithSeparationDateResult.employees[0].status,
+    "Active"
+  );
 
   const byLastName = await route.GET(
     new Request("http://localhost/api/employees?deletion=inactive&search=Stone")
