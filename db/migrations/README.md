@@ -55,8 +55,10 @@ and inactive history, inactive catalog entries, the no-history result, and acces
 
 Migration `043_sales_line_amounts.sql` updates `public.get_product_price_as_of` so
 historical prices remain resolvable for currently inactive products, then creates the
-`public.sales_line_amounts` view. The view returns each line with its effective price,
-derived amount, sale total, and sale/line/product/price-history statuses. It returns all
+`public.sales_line_amounts` view. The `SECURITY DEFINER` helper is executable only by
+`service_role` because it can read inactive price history. The view returns each line
+with its effective price, derived amount, sale total, and sale/line/product/price-history
+statuses. It returns all
 lines for report-level visibility rules, but `sale_total` includes only Active sales-detail
 rows; it is NULL when any Active line lacks a resolved price and zero when there are no
 Active lines. `unresolved_price_line_count` counts only unresolved Active lines. Run
