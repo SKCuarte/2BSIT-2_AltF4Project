@@ -88,9 +88,9 @@ COMMENT ON VIEW public.sales_line_amounts
 IS 'Derived sales lines priced by the latest PRICEHIST row effective on the sale date. Returns all statuses, but sale_total includes only Active sales-detail rows and is NULL when an Active line has no resolved price; unresolved_price_line_count counts only unresolved Active lines.';
 
 REVOKE ALL ON FUNCTION public.get_product_price_as_of(VARCHAR, DATE)
-    FROM PUBLIC;
+    FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_product_price_as_of(VARCHAR, DATE)
-    TO authenticated, service_role;
+    TO service_role;
 
 REVOKE ALL ON TABLE public.sales_line_amounts
     FROM PUBLIC, anon, authenticated;
