@@ -23,6 +23,8 @@ This goal summarizes the workbook's task scope; it is not a new product or polic
 
 The existing [Sprint 3 Project Board](https://github.com/users/SKCuarte/projects/1/views/8) and Sprint 3 milestone already contain all 30 task issues. No new board or duplicate task issues were created. The December 9 snapshot was captured before this PR was opened and before #185 moved from Todo: 15 task issues were closed and 15 remained open. The filtered board showed 40 items: 30 task issues plus 10 linked pull-request items. Its columns showed 25 Done, two In Progress, 13 Todo, and zero In Review. The 25 Done items therefore must not be reported as 25 completed task issues.
 
+After this PR was opened, #185 was moved to In Review and its board card linked to [PR #245](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/245). At the follow-up snapshot, the board still showed 40 items (30 task issues and 10 pull-request items): 25 Done, three In Progress, one In Review, and 11 Todo. No duplicate project item was added for this PR.
+
 The Sprint 3 task rows in the workbook still say `Not started`, while GitHub shows 15 closed and 15 open issues. Use the milestone issues and linked PRs for current execution status; the workbook status cells need reconciliation at a team check-in.
 
 ## Schedule and planned deliverables
