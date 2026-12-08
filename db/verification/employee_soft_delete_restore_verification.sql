@@ -25,11 +25,29 @@ BEGIN
 END;
 $function_privileges$;
 
-INSERT INTO auth.users (id, email, email_confirmed_at) VALUES
-    ('00000000-0000-4000-8000-000000000021', 'verify.employee.user@example.invalid', CURRENT_TIMESTAMP),
-    ('00000000-0000-4000-8000-000000000022', 'verify.employee.no-right@example.invalid', CURRENT_TIMESTAMP),
-    ('00000000-0000-4000-8000-000000000023', 'verify.employee.admin@example.invalid', CURRENT_TIMESTAMP),
-    ('00000000-0000-4000-8000-000000000024', 'verify.employee.superadmin@example.invalid', CURRENT_TIMESTAMP);
+DO $auth_fixture_guard$
+DECLARE
+    fixture_count INTEGER;
+BEGIN
+    SELECT COUNT(*)
+    INTO fixture_count
+    FROM (VALUES
+        ('00000000-0000-4000-8000-000000000021', 'verify.employee.user@example.invalid'),
+        ('00000000-0000-4000-8000-000000000022', 'verify.employee.no-right@example.invalid'),
+        ('00000000-0000-4000-8000-000000000023', 'verify.employee.admin@example.invalid'),
+        ('00000000-0000-4000-8000-000000000024', 'verify.employee.superadmin@example.invalid')
+    ) AS fixture(auth_user_id, email)
+    JOIN auth.users AS existing_user
+      ON existing_user.id = fixture.auth_user_id::UUID
+     AND lower(existing_user.email) = lower(fixture.email);
+
+    IF fixture_count <> 4 THEN
+        RAISE EXCEPTION
+            'Expected 4 pre-seeded Employee Auth fixtures, found %',
+            fixture_count;
+    END IF;
+END;
+$auth_fixture_guard$;
 
 INSERT INTO public.app_user (
     first_name,
