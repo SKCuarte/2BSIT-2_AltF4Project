@@ -15,21 +15,21 @@ This goal summarizes the approved task workbook; it does not add schema, payment
 
 ## Scope and current status
 
-The Sprint 4 milestone contains 30 planned task issues. All 30 issues have an Acceptance Criteria section. Six are closed, two are In Progress, and 22 remain Todo in the issue/board snapshot. The existing Project Board has one additional linked PR card for #241.
+The Sprint 4 milestone contains 30 planned task issues. All 30 issues have an Acceptance Criteria section. In the current workflow snapshot, seven are Done, #172 is In Progress, #190 is In Review, and 21 remain Todo. The existing Project Board has one additional linked PR card for #241.
 
 | Workstream | Issues and planned deliverables | Snapshot |
 | --- | --- | --- |
-| DB Admin | [#140–#145](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/140): sales line amounts/totals; payment balance view; seven-report data queries; audit query; sales child-delete verification; final DB rebuild/backup review. | #140 and #141 are Done with merged PRs #225 and #226. #142 is In Progress with open PR #228; its `verify` check passed, but the PR is not merged. #143–#145 are Todo. |
+| DB Admin | [#140–#145](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/140): sales line amounts/totals; payment balance view; seven-report data queries; audit query; sales child-delete verification; final DB rebuild/backup review. | #140–#142 are Done with merged PRs #225, #226, and #228; their recorded `HOPE migrations / verify` checks passed. #143–#145 are Todo. |
 | Developer | [#154–#161](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/154): Sales list/header, sale detail CRUD with price as of sale date, payments, seven reports, balances, Sales soft-delete/restore, and audit viewer. | All eight are Todo. |
 | UI/UX Designer | [#168–#172](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/168): Sales entry, payment/balance, Reports/audit viewer wireframes, handoff mockups, and final UI review. | #168–#171 are Done. #172 is In Progress; linked PR #241 has changes requested. Its separate board card was moved from Todo to In Progress during this planning-board review. |
 | Tester | [#179–#184](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/179): sale price-as-of-date, payments/balances, all seven reports, end-to-end sales, regression, and final sign-off. | All six are Todo. Do not treat pending test issues or PRs as QA sign-off. |
-| Scrum Master | [#190–#194](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/190): planning, mid-sprint check, release checklist/demo, peer evaluations, final review/retrospective. | All five are Todo before this PR. The existing issues already have assignments; the Scrum Master confirmed these assignments as team-approved. This PR changes no assignees. |
+| Scrum Master | [#190–#194](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/190): planning, mid-sprint check, release checklist/demo, peer evaluations, final review/retrospective. | #190 is In Review with PR #250 linked; #191–#194 are Todo. The Scrum Master confirmed the existing assignments as team-approved. This PR changes no assignees. |
 
 ## Current issue and PR evidence
 
 - The 30-task baseline is [#140–#145](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/140), [#154–#161](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/154), [#168–#172](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/168), [#179–#184](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/179), and [#190–#194](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/190). These existing issues and their acceptance criteria were verified; no task issues or milestone entries were duplicated.
 - [PR #225](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/225) and [PR #226](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/226) are merged. Their database verification and `HOPE migrations / verify` checks passed in the recorded CI runs.
-- [PR #228](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/228) is open for #142. Its `HOPE migrations / verify` check passed, but the PR still needs review and merge before the report queries count as completed work.
+- [PR #228](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/228) is merged for #142. Its `HOPE migrations / verify` check passed. The report queries are completed at the database layer; application/report tests remain in #181 and related Developer work.
 - [PR #241](https://github.com/SKCuarte/2BSIT-2_AltF4Project/pull/241) is open with changes requested for #172. Keep the issue and PR card visible as active work, not complete.
 
 ## Workbook schedule
@@ -79,11 +79,11 @@ These dependencies are derived from issue descriptions and the workbook. They ar
 
 The existing [Sprint 4 board view](https://github.com/users/SKCuarte/2BSIT-2_AltF4Project/projects/1/views/9) already contained all 30 task issues and the linked PR #241 card. The existing GitHub assignments were confirmed by the Scrum Master as team-approved; this PR preserves them and adds no assignees. The Sprint 4 milestone has no due date. No new issue, milestone, or project board was created.
 
-The board's initial planning snapshot had 31 items: six Done, two In Progress, and 23 Todo. This includes 30 task issues plus the separate PR #241 card. #140 and #141 are Done; #142 and #172 are In Progress. PR #241 had changes requested while its card was Todo, so this review moved its card to In Progress. The verified board now has 31 items: six Done, three In Progress, and 22 Todo. Issue #190 is still Todo before this PR is opened; move its existing card to In Review and link the PR, then record the final count below.
+The existing board has 31 items: 30 task issues plus the separate PR #241 card. The initial snapshot had six Done, two In Progress, and 23 Todo. PR #241 had changes requested while its card was Todo, so this review moved its card to In Progress. After PR #228 merged and PR #250 was opened, the board showed seven Done, three In Progress, and 21 Todo. The existing #190 card is linked to PR #250 and is now In Review. The verified post-update board has 31 items: seven Done, two In Progress, one In Review, and 21 Todo. No duplicate card was created.
 
 ## Evidence limits
 
 - The workbook provides relative sprint days, not calendar dates, a capacity baseline, or an approved schedule forecast.
 - Issues #169/#180 explicitly leave payment behavior or access decisions to confirmation. This plan tracks those open points but does not decide them.
-- The current `S4-DBA-03` PR #228 is not merged; its passing `verify` check does not replace required review/merge or application-level report testing.
+- `S4-DBA-03` PR #228 has merged and its `verify` check passed. Application-level report tests in #181 and related Developer work remain outstanding.
 - The task descriptions, existing assignments, milestone, and Project Board were checked on December 9, 2026. Preserve current issue assignments; the Scrum Master confirmed them for this planning snapshot.
