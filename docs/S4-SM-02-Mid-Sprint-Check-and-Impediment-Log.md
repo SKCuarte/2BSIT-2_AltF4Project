@@ -19,7 +19,7 @@ The 30 planned Sprint 4 task issues currently show **7 Done, 1 In Progress, 1 In
 | Developer | #154–#161 are Todo. |
 | UI/UX Designer | #168–#171 are Done. #172 is In Progress with PR #241, which has changes requested. |
 | Tester | #179–#184 are Todo. No Sprint 4 Tester issue is closed; do not treat planned or open test work as sign-off. |
-| Scrum Master | #190 is In Review with PR #250. #191 is the current Todo issue. #192–#194 are Todo. |
+| Scrum Master | #190 is In Review with PR #250. #191 is In Progress with draft PR #251 linked. #192–#194 are Todo. |
 
 Issue #200 is a separate cross-sprint P0 schema blocker in the Sprint 3 milestone, not part of the 30-task Sprint 4 denominator. It remains open and Todo, assigned to `johnelijah0322-dev`.
 
@@ -55,7 +55,7 @@ These are evidence-based prompts for the check-in, not agreed action items. Conf
 
 ## Board update
 
-The existing [Sprint 4 board](https://github.com/users/SKCuarte/2BSIT-2_AltF4Project/projects/1/views/9) contains the Sprint 4 issues; no duplicate board or task card was created. Before this draft PR, #191 was Todo. After opening it, move the existing #191 card to In Progress and link this PR. Keep it In Progress and this PR in Draft until the actual check-in and decision confirmations are recorded. Update the board counts in this document after that transition.
+The existing [Sprint 4 board](https://github.com/users/SKCuarte/2BSIT-2_AltF4Project/projects/1/views/9) contains the Sprint 4 issues; no duplicate board or task card was created. The #191 card is now In Progress and linked to draft PR #251. The live board has 31 cards: 7 Done, 3 In Progress, 1 In Review, and 20 Todo. Keep #191 In Progress and this PR in Draft until the actual check-in and decision confirmations are recorded.
 
 ## Evidence limits
 
