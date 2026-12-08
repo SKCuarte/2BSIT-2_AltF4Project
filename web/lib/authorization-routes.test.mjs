@@ -1078,7 +1078,7 @@ test("Department UI exposes each action independently and keeps Restore administ
     active,
     { mode: "create", department_code: "IT", department_name: "" }
   );
-  assert.match(departmentForm, /maxLength="3"/);
+  assert.match(departmentForm, /maxLength="5"/);
   assert.match(departmentForm, /placeholder="e\.g\. IT"/);
   assert.doesNotMatch(departmentForm, /Up to 3 characters|Enter the department name/);
 
