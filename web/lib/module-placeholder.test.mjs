@@ -30,6 +30,62 @@ function renderModulePage(access, slug = "sales") {
     "@/components/product-list": {
       ProductList: ({ role }) => React.createElement("section", null, `Product list for ${role}`),
     },
+    "@/components/department-list": {
+      DepartmentList: ({
+        role,
+        canAddDepartment,
+        canEditDepartment,
+        canDeleteDepartment,
+        canRestoreDepartment,
+      }) => React.createElement(
+        "section",
+        {
+          "data-role": role,
+          "data-add": String(canAddDepartment),
+          "data-edit": String(canEditDepartment),
+          "data-delete": String(canDeleteDepartment),
+          "data-restore": String(canRestoreDepartment),
+        },
+        `Department list for ${role}`
+      ),
+    },
+    "@/components/employee-list": {
+      EmployeeList: ({ role }) =>
+        React.createElement("section", { "data-employee-role": role }, `Employee list for ${role}`),
+    },
+    "@/components/job-list": {
+      JobList: ({
+        role,
+        canAddJob,
+        canEditJob,
+        canDeleteJob,
+        canRestoreJob,
+      }) =>
+        React.createElement(
+          "section",
+          {
+            "data-role": role,
+            "data-can-add": String(canAddJob),
+            "data-can-edit": String(canEditJob),
+            "data-can-delete": String(canDeleteJob),
+            "data-can-restore": String(canRestoreJob),
+          },
+          "Job list"
+        ),
+    },
+    "@/components/hr-submodule-navigation": {
+      HRSubmoduleRedirect: ({ authUserId, accessibleSubmodules }) =>
+        React.createElement(
+          "section",
+          {
+            "data-auth-user-id": authUserId,
+            "data-accessible-submodules": accessibleSubmodules.join(","),
+          },
+          "Opening Human Resources"
+        ),
+      HRSubmoduleVisitTracker: ({ slug }) =>
+        React.createElement("span", { "data-hr-visit": slug }),
+    },
     "@/lib/dashboard-policy.mjs": dashboardPolicy,
     "@/lib/require-right": { getDashboardAccess: async () => access },
   };
@@ -126,6 +182,153 @@ test("Product module renders the Product list for an assigned user", async () =>
 
   assert.match(html, /Product list for User/);
   assert.doesNotMatch(html, /Module operations and reports are not implemented yet\./);
+});
+
+test("Department module-only access is view-only and each action grant stays independent", async () => {
+  const catalogue = [
+    { id: "1", module: "DEPARTMENT", action: "ADD_DEPARTMENT", label: "Add Department" },
+    { id: "2", module: "DEPARTMENT", action: "EDIT_DEPARTMENT", label: "Edit Department" },
+    { id: "3", module: "DEPARTMENT", action: "DELETE_DEPARTMENT", label: "Delete Department" },
+  ];
+  const moduleOnlyPage = await renderModulePage({
+    status: "ok",
+    role: "User",
+    catalogue,
+    grants: [],
+    moduleGrants: ["DEPARTMENT"],
+  }, "departments");
+  const moduleOnlyHtml = require("react-dom/server").renderToStaticMarkup(moduleOnlyPage);
+  assert.match(moduleOnlyHtml, /Department list for User/);
+  assert.match(moduleOnlyHtml, /data-add="false"/);
+  assert.match(moduleOnlyHtml, /data-edit="false"/);
+  assert.match(moduleOnlyHtml, /data-delete="false"/);
+  assert.match(moduleOnlyHtml, /data-restore="false"/);
+
+  const editOnlyPage = await renderModulePage({
+    status: "ok",
+    role: "User",
+    catalogue,
+    grants: [catalogue[1]],
+  }, "departments");
+  const editOnlyHtml = require("react-dom/server").renderToStaticMarkup(editOnlyPage);
+  assert.match(editOnlyHtml, /data-add="false"/);
+  assert.match(editOnlyHtml, /data-edit="true"/);
+  assert.match(editOnlyHtml, /data-delete="false"/);
+});
+
+test("Employee list and Jobs implementation require HR module access", async () => {
+  const catalogue = [
+    { id: "job", module: "HR", action: "ADD_JOB", label: "Add Job" },
+    { id: "employee", module: "HR", action: "ADD_EMPLOYEE", label: "Add Employee" },
+    { id: "department", module: "DEPARTMENT", action: "ADD_DEPARTMENT", label: "Add Department" },
+  ];
+
+  const employeePage = await renderModulePage({
+    status: "ok",
+    role: "User",
+    authUserId: "auth-user",
+    catalogue,
+    grants: [],
+    moduleGrants: ["HR"],
+  }, "employees");
+  const employeeHtml = require("react-dom/server").renderToStaticMarkup(employeePage);
+  assert.match(employeeHtml, /Employee list for User/);
+  assert.match(employeeHtml, /data-hr-visit="employees"/);
+  assert.doesNotMatch(employeeHtml, /Employees functionality is not implemented yet\./);
+
+  const jobsPage = await renderModulePage({
+    status: "ok",
+    role: "User",
+    authUserId: "auth-user",
+    catalogue,
+    grants: [],
+    moduleGrants: ["HR"],
+  }, "jobs");
+  const jobsHtml = require("react-dom/server").renderToStaticMarkup(jobsPage);
+  assert.match(jobsHtml, /<section[^>]*data-role="User"/);
+  assert.match(jobsHtml, /data-can-add="false"/);
+  assert.match(jobsHtml, /data-can-edit="false"/);
+  assert.match(jobsHtml, /data-can-delete="false"/);
+  assert.match(jobsHtml, /data-can-restore="false"/);
+  assert.match(jobsHtml, /data-hr-visit="jobs"/);
+});
+
+test("HR and Department module access cannot authorize each other’s submodules", async () => {
+  const catalogue = [
+    { id: "job", module: "HR", action: "ADD_JOB", label: "Add Job" },
+    { id: "department", module: "DEPARTMENT", action: "ADD_DEPARTMENT", label: "Add Department" },
+  ];
+
+  await assert.rejects(
+    () => renderModulePage({
+      status: "ok",
+      role: "User",
+      catalogue,
+      grants: [],
+      moduleGrants: ["DEPARTMENT"],
+    }, "employees"),
+    /REDIRECT:\/no-access/
+  );
+  await assert.rejects(
+    () => renderModulePage({
+      status: "ok",
+      role: "User",
+      catalogue,
+      grants: [],
+      moduleGrants: ["HR"],
+    }, "departments"),
+    /REDIRECT:\/no-access/
+  );
+});
+
+test("Human Resources parent renders a resolver limited to current submodule access", async () => {
+  const catalogue = [
+    { id: "job", module: "HR", action: "ADD_JOB", label: "Add Job" },
+    { id: "department", module: "DEPARTMENT", action: "ADD_DEPARTMENT", label: "Add Department" },
+  ];
+  const page = await renderModulePage({
+    status: "ok",
+    role: "User",
+    authUserId: "auth-user",
+    catalogue,
+    grants: [],
+    moduleGrants: ["HR"],
+  }, "human-resources");
+
+  const html = require("react-dom/server").renderToStaticMarkup(page);
+
+  assert.match(html, /data-auth-user-id="auth-user"/);
+  assert.match(html, /data-accessible-submodules="employees,jobs"/);
+});
+
+test("Department-only access cannot enter the Human Resources parent", async () => {
+  await assert.rejects(
+    () => renderModulePage({
+      status: "ok",
+      role: "User",
+      catalogue: [
+        { id: "department", module: "DEPARTMENT", action: "ADD_DEPARTMENT", label: "Add Department" },
+      ],
+      grants: [],
+      moduleGrants: ["DEPARTMENT"],
+    }, "human-resources"),
+    /REDIRECT:\/no-access/
+  );
+});
+
+test("Human Resources parent is denied when none of its submodules are accessible", async () => {
+  await assert.rejects(
+    () => renderModulePage({
+      status: "ok",
+      role: "User",
+      catalogue: [
+        { id: "customer", module: "CUSTOMER", action: "ADD", label: "Add Customer" },
+      ],
+      grants: [],
+      moduleGrants: [],
+    }, "human-resources"),
+    /REDIRECT:\/no-access/
+  );
 });
 
 test("unauthenticated module access redirects to sign in", async () => {

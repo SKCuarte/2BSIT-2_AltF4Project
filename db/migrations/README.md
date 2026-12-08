@@ -10,6 +10,27 @@ token redemption around the external Supabase Auth password update; `024` extend
 rejection notices, snapshots registered recipients, and allows unverified manual registrations to be approved
 using the email setup link as the verification step.
 
+Migration `001_hope_base_structure.sql` protects employee, department, and job rows with
+`RESTRICT` foreign keys from `JOBHISTORY` and `SALES`; inactive history remains a
+reference and must not be physically removed. Setting these parent records to `Inactive`
+does not delete or rewrite their children. Migration `003_user_management.sql` separately
+keeps `app_user.employee_id` optional with `ON DELETE SET NULL`, without weakening the
+`JOBHISTORY` or `SALES` restrictions. Run
+`db/verification/employee_department_job_delete_verification.sql` to verify these rules
+using disposable fixtures that are rolled back. No new schema migration is needed
+because the existing forward migrations already enforce the required behavior.
+
+Migration `003_user_management.sql` already defines `app_user.employee_id` as the
+canonical optional one-to-one employee link: it is nullable, references
+`public."EMPLOYEE"(employee_id)`, and is unique across `app_user` rows. Migration 004's
+`app_user.auth_user_id` remains a separate required unique FK to `auth.users(id)`.
+`SALES.employee_id` is a separate salesperson relationship to `EMPLOYEE`; do not add an
+`empno` column or use either identity as a substitute for `app_user.employee_id`.
+`db/verification/app_user_employee_link_verification.sql` tests valid and NULL links,
+foreign-key and uniqueness rejection, and confirms the existing status/stamp behavior
+without changing or deleting persistent records. It runs in a transaction and rolls back
+its disposable fixtures.
+
 Migration `031_active_customer_product_views.sql` creates the active Customer and Product views and
 lookup indexes. Migration `032_active_view_role_permissions.sql` applies the approved-role and module-right
 access rules to those views, denies direct table access to `anon` and `authenticated`, and preserves
@@ -32,16 +53,17 @@ The function is security-invoker and executable only by `service_role`. Run
 `db/verification/employee_current_job_verification.sql` to verify date boundaries, future
 and inactive history, inactive catalog entries, the no-history result, and access.
 
-Migration `036_sales_line_amounts.sql` updates `public.get_product_price_as_of` so
+Migration `043_sales_line_amounts.sql` updates `public.get_product_price_as_of` so
 historical prices remain resolvable for currently inactive products, then creates the
 `public.sales_line_amounts` view. The view returns each line with its effective price,
-derived amount, sale total, and sale/line/product/price-history statuses. It keeps all
-statuses in the result for report-level visibility rules and returns a NULL sale total
-when any line lacks a resolved price. Run
+derived amount, sale total, and sale/line/product/price-history statuses. It returns all
+lines for report-level visibility rules, but `sale_total` includes only Active sales-detail
+rows; it is NULL when any Active line lacks a resolved price and zero when there are no
+Active lines. `unresolved_price_line_count` counts only unresolved Active lines. Run
 `db/verification/sales_line_amounts_verification.sql` to verify historical and inactive
 prices, multiple sale lines, and missing applicable prices.
 
-Migration `037_sale_payment_balances.sql` creates the server-only
+Migration `044_sale_payment_balances.sql` creates the server-only
 `public.sale_payment_balances` view. It returns one row per sale, rounds the derived
 sale total, active payments, and balance to two decimals, preserves overpayments as
 negative balances, and includes each linked payment's status in `linked_payments`.
@@ -51,6 +73,34 @@ NULL `sale_id`; consumers can identify unapplied payments with:
 `SELECT payment_id, payment_date, payment_amount, status FROM public."PAYMENT" WHERE sale_id IS NULL;`
 Run `db/verification/sale_payment_balances_verification.sql` to verify unpaid,
 partially paid, fully paid, overpaid, inactive, and unlinked payment cases and access.
+
+Migration `038_jobhistory_active_effective_date.sql` adds the partial unique index
+`uq_jobhistory_active_employee_effective_date`, enforcing at most one Active
+`JOBHISTORY` row per employee and effective date. It does not change the existing primary
+key, which continues to reject repeated `(employee_id, job_id, effective_date)` tuples
+regardless of status. Inactive rows are retained and are excluded from the new index; a
+different job may therefore be made active on an inactive row's date. Different employees
+may also have active rows on the same date.
+
+Before creating the index, the migration reports any pre-existing conflicts and aborts
+without changing rows or adding the index. To inspect conflicts, use:
+
+```sql
+SELECT employee_id, effective_date, array_agg(job_id ORDER BY job_id) AS active_job_ids
+FROM public."JOBHISTORY"
+WHERE status = 'Active'
+GROUP BY employee_id, effective_date
+HAVING COUNT(*) > 1
+ORDER BY employee_id, effective_date;
+```
+
+Do not delete rows or silently change job/date keys. The DBA must review each conflict
+with the data owner, obtain an approved disposition, and only then mark superseded records
+Inactive with an accurate stamp, preserving the original history rows. Rerun the conflict
+query and apply the migration only after no conflicting Active groups remain. The CI
+baseline contains no such conflicts. `db/verification/jobhistory_active_effective_date_verification.sql`
+checks duplicate rejection, different-employee allowance, inactive-date reuse, and the
+unchanged primary-key behavior inside a rolled-back transaction.
 
 The effective-rights migrations originally proposed in #107 are present on main. Migration `021` grants
 eligible Admins implicit active rights, so `032_active_view_role_permissions.sql` uses the current

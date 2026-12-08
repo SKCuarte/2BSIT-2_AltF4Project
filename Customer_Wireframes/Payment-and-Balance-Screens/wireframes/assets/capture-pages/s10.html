@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unpaid, Partially Paid, and Paid States · Hope, Inc.</title><link rel="stylesheet" href="../../payment-balance.css"></head>
+<body><div class="app-shell"><aside class="sidebar" aria-label="Hope, Inc. wireframe navigation"><a class="brand" href="#" aria-label="Hope, Inc. design reference"><span class="brand-mark">H</span><span>HOPE, INC.<small>ERP WIREFRAMES</small></span></a><div class="side-label">PAYMENTS &amp; BALANCES</div><nav class="primary-nav" aria-label="Wireframe screens"><a href="#"><span class="nav-number">01</span>Payment overview</a><a href="#"><span class="nav-number">02</span>Customer balances</a><a href="#"><span class="nav-number">03</span>Customer detail</a><a href="#"><span class="nav-number">04</span>Payment entry</a><a href="#"><span class="nav-number">05</span>Sale selected</a><a href="#"><span class="nav-number">06</span>Validation states</a><a href="#"><span class="nav-number">07</span>Payment history</a><a href="#"><span class="nav-number">08</span>Transaction detail</a><a href="#"><span class="nav-number">09</span>Customer summary</a><a href="#"><span class="nav-number">10</span>Payment states</a><a href="#"><span class="nav-number">11</span>Unresolved scenarios</a></nav><div class="sidebar-note"><span class="status-dot"></span>Static design reference<small>Illustrative records only</small></div></aside><div class="app-main">
+<header class="topbar"><div class="topbar-context"><span class="mobile-brand">HOPE, INC.</span><span class="crumb">Sprint 4</span><span class="crumb-sep">/</span><strong>Payment &amp; balance wireframes</strong></div><span class="user-chip"><span class="avatar">D</span><span>Design reference</span></span></header>
+<main class="prototype"><section class="screen-frame" id="s10" aria-labelledby="title-10">
+        <div class="frame-caption"><div><span class="screen-number">SCREEN 10</span><h2 id="title-10">Unpaid, Partially Paid, and Paid States</h2><p>Compare the three required states using the same sale, payments, and balance values.</p></div><span class="sample-tag">STATUS EXAMPLES</span></div>
+        <div class="workbench">
+          <div class="page-heading"><div><p class="eyebrow">Sales <span>/</span> Payment states</p><h3>Transaction payment states</h3><p class="muted">Text labels accompany status colors so the state does not rely on color alone.</p></div><span class="flag flag-proposed">PROPOSED — NOT APPROVED</span></div>
+          <div class="state-grid">
+            <article class="state-card state-unpaid"><div class="state-card-top"><span class="status-tag status-unpaid">Unpaid</span><span class="id">T-003</span></div><h4>Initech LLC</h4><dl><div><dt>Original sale amount</dt><dd>$510.00</dd></div><div><dt>Total payments applied</dt><dd>$0.00</dd></div><div class="state-balance"><dt>Outstanding balance</dt><dd>$510.00</dd></div></dl><p>No applicable payment records are shown in this example.</p></article>
+            <article class="state-card state-partial-card"><div class="state-card-top"><span class="status-tag status-partial">Partially paid</span><span class="id">T-002</span></div><h4>Globex Industries</h4><dl><div><dt>Original sale amount</dt><dd>$140.00</dd></div><div><dt>Total payments applied</dt><dd>$45.00</dd></div><div class="state-balance"><dt>Outstanding balance</dt><dd>$95.00</dd></div></dl><p>Payments are below the sale amount and the balance remains above zero.</p></article>
+            <article class="state-card state-paid-card"><div class="state-card-top"><span class="status-tag status-paid">Paid</span><span class="id">T-001</span></div><h4>Acme Corporation</h4><dl><div><dt>Original sale amount</dt><dd>$234.50</dd></div><div><dt>Total payments applied</dt><dd>$234.50</dd></div><div class="state-balance"><dt>Outstanding balance</dt><dd>$0.00</dd></div></dl><p>Applicable payments equal the sale amount in this example.</p></article>
+          </div>
+          <section class="panel">
+            <div class="panel-heading"><div><h4>Proposed status derivation</h4><p>Status is derived from transaction amounts; it is not a stored or editable payment field.</p></div><span class="flag flag-confirm">REQUIRES CONFIRMATION</span></div>
+            <div class="derivation-grid">
+              <div><span class="status-tag status-unpaid">Unpaid</span><p>No applicable payments; outstanding balance equals the sale amount.</p></div>
+              <div><span class="status-tag status-partial">Partially paid</span><p>Payments are greater than zero and below the sale amount; balance remains above zero.</p></div>
+              <div><span class="status-tag status-paid">Paid</span><p>Payments equal the sale amount; outstanding balance is zero.</p></div>
+            </div>
+            <p class="small muted">A negative balance is not labeled Paid in this proposal. Overpayment labeling and any customer-credit meaning remain unresolved.</p>
+          </section>
+        </div>
+      </section></main></div></div></body></html>
