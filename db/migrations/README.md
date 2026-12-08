@@ -59,7 +59,7 @@ historical prices remain resolvable for currently inactive products, then create
 derived amount, sale total, and sale/line/product/price-history statuses. It returns all
 lines for report-level visibility rules, but `sale_total` includes only Active sales-detail
 rows; it is NULL when any Active line lacks a resolved price and zero when there are no
-Active lines. Run
+Active lines. `unresolved_price_line_count` counts only unresolved Active lines. Run
 `db/verification/sales_line_amounts_verification.sql` to verify historical and inactive
 prices, multiple sale lines, and missing applicable prices.
 

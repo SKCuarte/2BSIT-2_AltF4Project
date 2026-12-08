@@ -77,12 +77,15 @@ SELECT
             0
         )
     END AS sale_total,
-    COUNT(*) FILTER (WHERE resolved_unit_price IS NULL)
+    COUNT(*) FILTER (
+        WHERE sale_line_status = 'Active'
+          AND resolved_unit_price IS NULL
+    )
         OVER (PARTITION BY sale_id) AS unresolved_price_line_count
 FROM priced_lines;
 
 COMMENT ON VIEW public.sales_line_amounts
-IS 'Derived sales lines priced by the latest PRICEHIST row effective on the sale date. Returns all statuses, but sale_total includes only Active sales-detail rows and is NULL when an Active line has no resolved price.';
+IS 'Derived sales lines priced by the latest PRICEHIST row effective on the sale date. Returns all statuses, but sale_total includes only Active sales-detail rows and is NULL when an Active line has no resolved price; unresolved_price_line_count counts only unresolved Active lines.';
 
 REVOKE ALL ON FUNCTION public.get_product_price_as_of(VARCHAR, DATE)
     FROM PUBLIC;

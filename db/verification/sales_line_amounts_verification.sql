@@ -78,6 +78,7 @@ BEGIN
     IF inactive_missing_line.sale_line_status <> 'Inactive'
        OR inactive_missing_line.resolved_unit_price IS NOT NULL
        OR inactive_missing_line.line_amount IS NOT NULL
+       OR inactive_missing_line.unresolved_price_line_count <> 0
        OR inactive_missing_line.sale_total <> 15.00 THEN
         RAISE EXCEPTION 'Inactive missing-price line affected the Active-only sale total: %',
             row_to_json(inactive_missing_line);
