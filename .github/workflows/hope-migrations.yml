@@ -198,6 +198,9 @@ jobs:
       - name: Verify seed counts
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/seed_verification.sql
 
+      - name: Verify HR demo data
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hr_demo_data_verification.sql
+
       - name: Check committed SQL for secrets
         run: node db/scripts/check-sql-secrets.js --all
 
