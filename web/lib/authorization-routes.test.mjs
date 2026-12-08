@@ -279,6 +279,12 @@ test("module API proxy checks authenticated roles, grants, account state, and ma
     ["Department User cannot restore", { includeDepartment: true, grantActions: ["DEPARTMENT_DELETE"] }, "/api/departments/D01", "PATCH", 403],
     ["Department Admin can restore", { role: "Admin", hasGrant: false, includeDepartment: true }, "/api/departments/D01", "PATCH", 200],
     ["Department Superadmin can restore", { role: "Superadmin", hasGrant: false, includeDepartment: true }, "/api/departments/D01", "PATCH", 200],
+    ["HR module access permits Employee list API", { includeHR: true, hasGrant: false, moduleGrants: ["HR"] }, "/api/employees", "GET", 200],
+    ["HR module access does not permit Employee writes", { includeHR: true, hasGrant: false, moduleGrants: ["HR"] }, "/api/employees", "POST", 403],
+    ["Users cannot request inactive Employees", { includeHR: true, hasGrant: false, moduleGrants: ["HR"] }, "/api/employees?deletion=inactive", "GET", 403],
+    ["Users cannot request all Employees", { includeHR: true, hasGrant: false, moduleGrants: ["HR"] }, "/api/employees?deletion=all", "GET", 403],
+    ["Admin retains Employee list access", { role: "Admin", includeHR: true, hasGrant: false }, "/api/employees", "GET", 200],
+    ["Superadmin retains Employee list access", { role: "Superadmin", includeHR: true, hasGrant: false }, "/api/employees", "GET", 200],
   ];
   for (const [label, options, path, method, expected] of cases) {
     await t.test(label, async () => {
@@ -1231,6 +1237,14 @@ test("Dashboard module page maps role grants to Customer, Product, and Price His
           "data-can-restore": String(canRestoreDepartment),
         },
         "Department Management"
+      ),
+  };
+  imports["@/components/employee-list"] = {
+    EmployeeList: ({ role }) =>
+      React.createElement(
+        "section",
+        { "data-employee-list": "true", "data-role": role },
+        "Employee Management"
       ),
   };
   imports["@/components/job-list"] = {
