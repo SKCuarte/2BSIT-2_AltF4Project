@@ -59,6 +59,7 @@ const JOB_ACTIONS = [
 const EMPLOYEE_ACTIONS = [
   { action: "ADD_EMPLOYEE", label: "Add Employee" },
   { action: "EDIT_EMPLOYEE", label: "Edit Employee" },
+  { action: "DELETE_EMPLOYEE", label: "Delete Employee" },
 ];
 
 export function hasJobModuleAccess(access) {
@@ -252,9 +253,21 @@ export function routeRequirement(pathname, method) {
   }
 
   if (/^\/api\/employees\/[^/]+$/.test(pathname)) {
-    return method === "PUT"
-      ? { module: "HR", action: "EDIT_EMPLOYEE", unsupported: false }
-      : { module: "HR", unsupported: true };
+    if (method === "PUT") {
+      return { module: "HR", action: "EDIT_EMPLOYEE", unsupported: false };
+    }
+    if (method === "DELETE") {
+      return { module: "HR", action: "DELETE_EMPLOYEE", unsupported: false };
+    }
+    if (method === "PATCH") {
+      return {
+        module: "HR",
+        action: "DELETE_EMPLOYEE",
+        adminOnly: true,
+        unsupported: false,
+      };
+    }
+    return { module: "HR", unsupported: true };
   }
 
   if (pathname === "/api/jobs" && ["GET", "HEAD", "POST", "PUT"].includes(method)) {

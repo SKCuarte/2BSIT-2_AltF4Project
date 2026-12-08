@@ -91,6 +91,10 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
     hasEmployeeRight(access, "ADD_EMPLOYEE");
   const canEditEmployee = access.status === "ok" &&
     hasEmployeeRight(access, "EDIT_EMPLOYEE");
+  const canDeleteEmployee = access.status === "ok" &&
+    hasEmployeeRight(access, "DELETE_EMPLOYEE");
+  const canRestoreEmployee = access.status === "ok" &&
+    (access.role === "Admin" || access.role === "Superadmin");
   const canDeleteJob = access.status === "ok" &&
     hasJobRight(access, "DELETE_JOB");
   const canRestoreJob = access.status === "ok" &&
@@ -131,6 +135,8 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
               role={access.role}
               canAddEmployee={canAddEmployee}
               canEditEmployee={canEditEmployee}
+              canDeleteEmployee={canDeleteEmployee}
+              canRestoreEmployee={canRestoreEmployee}
             />
           </>
         ) : hrSubmodule?.slug === "jobs" ? (

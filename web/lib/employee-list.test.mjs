@@ -70,7 +70,7 @@ const employeeRows = [
   },
 ];
 
-function createRoute(role = "Admin", authorized = true) {
+function createRoute(role = "Admin", authorized = true, dataRows = employeeRows) {
   const queryCalls = [];
   const imports = {
     "next/server": { NextResponse },
@@ -117,7 +117,7 @@ function createRoute(role = "Admin", authorized = true) {
                     return Promise.resolve(this.result());
                   },
                   result() {
-                    const rows = employeeRows
+                    const rows = dataRows
                       .filter((row) =>
                         this.filters.every(([column, value]) => row[column] === value)
                       )
@@ -167,6 +167,9 @@ function createMutationRoute({
   authorized = true,
   authUserId = "employee-actor-id",
   initialRows = [],
+  rights = ["ADD_EMPLOYEE", "EDIT_EMPLOYEE", "DELETE_EMPLOYEE"],
+  transitionError = null,
+  relatedRecords = [],
 } = {}) {
   const rows = new Map(initialRows.map((row) => [row.empno, { ...row }]));
   const calls = [];
@@ -174,6 +177,43 @@ function createMutationRoute({
     async rpc(name, args) {
       const call = { operation: "rpc", name, args };
       calls.push(call);
+      if (name === "manage_employee_transition") {
+        if (transitionError) {
+          return {
+            data: null,
+            error: transitionError,
+          };
+        }
+        const current = rows.get(args.p_empno);
+        if (!current) return { data: false, error: null };
+        if (
+          args.p_action === "DELETE" &&
+          current.status === "Active" &&
+          current.is_deleted === false
+        ) {
+          rows.set(args.p_empno, {
+            ...current,
+            status: "Inactive",
+            is_deleted: true,
+            stamp: "DELETE test",
+          });
+          return { data: true, error: null };
+        }
+        if (
+          args.p_action === "RESTORE" &&
+          current.status === "Inactive" &&
+          current.is_deleted === true
+        ) {
+          rows.set(args.p_empno, {
+            ...current,
+            status: "Active",
+            is_deleted: false,
+            stamp: "RESTORE test",
+          });
+          return { data: true, error: null };
+        }
+        return { data: false, error: null };
+      }
       if (args.p_action === "ADD") {
         if (rows.has(args.p_empno)) {
           return { data: null, error: { code: "23505" } };
@@ -303,7 +343,13 @@ function createMutationRoute({
   const imports = {
     "next/server": { NextResponse },
     "@/lib/require-right": {
-      requireEmployeeRight: async () => authorized
+      requireEmployeeRight: async (action) =>
+        authorized &&
+        (
+          role === "Admin" ||
+          role === "Superadmin" ||
+          rights.includes(action)
+        )
         ? { status: "ok", role, admin, authUserId }
         : { status: "forbidden" },
       requireHRModuleAccess: async () => ({ status: "forbidden" }),
@@ -315,6 +361,7 @@ function createMutationRoute({
     item: loadModule("app/api/employees/[employeeNumber]/route.ts", imports),
     calls,
     rows,
+    relatedRecords,
   };
 }
 
@@ -360,6 +407,7 @@ function employeePayload(row) {
     sep_date: row.sepdate ?? "",
     status: row.status,
     stamp: row.stamp,
+    is_deleted: row.is_deleted,
   };
 }
 
@@ -397,6 +445,29 @@ test("Employee API searches employee number, first name, and last name with stat
   assert.deepEqual((await combinedFilter.json()).employees, []);
 });
 
+test("Employee API preserves raw status and deletion flags in inactive and all results", async () => {
+  const inconsistentRows = [
+    { ...employeeRows[0], status: "Inactive", is_deleted: false },
+    { ...employeeRows[1], status: "Active", is_deleted: true },
+  ];
+  const { route } = createRoute("Admin", true, inconsistentRows);
+
+  for (const deletion of ["inactive", "all"]) {
+    const response = await route.GET(
+      new Request(`http://localhost/api/employees?deletion=${deletion}`)
+    );
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.deepEqual(
+      result.employees.map(({ status, is_deleted }) => [status, is_deleted]),
+      [
+        ["Inactive", false],
+        ["Active", true],
+      ]
+    );
+  }
+});
+
 test("Employee API restricts Users to active rows and omits administrative fields", async () => {
   const { route, queryCalls } = createRoute("User");
   const response = await route.GET(
@@ -410,6 +481,7 @@ test("Employee API restricts Users to active rows and omits administrative field
   assert.equal("counts" in result, false);
   assert.equal("status" in result.employees[0], false);
   assert.equal("stamp" in result.employees[0], false);
+  assert.equal("is_deleted" in result.employees[0], false);
   assert.ok(queryCalls.some((call) =>
     call.type === "select" &&
     call.columns === "empno,lastname,firstname,gender,birthdate,hiredate,sepdate"
@@ -491,6 +563,47 @@ test("Employee API validates dates and Separation Date ordering before writing",
   assert.match(result.fieldErrors.birthdate, /valid Birth Date/);
   assert.match(result.fieldErrors.sep_date, /earlier than Hire Date/);
   assert.equal(calls.some((call) => call.operation === "insert"), false);
+});
+
+test("Separation Date can be added, changed, and cleared independently of deletion state", async () => {
+  const { collection, item, rows } = createMutationRoute();
+  const created = await collection.POST(
+    new Request("http://localhost/api/employees", {
+      method: "POST",
+      body: JSON.stringify({
+        ...validEmployeeInput,
+        sep_date: "2024-12-01",
+      }),
+    })
+  );
+  assert.equal(created.status, 201);
+  assert.equal(rows.get("E-004").sepdate, "2024-12-01");
+  assert.equal(rows.get("E-004").status, "Active");
+  assert.equal(rows.get("E-004").is_deleted, false);
+
+  const changed = await item.PUT(
+    new Request("http://localhost/api/employees/E-004", {
+      method: "PUT",
+      body: JSON.stringify({ sep_date: "2025-01-15" }),
+    }),
+    { params: Promise.resolve({ employeeNumber: "E-004" }) }
+  );
+  assert.equal(changed.status, 200);
+  assert.equal(rows.get("E-004").sepdate, "2025-01-15");
+  assert.equal(rows.get("E-004").status, "Active");
+  assert.equal(rows.get("E-004").is_deleted, false);
+
+  const cleared = await item.PUT(
+    new Request("http://localhost/api/employees/E-004", {
+      method: "PUT",
+      body: JSON.stringify({ sep_date: "" }),
+    }),
+    { params: Promise.resolve({ employeeNumber: "E-004" }) }
+  );
+  assert.equal(cleared.status, 200);
+  assert.equal(rows.get("E-004").sepdate, null);
+  assert.equal(rows.get("E-004").status, "Active");
+  assert.equal(rows.get("E-004").is_deleted, false);
 });
 
 test("Employee API rejects duplicate Employee Numbers before insert", async () => {
@@ -694,6 +807,220 @@ test("Employee write API rejects callers without the corresponding right", async
   assert.equal(calls.length, 0);
 });
 
+test("Employee delete and restore use the authenticated transition RPC without changing related data or Separation Date", async () => {
+  const current = {
+    ...employeeRows[0],
+    sepdate: "2024-12-01",
+    status: "Active",
+    is_deleted: false,
+  };
+  const relatedRecords = [
+    { type: "jobhistory", empno: "E-001", is_deleted: true },
+    { type: "sales", empno: "E-001", is_deleted: true },
+  ];
+  const originalRelatedRecords = structuredClone(relatedRecords);
+  const { item, calls, rows } = createMutationRoute({
+    initialRows: [current],
+    relatedRecords,
+  });
+  const context = { params: Promise.resolve({ employeeNumber: "E-001" }) };
+  const deleted = await item.DELETE(
+    new Request("http://localhost/api/employees/E-001", {
+      method: "DELETE",
+    }),
+    context
+  );
+
+  assert.equal(deleted.status, 200);
+  assert.deepEqual(await deleted.json(), { employee_number: "E-001" });
+  assert.equal(rows.has("E-001"), true);
+  assert.equal(rows.get("E-001").status, "Inactive");
+  assert.equal(rows.get("E-001").is_deleted, true);
+  assert.equal(rows.get("E-001").sepdate, "2024-12-01");
+  assert.deepEqual(relatedRecords, originalRelatedRecords);
+
+  const deleteCall = calls.find(
+    (call) => call.name === "manage_employee_transition"
+  );
+  assert.deepEqual(deleteCall.args, {
+    p_action: "DELETE",
+    p_empno: "E-001",
+    p_actor_auth_user_id: "employee-actor-id",
+  });
+
+  const restored = await item.PATCH(
+    new Request("http://localhost/api/employees/E-001", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ is_deleted: false }),
+    }),
+    context
+  );
+  assert.equal(restored.status, 200);
+  assert.deepEqual(await restored.json(), { employee_number: "E-001" });
+  assert.equal(rows.has("E-001"), true);
+  assert.equal(rows.get("E-001").status, "Active");
+  assert.equal(rows.get("E-001").is_deleted, false);
+  assert.equal(rows.get("E-001").sepdate, "2024-12-01");
+  assert.deepEqual(relatedRecords, originalRelatedRecords);
+  assert.equal(calls.at(-1).args.p_action, "RESTORE");
+  assert.equal(calls.at(-1).args.p_actor_auth_user_id, "employee-actor-id");
+});
+
+test("Employee delete requires EMPLOYEE_DELETE and Users cannot restore", async () => {
+  const current = {
+    ...employeeRows[0],
+    status: "Active",
+    is_deleted: false,
+  };
+  const context = { params: Promise.resolve({ employeeNumber: "E-001" }) };
+  const noDeleteRight = createMutationRoute({
+    role: "User",
+    rights: ["ADD_EMPLOYEE", "EDIT_EMPLOYEE"],
+    initialRows: [current],
+  });
+  const deniedDelete = await noDeleteRight.item.DELETE(
+    new Request("http://localhost/api/employees/E-001", {
+      method: "DELETE",
+    }),
+    context
+  );
+  assert.equal(deniedDelete.status, 403);
+  assert.equal(noDeleteRight.calls.length, 0);
+
+  const userWithDeleteRight = createMutationRoute({
+    role: "User",
+    rights: ["DELETE_EMPLOYEE"],
+    initialRows: [current],
+  });
+  const allowedDelete = await userWithDeleteRight.item.DELETE(
+    new Request("http://localhost/api/employees/E-001", {
+      method: "DELETE",
+    }),
+    context
+  );
+  assert.equal(allowedDelete.status, 200);
+  assert.equal(userWithDeleteRight.rows.get("E-001").is_deleted, true);
+
+  const deniedRestore = await userWithDeleteRight.item.PATCH(
+    new Request("http://localhost/api/employees/E-001", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ is_deleted: false }),
+    }),
+    context
+  );
+  assert.equal(deniedRestore.status, 403);
+  assert.equal(userWithDeleteRight.calls.length, 1);
+  assert.equal(userWithDeleteRight.rows.get("E-001").is_deleted, true);
+});
+
+test("Restore transition rejects either inconsistent soft-delete state", async () => {
+  const inconsistentStates = [
+    { ...employeeRows[1], status: "Inactive", is_deleted: false },
+    { ...employeeRows[0], status: "Active", is_deleted: true },
+  ];
+  for (const current of inconsistentStates) {
+    const { item, rows, calls } = createMutationRoute({
+      initialRows: [current],
+    });
+    const response = await item.PATCH(
+      new Request(`http://localhost/api/employees/${current.empno}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_deleted: false }),
+      }),
+      { params: Promise.resolve({ employeeNumber: current.empno }) }
+    );
+    assert.equal(response.status, 404);
+    assert.equal(rows.get(current.empno).status, current.status);
+    assert.equal(rows.get(current.empno).is_deleted, current.is_deleted);
+    assert.equal(calls[0].args.p_action, "RESTORE");
+  }
+
+  const superadmin = createMutationRoute({
+    role: "Superadmin",
+    initialRows: [{ ...employeeRows[1] }],
+  });
+  const restored = await superadmin.item.PATCH(
+    new Request("http://localhost/api/employees/E-002", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ is_deleted: false }),
+    }),
+    { params: Promise.resolve({ employeeNumber: "E-002" }) }
+  );
+  assert.equal(restored.status, 200);
+  assert.equal(superadmin.rows.get("E-002").status, "Active");
+  assert.equal(superadmin.rows.get("E-002").is_deleted, false);
+});
+
+test("Employee deletion surfaces existing active-child restrictions", async () => {
+  const current = {
+    ...employeeRows[0],
+    status: "Active",
+    is_deleted: false,
+  };
+  const relatedRecords = [{ type: "jobhistory", empno: "E-001" }];
+  const { item, rows, calls } = createMutationRoute({
+    initialRows: [current],
+    transitionError: {
+      code: "P0001",
+      message:
+        "Cannot delete employee row: 1 active related record(s) still exist.",
+    },
+    relatedRecords,
+  });
+  const response = await item.DELETE(
+    new Request("http://localhost/api/employees/E-001", {
+      method: "DELETE",
+    }),
+    { params: Promise.resolve({ employeeNumber: "E-001" }) }
+  );
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).error, /active Job History or Sales/i);
+  assert.equal(rows.has("E-001"), true);
+  assert.equal(rows.get("E-001").status, "Active");
+  assert.equal(rows.get("E-001").is_deleted, false);
+  assert.deepEqual(relatedRecords, [{ type: "jobhistory", empno: "E-001" }]);
+  assert.equal(calls.length, 1);
+});
+
+test("Employee transition migration is restricted and updates only soft-delete state", () => {
+  const migration = readFileSync(
+    new URL("../../db/migrations/042_employee_soft_delete_restore.sql", import.meta.url),
+    "utf8"
+  );
+  const functionStart = migration.indexOf(
+    "CREATE FUNCTION public.manage_employee_transition"
+  );
+  const functionEnd = migration.indexOf("$function$;", functionStart);
+  assert.notEqual(functionStart, -1);
+  assert.notEqual(functionEnd, -1);
+  const rpc = migration.slice(functionStart, functionEnd);
+
+  assert.match(rpc, /p_actor_auth_user_id UUID/);
+  assert.match(rpc, /actor\.status = 'Active'/);
+  assert.match(rpc, /actor\.approval_status = 'Approved'/);
+  assert.match(rpc, /actor\.is_blocked = FALSE/);
+  assert.match(rpc, /actor_role\.status = 'Active'/);
+  assert.match(rpc, /permission\.code = 'EMPLOYEE_DELETE'/);
+  assert.match(rpc, /actor_role = 'User' AND NOT EXISTS/);
+  assert.match(rpc, /p_action = 'RESTORE'[\s\S]*?actor_role NOT IN \('Admin', 'Superadmin'\)/);
+  assert.match(rpc, /set_config\('app\.username', actor_email, TRUE\)/);
+  assert.match(rpc, /SET is_deleted = TRUE,\s+status = 'Inactive'/);
+  assert.match(rpc, /SET is_deleted = FALSE,\s+status = 'Active'/);
+  assert.match(
+    rpc,
+    /target\.status = 'Inactive'\s+AND target\.is_deleted = TRUE/
+  );
+  assert.doesNotMatch(rpc, /sepdate\s*=|DELETE\s+FROM/i);
+  assert.match(migration, /FROM PUBLIC, anon, authenticated, service_role/);
+  assert.match(migration, /TO service_role/);
+  assert.match(migration, /confdeltype IN \('a', 'r'\)/);
+  assert.doesNotMatch(migration, /CASCADE|DROP TRIGGER|ALTER TABLE/i);
+});
+
 test("Employee list presents only role-appropriate columns and filters", () => {
   const activeEmployee = {
     ...employeePayload(employeeRows[0]),
@@ -785,6 +1112,73 @@ test("Employee Add and Edit actions respect rights and inactive records", () => 
     { canEditEmployee: true }
   );
   assert.doesNotMatch(inactiveHtml, />Edit<\/button>/);
+});
+
+test("Employee transition actions are limited by rights and role", () => {
+  const activeEmployee = {
+    ...employeePayload(employeeRows[0]),
+    status: "Active",
+  };
+  const inactiveEmployee = {
+    ...employeePayload(employeeRows[1]),
+    status: "Inactive",
+  };
+  const userHtml = renderEmployeeList(
+    "User",
+    { 0: [activeEmployee], 4: false, 5: "" },
+    { canDeleteEmployee: true, canRestoreEmployee: true }
+  );
+  assert.match(userHtml, />Delete<\/button>/);
+  assert.doesNotMatch(userHtml, />Restore<\/button>/);
+
+  const inactiveUserHtml = renderEmployeeList(
+    "User",
+    { 0: [activeEmployee], 4: false, 5: "" },
+    { canDeleteEmployee: false }
+  );
+  assert.doesNotMatch(inactiveUserHtml, />Delete<\/button>/);
+
+  const adminActiveHtml = renderEmployeeList(
+    "Admin",
+    { 0: [activeEmployee], 4: false, 5: "" },
+    { canDeleteEmployee: true, canRestoreEmployee: true }
+  );
+  assert.match(adminActiveHtml, />Delete<\/button>/);
+  assert.doesNotMatch(adminActiveHtml, />Restore<\/button>/);
+
+  const adminInactiveHtml = renderEmployeeList(
+    "Admin",
+    { 0: [inactiveEmployee], 4: false, 5: "" },
+    { canDeleteEmployee: true, canRestoreEmployee: true }
+  );
+  assert.doesNotMatch(adminInactiveHtml, />Delete<\/button>/);
+  assert.match(adminInactiveHtml, />Restore<\/button>/);
+
+  for (const inconsistentEmployee of [
+    { ...inactiveEmployee, is_deleted: false },
+    { ...activeEmployee, is_deleted: true },
+  ]) {
+    const html = renderEmployeeList(
+      "Admin",
+      { 0: [inconsistentEmployee], 4: false, 5: "" },
+      { canDeleteEmployee: true, canRestoreEmployee: true }
+    );
+    assert.doesNotMatch(html, />Restore<\/button>/);
+  }
+
+  const superadminInactiveHtml = renderEmployeeList(
+    "Superadmin",
+    { 0: [inactiveEmployee], 4: false, 5: "" },
+    { canRestoreEmployee: true }
+  );
+  assert.match(superadminInactiveHtml, />Restore<\/button>/);
+
+  const source = readFileSync(
+    new URL("../components/employee-list.tsx", import.meta.url),
+    "utf8"
+  );
+  assert.match(source, /window\.confirm/);
+  assert.match(source, /setRefreshVersion\(\(current\) => current \+ 1\)/);
 });
 
 test("Employee form contains editable master fields but no Job History or audit fields", () => {

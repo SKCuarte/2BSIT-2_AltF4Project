@@ -15,6 +15,7 @@ type Employee = {
   sep_date: string;
   status?: "Active" | "Inactive";
   stamp?: string;
+  is_deleted?: boolean;
 };
 type EmployeeCounts = { active: number; inactive: number; all: number };
 type EmployeeForm = {
@@ -52,8 +53,11 @@ function isEmployeeResponse(
       typeof employee.sep_date === "string" &&
       (includeAdministrativeFields
         ? (employee.status === "Active" || employee.status === "Inactive") &&
-          typeof employee.stamp === "string"
-        : !("status" in employee) && !("stamp" in employee))
+          typeof employee.stamp === "string" &&
+          typeof employee.is_deleted === "boolean"
+        : !("status" in employee) &&
+          !("stamp" in employee) &&
+          !("is_deleted" in employee))
     ) &&
     (includeAdministrativeFields
       ? isRecord(value.counts) &&
@@ -86,10 +90,14 @@ export function EmployeeList({
   role,
   canAddEmployee,
   canEditEmployee,
+  canDeleteEmployee,
+  canRestoreEmployee,
 }: {
   role: EmployeeRole;
   canAddEmployee: boolean;
   canEditEmployee: boolean;
+  canDeleteEmployee: boolean;
+  canRestoreEmployee: boolean;
 }) {
   const canViewAdministrativeFields =
     role === "Admin" || role === "Superadmin";
@@ -109,6 +117,9 @@ export function EmployeeList({
   const [saving, setSaving] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [actionError, setActionError] = useState("");
+  const [transitioningEmployeeNumber, setTransitioningEmployeeNumber] =
+    useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -188,6 +199,7 @@ export function EmployeeList({
     });
     setFieldErrors({});
     setFormError("");
+    setActionError("");
     setSuccessMessage("");
   }
 
@@ -205,6 +217,7 @@ export function EmployeeList({
     });
     setFieldErrors({});
     setFormError("");
+    setActionError("");
     setSuccessMessage("");
   }
 
@@ -276,6 +289,67 @@ export function EmployeeList({
       );
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function transitionEmployee(
+    employee: Employee,
+    action: "delete" | "restore"
+  ) {
+    if (transitioningEmployeeNumber || form || saving) return;
+    if (!window.confirm(
+      action === "delete"
+        ? `Delete ${employee.first_name} ${employee.last_name}? Active Job History or Sales records may prevent this change.`
+        : `Restore ${employee.first_name} ${employee.last_name} to the active employee list?`
+    )) {
+      return;
+    }
+
+    setTransitioningEmployeeNumber(employee.employee_number);
+    setActionError("");
+    setSuccessMessage("");
+    try {
+      const response = await fetch(
+        `/api/employees/${encodeURIComponent(employee.employee_number)}`,
+        {
+          method: action === "delete" ? "DELETE" : "PATCH",
+          ...(action === "restore"
+            ? {
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ is_deleted: false }),
+              }
+            : {}),
+        }
+      );
+      const result: unknown = await response.json();
+      if (!response.ok) {
+        setActionError(
+          isErrorResponse(result)
+            ? result.error
+            : `Unable to ${action} this employee. Please try again.`
+        );
+        return;
+      }
+      if (
+        !isEmployeeMutationResponse(result) ||
+        result.employee_number !== employee.employee_number
+      ) {
+        setActionError(
+          "The employee response was invalid. Refresh the list and try again."
+        );
+        return;
+      }
+
+      setSuccessMessage(
+        action === "delete" ? "Employee deleted." : "Employee restored."
+      );
+      setRefreshVersion((current) => current + 1);
+    } catch {
+      setActionError(
+        `Unable to ${action} this employee. Please check your connection and try again.`
+      );
+    } finally {
+      setTransitioningEmployeeNumber(null);
     }
   }
 
@@ -516,6 +590,9 @@ export function EmployeeList({
       {successMessage && (
         <p className="um-customer-success" role="status">{successMessage}</p>
       )}
+      {actionError && (
+        <p className="um-customer-form-error" role="alert">{actionError}</p>
+      )}
       {errorMessage && <p className="msg" role="alert">{errorMessage}</p>}
 
       {loading ? (
@@ -595,13 +672,58 @@ export function EmployeeList({
                     <div className="um-actions">
                       {canEditEmployee &&
                         (!canViewAdministrativeFields ||
-                          employee.status === "Active") && (
+                          employee.status === "Active") &&
+                        transitioningEmployeeNumber !==
+                          employee.employee_number && (
                           <button
                             className="um-action um-action-edit"
                             onClick={() => openEditForm(employee)}
                             type="button"
                           >
                             Edit
+                          </button>
+                        )}
+                      {canDeleteEmployee &&
+                        (!canViewAdministrativeFields ||
+                          employee.status === "Active") && (
+                          <button
+                            className="um-action um-action-delete"
+                            disabled={
+                              transitioningEmployeeNumber !== null ||
+                              form !== null ||
+                              saving
+                            }
+                            onClick={() =>
+                              void transitionEmployee(employee, "delete")
+                            }
+                            type="button"
+                          >
+                            {transitioningEmployeeNumber ===
+                            employee.employee_number
+                              ? "Deleting..."
+                              : "Delete"}
+                          </button>
+                        )}
+                      {canRestoreEmployee &&
+                        canViewAdministrativeFields &&
+                        employee.status === "Inactive" &&
+                        employee.is_deleted === true && (
+                          <button
+                            className="um-action um-action-restore"
+                            disabled={
+                              transitioningEmployeeNumber !== null ||
+                              form !== null ||
+                              saving
+                            }
+                            onClick={() =>
+                              void transitionEmployee(employee, "restore")
+                            }
+                            type="button"
+                          >
+                            {transitioningEmployeeNumber ===
+                            employee.employee_number
+                              ? "Restoring..."
+                              : "Restore"}
                           </button>
                         )}
                     </div>
