@@ -117,6 +117,26 @@ baseline contains no such conflicts. `db/verification/jobhistory_active_effectiv
 checks duplicate rejection, different-employee allowance, inactive-date reuse, and the
 unchanged primary-key behavior inside a rolled-back transaction.
 
+Migration `046_jobhistory_management.sql` adds the guarded Job History management RPC
+for the lowercase professor `public.jobhistory` schema; it does not change the separate
+uppercase `public."JOBHISTORY"` implementation. It reuses the existing audit, stamp,
+and hard-delete triggers, keeps records through `is_deleted`, restricts restore to
+Admin/Superadmin, and requires the existing HR rights for ordinary Users. A partial
+unique index prevents two active rows for one employee and effective date while
+preserving historical rows. The migration preflights the existing schema, foreign keys,
+triggers, permissions, and conflicting data before adding the index. The rollback-only
+`db/verification/jobhistory_management_verification.sql` runs in the isolated CI database
+and verifies mutations, authorization, duplicate protection, actor stamps, and audit rows.
+
+Migration `047_lock_down_lowercase_hr_tables.sql` enables RLS and removes direct
+`PUBLIC`, `anon`, and `authenticated` table privileges from the lowercase Employee,
+Department, Job, and Job History tables. It explicitly preserves `service_role` table
+access and adds no RLS policies. Application access continues through server-side APIs
+using the service-role client. The rollback-only
+`db/verification/lowercase_hr_rls_verification.sql` checks RLS, table privileges, and
+existing HR function execute grants in the isolated CI database; existing Employee,
+Department, Job, and Job History verification scripts exercise their RPC operations.
+
 The effective-rights migrations originally proposed in #107 are present on main. Migration `021` grants
 eligible Admins implicit active rights, so `032_active_view_role_permissions.sql` uses the current
 `v_user_effective_rights` policy for Customer access and the verification covers implicit Admin access.

@@ -16,6 +16,7 @@ import {
   getHRSubmodule,
   getEffectiveModuleRights,
   hasEmployeeRight,
+  hasJobHistoryRight,
   hasJobRight,
   hasModuleAccess,
   MODULES,
@@ -27,6 +28,7 @@ export const instant = false;
 export default async function ModulePage({ params }: { params: Promise<{ module: string }> }) {
   await connection();
   const { module: slug } = await params;
+  if (slug === "job-history") redirect("/dashboard/employees");
   const entry = MODULES.find((item) => item.slug === slug);
   const hrSubmodule = getHRSubmodule(slug);
   const isHRParent = slug === "human-resources";
@@ -99,6 +101,16 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
     hasJobRight(access, "DELETE_JOB");
   const canRestoreJob = access.status === "ok" &&
     (access.role === "Admin" || access.role === "Superadmin");
+  const canViewJobHistory = access.status === "ok" &&
+    hasJobHistoryRight(access, "VIEW_JOB_HISTORY");
+  const canAddJobHistory = access.status === "ok" &&
+    hasJobHistoryRight(access, "ADD_JOB_HISTORY");
+  const canEditJobHistory = access.status === "ok" &&
+    hasJobHistoryRight(access, "EDIT_JOB_HISTORY");
+  const canDeleteJobHistory = access.status === "ok" &&
+    hasJobHistoryRight(access, "DELETE_JOB_HISTORY");
+  const canRestoreJobHistory = access.status === "ok" &&
+    (access.role === "Admin" || access.role === "Superadmin");
   if (access.status === "unauthenticated") redirect("/login");
   if (access.status === "password") redirect("/login?error=setup_required");
   if (access.status === "forbidden" || (access.status === "ok" &&
@@ -137,6 +149,11 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
               canEditEmployee={canEditEmployee}
               canDeleteEmployee={canDeleteEmployee}
               canRestoreEmployee={canRestoreEmployee}
+              canViewJobHistory={canViewJobHistory}
+              canAddJobHistory={canAddJobHistory}
+              canEditJobHistory={canEditJobHistory}
+              canDeleteJobHistory={canDeleteJobHistory}
+              canRestoreJobHistory={canRestoreJobHistory}
             />
           </>
         ) : hrSubmodule?.slug === "jobs" ? (

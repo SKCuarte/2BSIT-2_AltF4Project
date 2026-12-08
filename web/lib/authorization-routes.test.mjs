@@ -1286,6 +1286,29 @@ test("Dashboard module page maps role grants to Customer, Product, and Price His
         "Job Management"
       ),
   };
+  imports["@/components/job-history-list"] = {
+    JobHistoryList: ({
+      role,
+      canViewJobHistory,
+      canAddJobHistory,
+      canEditJobHistory,
+      canDeleteJobHistory,
+      canRestoreJobHistory,
+    }) =>
+      React.createElement(
+        "section",
+        {
+          "data-job-history-list": "true",
+          "data-role": role,
+          "data-view": String(canViewJobHistory),
+          "data-add": String(canAddJobHistory),
+          "data-edit": String(canEditJobHistory),
+          "data-delete": String(canDeleteJobHistory),
+          "data-restore": String(canRestoreJobHistory),
+        },
+        "Job History Management"
+      ),
+  };
   imports["@/components/hr-submodule-navigation"] = {
     HRSubmoduleRedirect: ({ authUserId, accessibleSubmodules }) =>
       React.createElement(

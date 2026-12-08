@@ -10,8 +10,10 @@ import {
   canAccessEmployeeData,
   canAccessJobData,
   hasEmployeeRight,
+  hasJobHistoryRight,
   hasJobModuleAccess,
   hasJobRight,
+  canAccessJobHistoryData,
   HR_SUBMODULES,
   hasModuleAccess,
   hasRight,
@@ -546,7 +548,9 @@ test("HR submodules use independent HR and Department module access", () => {
   const hrOnly = {
     role: "User",
     catalogue,
-    grants: [],
+    grants: [
+      { module: "HR", action: "VIEW_JOB_HISTORY" },
+    ],
     moduleGrants: ["HR"],
   };
   const departmentOnly = {
@@ -558,6 +562,12 @@ test("HR submodules use independent HR and Department module access", () => {
 
   assert.deepEqual(
     getAccessibleHRSubmodules(hrOnly).map((submodule) => submodule.slug),
+    ["employees", "jobs"]
+  );
+  assert.deepEqual(
+    getAccessibleHRSubmodules({ ...hrOnly, grants: [] }).map(
+      (submodule) => submodule.slug
+    ),
     ["employees", "jobs"]
   );
   assert.equal(hasModuleAccess(hrOnly, "DEPARTMENT"), false);
@@ -802,6 +812,71 @@ test("HR parent and submodule page routes require their independent module acces
   assert.deepEqual(
     routeRequirement("/dashboard/human-resources", "POST"),
     { module: "HR", unsupported: true }
+  );
+});
+
+test("Job History rights are independent for Users and implicit for administrators", () => {
+  const user = {
+    role: "User",
+    grants: [
+      { module: "HR", action: "VIEW_JOB_HISTORY" },
+      { module: "HR", action: "ADD_JOB_HISTORY" },
+    ],
+  };
+  for (const action of [
+    "VIEW_JOB_HISTORY",
+    "ADD_JOB_HISTORY",
+    "EDIT_JOB_HISTORY",
+    "DELETE_JOB_HISTORY",
+  ]) {
+    assert.equal(
+      hasJobHistoryRight(user, action),
+      action === "VIEW_JOB_HISTORY" || action === "ADD_JOB_HISTORY"
+    );
+    assert.equal(
+      canAccessJobHistoryData(user, action),
+      action === "VIEW_JOB_HISTORY" || action === "ADD_JOB_HISTORY"
+    );
+    assert.equal(hasJobHistoryRight({ role: "Admin", grants: [] }, action), true);
+    assert.equal(
+      hasJobHistoryRight({ role: "Superadmin", grants: [] }, action),
+      true
+    );
+  }
+  assert.equal(hasJobHistoryRight(user), true);
+  assert.equal(hasJobHistoryRight({ role: "User", grants: [] }), false);
+  assert.equal(hasJobHistoryRight({ role: "User", grants: [] }, "UNKNOWN"), false);
+});
+
+test("Job History routes map each mutation to its existing right and guard restore", () => {
+  assert.deepEqual(
+    routeRequirement("/api/job-history/options", "GET"),
+    { module: "HR", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/job-history", "GET"),
+    { module: "HR", action: "VIEW_JOB_HISTORY", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/job-history", "POST"),
+    { module: "HR", action: "ADD_JOB_HISTORY", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/job-history/E001/J001/2024-01-01", "PUT"),
+    { module: "HR", action: "EDIT_JOB_HISTORY", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/job-history/E001/J001/2024-01-01", "DELETE"),
+    { module: "HR", action: "DELETE_JOB_HISTORY", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/job-history/E001/J001/2024-01-01", "PATCH"),
+    {
+      module: "HR",
+      action: "DELETE_JOB_HISTORY",
+      adminOnly: true,
+      unsupported: false,
+    }
   );
 });
 

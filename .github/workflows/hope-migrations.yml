@@ -156,6 +156,8 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 043_sales_line_amounts.sql'
           echo "$status" | grep -Fx 'PENDING 044_sale_payment_balances.sql'
           echo "$status" | grep -Fx 'PENDING 045_report_queries.sql'
+          echo "$status" | grep -Fx 'PENDING 046_jobhistory_management.sql'
+          echo "$status" | grep -Fx 'PENDING 047_lock_down_lowercase_hr_tables.sql'
       - name: Apply migrations
         run: npm run db:migrate
 
@@ -208,6 +210,8 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 043_sales_line_amounts.sql'
           echo "$status" | grep -Fx 'APPLIED 044_sale_payment_balances.sql'
           echo "$status" | grep -Fx 'APPLIED 045_report_queries.sql'
+          echo "$status" | grep -Fx 'APPLIED 046_jobhistory_management.sql'
+          echo "$status" | grep -Fx 'APPLIED 047_lock_down_lowercase_hr_tables.sql'
       - name: Verify HOPE fixtures and constraints
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
       - name: Verify active JOBHISTORY effective-date uniqueness
@@ -228,6 +232,10 @@ jobs:
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/employee_department_job_delete_verification.sql
       - name: Verify Employee soft delete and restore
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/employee_soft_delete_restore_verification.sql
+      - name: Verify Job History management
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/jobhistory_management_verification.sql
+      - name: Verify lowercase HR RLS and service-role access
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/lowercase_hr_rls_verification.sql
       - name: Verify lowercase Customer and Product soft-delete guards
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/customer_product_soft_delete_guard_verification.sql
 
