@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payment Entry · Transaction Selected · Hope, Inc.</title><link rel="stylesheet" href="../../payment-balance.css"></head>
+<body><div class="app-shell"><aside class="sidebar" aria-label="Hope, Inc. wireframe navigation"><a class="brand" href="#" aria-label="Hope, Inc. design reference"><span class="brand-mark">H</span><span>HOPE, INC.<small>ERP WIREFRAMES</small></span></a><div class="side-label">PAYMENTS &amp; BALANCES</div><nav class="primary-nav" aria-label="Wireframe screens"><a href="#"><span class="nav-number">01</span>Payment overview</a><a href="#"><span class="nav-number">02</span>Customer balances</a><a href="#"><span class="nav-number">03</span>Customer detail</a><a href="#"><span class="nav-number">04</span>Payment entry</a><a href="#"><span class="nav-number">05</span>Sale selected</a><a href="#"><span class="nav-number">06</span>Validation states</a><a href="#"><span class="nav-number">07</span>Payment history</a><a href="#"><span class="nav-number">08</span>Transaction detail</a><a href="#"><span class="nav-number">09</span>Customer summary</a><a href="#"><span class="nav-number">10</span>Payment states</a><a href="#"><span class="nav-number">11</span>Unresolved scenarios</a></nav><div class="sidebar-note"><span class="status-dot"></span>Static design reference<small>Illustrative records only</small></div></aside><div class="app-main">
+<header class="topbar"><div class="topbar-context"><span class="mobile-brand">HOPE, INC.</span><span class="crumb">Sprint 4</span><span class="crumb-sep">/</span><strong>Payment &amp; balance wireframes</strong></div><span class="user-chip"><span class="avatar">D</span><span>Design reference</span></span></header>
+<main class="prototype"><section class="screen-frame" id="s05" aria-labelledby="title-05">
+        <div class="frame-caption"><div><span class="screen-number">SCREEN 05</span><h2 id="title-05">Payment Entry · Transaction Selected</h2><p>Show the sale, its customer, and the remaining balance before the user records a payment.</p></div><span class="sample-tag">SALE SELECTED</span></div>
+        <div class="workbench narrow-workbench">
+          <div class="page-heading"><div><p class="eyebrow">Sales <span>/</span> Payments <span>/</span> New</p><h3>Record Payment</h3><p class="muted">Transaction context is read-only; enter a date and the amount received.</p></div><span class="flag flag-confirm">Permission mapping requires confirmation</span></div>
+          <section class="panel">
+            <div class="panel-heading"><div><h4>Payment details</h4><p>Customer information is loaded through the selected sale.</p></div><span class="flag flag-proposed">PROPOSED — NOT APPROVED</span></div>
+            <div class="form-grid two-column">
+              <label class="field"><span>Payment ID</span><input type="text" value="Assigned on save" readonly aria-readonly="true"><small>Server-generated · format to confirm · VARCHAR(8).</small></label>
+              <label class="field"><span>Payment Date <i>*</i></span><input type="date" value="2026-12-08"><small>Editable payment input.</small></label>
+              <label class="field"><span>Sale or Transaction Reference <i>*</i></span><select aria-label="Selected sale"><option>T-002 · 2026-10-05 · Globex Industries</option></select><small>Selected sale ID: T-002.</small></label>
+              <label class="field field-derived"><span>Customer</span><input type="text" value="C-002 · Globex Industries" readonly aria-readonly="true"><small>Associated through SALES.customer_id.</small></label>
+              <label class="field"><span>Payment Amount <i>*</i></span><div class="money-input"><span>$</span><input type="number" placeholder="Enter amount" min="0.01" step="0.01" aria-label="Payment amount"></div><small>Greater than $0.00. The outstanding balance is not prefilled.</small></label>
+            </div>
+          </section>
+          <section class="panel transaction-preview" aria-label="Read-only sale balance preview">
+            <div class="panel-heading"><div><h4>Transaction balance preview</h4><p>Retrieved or calculated from the selected sale and linked payment records.</p></div><span class="read-only-label">Read-only</span></div>
+            <div class="detail-grid detail-grid-six">
+              <div class="detail-item"><span>Sale ID</span><strong>T-002</strong></div>
+              <div class="detail-item"><span>Sale Date</span><strong>2026-10-05</strong></div>
+              <div class="detail-item"><span>Customer</span><strong>Globex Industries</strong></div>
+              <div class="detail-item"><span>Original Sale Amount</span><strong>$140.00</strong><small>Illustrative · price-rule decision open</small></div>
+              <div class="detail-item"><span>Previously Applied Payments</span><strong>$45.00</strong><small>Active records only · proposal</small></div>
+              <div class="detail-item balance-item"><span>Outstanding Balance</span><strong>$95.00</strong><small>Shown before this payment</small></div>
+            </div>
+            <div class="balance-status"><span>Payment status</span><span class="status-tag status-partial">Partially paid</span><span class="muted">Example state based on the illustrative totals.</span></div>
+          </section>
+          <div class="proposal-note"><span class="flag flag-proposed">PROPOSED — NOT APPROVED</span><span>The amount preview is not an editable sale total and does not set the payment amount. It uses current fixture calculations for illustration; inactive price-history handling remains unresolved.</span></div>
+          <div class="form-footer"><span class="muted small-text">After a confirmed save, the linked payment would appear in history and balances would be recalculated from records.</span><div class="action-group"><a class="button button-quiet" href="#s01">Cancel</a><button class="button button-primary" type="button">Save Payment <span class="perm-chip perm-on-dark">Authorization to confirm</span></button></div></div>
+          <div class="access-note"><strong>Permission mapping requires confirmation.</strong><span>Do not treat SALES_ADD or SALES_EDIT as authorization to record a payment.</span></div>
+        </div>
+      </section></main></div></div></body></html>
