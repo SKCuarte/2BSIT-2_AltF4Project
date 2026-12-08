@@ -817,7 +817,8 @@ test("Department handlers authorize independent writes and call the audited RPC"
   async function invoke(
     options,
     operation,
-    rpcResponse = { data: true, error: null }
+    rpcResponse = { data: true, error: null },
+    departmentCode = "D-001"
   ) {
     const { imports } = fixture({
       includeDepartment: true,
@@ -842,16 +843,16 @@ test("Department handlers authorize independent writes and call the audited RPC"
     const handler = handlers[operation.method];
     const input = request(
       operation.method === "DELETE" || operation.method === "PATCH"
-        ? "/api/departments/D01"
+        ? `/api/departments/${departmentCode}`
         : "/api/departments",
       operation.method,
       operation.method === "POST" || operation.method === "PUT"
-        ? { department_code: "D01", department_name: "Department" }
+        ? { department_code: departmentCode, department_name: "Department" }
         : undefined
     );
     const response = await handler(
       input,
-      { params: Promise.resolve({ departmentCode: "D01" }) }
+      { params: Promise.resolve({ departmentCode }) }
     );
     return { response, rpcCalls };
   }
@@ -876,10 +877,24 @@ test("Department handlers authorize independent writes and call the audited RPC"
       if (allowed) {
         assert.equal(rpcCalls[0].name, "manage_department");
         assert.equal(rpcCalls[0].args.p_action, operation.action);
-        assert.equal(rpcCalls[0].args.p_deptcode, "D01");
+        assert.equal(rpcCalls[0].args.p_deptcode, "D-001");
         assert.equal(rpcCalls[0].args.p_actor_auth_user_id, "auth-id");
       }
     }
+  }
+
+  for (const operation of [
+    ...operations,
+    { action: "RESTORE", method: "PATCH" },
+  ]) {
+    const { response, rpcCalls } = await invoke(
+      { role: "Admin", hasGrant: false },
+      operation,
+      undefined,
+      "D-0001"
+    );
+    assert.equal(response.status, 400, `${operation.action} rejects overlong codes`);
+    assert.equal(rpcCalls.length, 0);
   }
 
   for (const role of ["Admin", "Superadmin"]) {
@@ -985,7 +1000,7 @@ test("Department list API limits Users to active rows and administrators to inac
 
 test("Department UI exposes each action independently and keeps Restore administrative", () => {
   const React = require("react");
-  function renderDepartmentList(props, departments) {
+  function renderDepartmentList(props, departments, form = null) {
     let stateIndex = 0;
     const stateValues = [
       departments,
@@ -994,7 +1009,7 @@ test("Department UI exposes each action independently and keeps Restore administ
       "",
       false,
       "",
-      null,
+      form,
       "",
       "",
       "",
@@ -1049,6 +1064,14 @@ test("Department UI exposes each action independently and keeps Restore administ
   assert.doesNotMatch(addOnly, />Edit</);
   assert.doesNotMatch(addOnly, />Delete</);
 
+  const departmentForm = renderDepartmentList(
+    { ...baseProps, canAddDepartment: true },
+    active,
+    { mode: "create", department_code: "D-001", department_name: "" }
+  );
+  assert.match(departmentForm, /maxLength="5"/);
+  assert.match(departmentForm, /placeholder="e\.g\. D-001"/);
+
   const editOnly = renderDepartmentList(
     { ...baseProps, canEditDepartment: true },
     active
@@ -1088,9 +1111,6 @@ test("Customer, Product, and Department pages render their implemented list comp
 });
 
 test("Dashboard module page maps role grants to Customer, Product, and Price History controls", async () => {
-  // Keep the existing test body from main here.
-});
-
   const { imports, data } = fixture({ role: "Admin", hasGrant: false });
   data.module = dashboardPolicy.MODULES.map((module, index) => ({
     id: index + 1, code: module.code, status: "Active",
@@ -2402,4 +2422,3 @@ test("direct Admin list API filters protected accounts before count and paginati
     assert.equal((await GET(request(`/api/admin/users?${query}`))).status, 403);
   }
 });
-
