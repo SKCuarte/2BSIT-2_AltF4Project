@@ -23,20 +23,87 @@ export async function findAppUserRoleColumn(admin) {
   }
 }
 
+export async function findAppUserStatusColumn(admin) {
+  try {
+    const { error } = await admin
+      .from("app_user")
+      .select("status")
+      .limit(0);
+
+    if (!error) return { statusColumn: "status", error: null };
+    if (error.code === "42703") return { statusColumn: null, error: null };
+    return { statusColumn: null, error };
+  } catch (error) {
+    return { statusColumn: null, error };
+  }
+}
+
 export async function findAuthorizationAccount(admin, authUserId) {
-  const load = (roleColumn) => admin.from("app_user")
-      .select(`id, first_name, last_name, ${roleColumn}, is_blocked, approval_status, status`)
+  const roleSchema = await findAppUserRoleColumn(admin);
+  if (roleSchema.error || !roleSchema.roleColumn) {
+    return {
+      account: null,
+      roleColumn: null,
+      statusColumn: null,
+      error: roleSchema.error ?? { code: "role_column_missing" },
+    };
+  }
+  const statusSchema = await findAppUserStatusColumn(admin);
+  if (statusSchema.error) {
+    return {
+      account: null,
+      roleColumn: roleSchema.roleColumn,
+      statusColumn: null,
+      error: statusSchema.error,
+    };
+  }
+
+  const statusColumn = statusSchema.statusColumn;
+  const columns = [
+    "id",
+    "first_name",
+    "last_name",
+    roleSchema.roleColumn,
+    "is_blocked",
+    "approval_status",
+    ...(statusColumn ? [statusColumn] : []),
+  ].join(", ");
+
+  let result;
+  try {
+    result = await admin.from("app_user")
+      .select(columns)
       .eq("auth_user_id", authUserId)
       .maybeSingle();
-  const primary = await load("role_id");
-  if (!primary.error) return { account: primary.data, roleColumn: "role_id", error: null };
-  if (primary.error.code !== "42703") {
-    return { account: null, roleColumn: null, error: primary.error };
+  } catch (error) {
+    return {
+      account: null,
+      roleColumn: roleSchema.roleColumn,
+      statusColumn,
+      error,
+    };
   }
-  const fallback = await load("role");
-  return fallback.error
-    ? { account: null, roleColumn: null, error: fallback.error }
-    : { account: fallback.data, roleColumn: "role", error: null };
+
+  if (result.error) {
+    return {
+      account: null,
+      roleColumn: roleSchema.roleColumn,
+      statusColumn,
+      error: result.error,
+    };
+  }
+  const account = result.data
+    ? {
+        ...result.data,
+        status: statusColumn ? result.data.status : "Active",
+      }
+    : null;
+  return {
+    account,
+    roleColumn: roleSchema.roleColumn,
+    statusColumn,
+    error: null,
+  };
 }
 
 export async function findActiveRoleId(admin, roleName) {

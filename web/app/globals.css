@@ -564,6 +564,25 @@ a:focus-visible {
   text-decoration: none;
 }
 
+.um-side-group {
+  display: grid;
+  gap: 4px;
+}
+
+.um-side-subnav {
+  display: grid;
+  gap: 4px;
+  margin-left: 14px;
+  padding-left: 6px;
+  border-left: 1px solid rgb(255 255 255 / 16%);
+}
+
+.um-side-sub-link {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  font-size: 0.94rem;
+}
+
 .um-side-link:hover {
   background: rgb(255 255 255 / 8%);
 }
@@ -1883,6 +1902,10 @@ a.dashboard-tile:hover {
   }
 
   .um-side-link {
+    flex: none;
+  }
+
+  .um-side-group {
     flex: none;
   }
 
