@@ -75,8 +75,6 @@ These issues are currently open. Their text is recorded as task criteria, not as
 
 ## Output directory
 
-All task files are in:
+The committed deliverables are in `Customer_Wireframes/Report-Screens/`.
 
-/home/blck/Documents/Hope, Inc/Sprint_4/S4-UIX-03/
-
-No production application file, database object, permission, branch reference, commit, or GitHub issue was modified by these design deliverables.
+The wireframes do not change production application behavior, database objects, permissions, or GitHub issue content.
