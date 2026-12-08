@@ -724,6 +724,14 @@ test("HR parent and submodule page routes require their independent module acces
     { module: "HR", unsupported: false }
   );
   assert.deepEqual(
+    routeRequirement("/api/employees", "GET"),
+    { module: "HR", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/employees", "POST"),
+    { module: "HR", unsupported: true }
+  );
+  assert.deepEqual(
     routeRequirement("/dashboard/departments", "GET"),
     { module: "DEPARTMENT", unsupported: false }
   );

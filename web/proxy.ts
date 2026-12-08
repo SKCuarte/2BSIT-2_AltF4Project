@@ -206,9 +206,17 @@ export async function proxy(request: NextRequest) {
     request.method === "GET" &&
     (departmentDeletionFilter === "inactive" ||
       departmentDeletionFilter === "all");
+  const employeeDeletionFilter =
+    request.nextUrl.searchParams.get("deletion")?.toLowerCase();
+  const isRestrictedEmployeeList =
+    pathname === "/api/employees" &&
+    request.method === "GET" &&
+    (employeeDeletionFilter === "inactive" ||
+      employeeDeletionFilter === "all");
   const isUsers = pathname === "/dashboard/users" || pathname.startsWith("/dashboard/users/");
   const isJobsPage = pathname === "/dashboard/jobs";
   const isJobsApi = pathname === "/api/jobs" || pathname.startsWith("/api/jobs/");
+  const isEmployeesApi = pathname === "/api/employees";
   const isSettings = ["/dashboard/system-settings", "/api/system-settings"].some(
     (base) => pathname === base || pathname.startsWith(`${base}/`)
   );
@@ -230,8 +238,11 @@ export async function proxy(request: NextRequest) {
         (!isRestrictedDepartmentList ||
           access.role === "Admin" ||
           access.role === "Superadmin") &&
+        (!isRestrictedEmployeeList ||
+          access.role === "Admin" ||
+          access.role === "Superadmin") &&
         (isApi
-          ? isJobsApi
+          ? isJobsApi || isEmployeesApi
             ? canAccessJobData(access, requirement.action)
             : canAccessModuleData(access, requirement.module, requirement.action)
           : isJobsPage

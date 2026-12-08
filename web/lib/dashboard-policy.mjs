@@ -219,6 +219,13 @@ export function routeRequirement(pathname, method) {
     };
   }
 
+  if (pathname === "/api/employees") {
+    return {
+      module: "HR",
+      unsupported: !["GET", "HEAD"].includes(method),
+    };
+  }
+
   if (pathname === "/api/jobs" && ["GET", "HEAD", "POST", "PUT"].includes(method)) {
     const actions = {
       POST: "ADD_JOB",
