@@ -49,6 +49,10 @@ function renderModulePage(access, slug = "sales") {
         `Department list for ${role}`
       ),
     },
+    "@/components/employee-list": {
+      EmployeeList: ({ role }) =>
+        React.createElement("section", { "data-employee-role": role }, `Employee list for ${role}`),
+    },
     "@/components/job-list": {
       JobList: ({
         role,
@@ -212,7 +216,7 @@ test("Department module-only access is view-only and each action grant stays ind
   assert.match(editOnlyHtml, /data-delete="false"/);
 });
 
-test("Employees placeholder and Jobs implementation require HR module access", async () => {
+test("Employee list and Jobs implementation require HR module access", async () => {
   const catalogue = [
     { id: "job", module: "HR", action: "ADD_JOB", label: "Add Job" },
     { id: "employee", module: "HR", action: "ADD_EMPLOYEE", label: "Add Employee" },
@@ -228,9 +232,9 @@ test("Employees placeholder and Jobs implementation require HR module access", a
     moduleGrants: ["HR"],
   }, "employees");
   const employeeHtml = require("react-dom/server").renderToStaticMarkup(employeePage);
-  assert.match(employeeHtml, /Employees functionality is not implemented yet\./);
+  assert.match(employeeHtml, /Employee list for User/);
   assert.match(employeeHtml, /data-hr-visit="employees"/);
-  assert.doesNotMatch(employeeHtml, /<form|<button/);
+  assert.doesNotMatch(employeeHtml, /Employees functionality is not implemented yet\./);
 
   const jobsPage = await renderModulePage({
     status: "ok",

@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import Link from "next/link";
 import { CustomerList } from "@/components/customer-list";
 import { DepartmentList } from "@/components/department-list";
+import { EmployeeList } from "@/components/employee-list";
 import { JobList } from "@/components/job-list";
 import {
   HRSubmoduleRedirect,
@@ -115,6 +116,14 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
             authUserId={access.authUserId ?? ""}
             accessibleSubmodules={accessibleHRSubmodules.map((submodule) => submodule.slug)}
           />
+        ) : hrSubmodule?.slug === "employees" ? (
+          <>
+            <HRSubmoduleVisitTracker
+              authUserId={access.authUserId ?? ""}
+              slug="employees"
+            />
+            <EmployeeList role={access.role} />
+          </>
         ) : hrSubmodule?.slug === "jobs" ? (
           <>
             <HRSubmoduleVisitTracker
