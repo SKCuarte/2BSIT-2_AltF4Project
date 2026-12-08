@@ -2,5 +2,6 @@
 .env.*
 !.env.example
 db/seeds/team.csv
+db/backups/
 node_modules/
 npm-debug.log*

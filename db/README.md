@@ -13,9 +13,11 @@ db/
    README.md
    migrations/           # numbered forward-only SQL; HOPE base structure migration
    seeds/                # numbered idempotent SQL seed files
+   backups/              # local ignored PostgreSQL custom-format backups
    scripts/
       db.js               # migrate, status, and guarded dev reset
       seed.js             # repeatable seed runner
+      backup-restore.js   # local-only database backup and restore
 ```
 
 ## Team Database Choice
@@ -33,12 +35,14 @@ Before applying the baseline migrations to an existing Supabase project, compare
 ## Install PostgreSQL
 
 1. Install PostgreSQL 15 or newer using the official installer for your operating system: [postgresql.org/download](https://www.postgresql.org/download/). Keep the default port `5432` unless it is already in use. On Windows, the installer can also install pgAdmin; on macOS and Linux, follow the package instructions for your distribution.
-   Expected: the PostgreSQL server is running and `psql` is available in a new terminal.
+   Expected: the PostgreSQL server is running and `psql`, `pg_dump`, and `pg_restore` are available in a new terminal.
 2. Verify the client version:
    ```text
    psql --version
+   pg_dump --version
+   pg_restore --version
    ```
-   Expected: `psql (PostgreSQL) 15.x` or a newer version.
+   Expected: each PostgreSQL client tool reports version 15 or newer. Add PostgreSQL's `bin` directory to `PATH` if the commands are not found.
 3. Install Node.js 18 or newer from [nodejs.org](https://nodejs.org/) if it is not already installed. This repository's database commands use npm, which is included with Node.js.
    Expected: `node --version` reports `v18` or newer and `npm --version` prints a version.
 
@@ -122,9 +126,41 @@ Expected: psql reports `CREATE ROLE`, `CREATE DATABASE`, and `GRANT`; `\password
    ```text
    npm run db:seed
    ```
-   Expected: `No seed files found.` The HOPE and permission catalogue fixtures are part of the numbered migrations, not the separate repeatable seed directory.
+   Expected: every numbered seed file runs successfully in lexical order. The scripts use stable keys and conflict-safe inserts, so repeated runs do not overwrite existing sample data.
 
 All runner commands are npm scripts and use the same syntax on Windows, macOS, and Linux. Migration files are ordered lexically, SHA-256 checked against the exact applied file, and run in individual transactions. The seed runner replays every ordered SQL seed in its own transaction, so each seed must use stable keys and idempotent inserts such as `ON CONFLICT DO NOTHING` or a deliberate upsert.
+
+## Local Backups and Restore
+
+The `db:backup` and `db:restore` commands require PostgreSQL's `pg_dump` and `pg_restore` client tools on `PATH`. They use the `DB_HOST`, `DB_PORT`, `DB_USER`, and `DB_PASSWORD` values from the ignored `.env`; credentials are passed to PostgreSQL through the child process environment, not command-line arguments. Both commands require `DB_ENV=development`, a database name ending in `_dev` or `_development`, and a loopback host (`localhost`, `127.0.0.1`, or `::1`). They refuse hosted, shared-pooler, and Production targets, even if a remote host is allowlisted for other development commands.
+
+Create a timestamped custom-format archive containing the database schema and data:
+
+```text
+npm run db:backup
+```
+
+The output is written under `db/backups/`, which is gitignored. The archive omits role ownership and ACL metadata so it can be restored using the configured development user; it does not contain cluster-wide roles or other databases.
+
+Restore requires an existing local development target, an explicit backup path, and the exact destructive confirmation `RESTORE <target-database>`:
+
+```text
+npm run db:restore -- --file "db/backups/hope_dev-2026-12-08T01-02-03-004Z.dump" --target hope_restore_dev --confirm "RESTORE hope_restore_dev"
+```
+
+The restore uses `pg_restore --clean` in a single transaction, replacing objects from the archive in the selected database. It does not create or drop the database; create a disposable empty target first when you need an exact copy, or restore over a development database only after confirming the target and retaining any backup you need. Never restore into hosted/shared or Production databases.
+
+## Index Review
+
+The applied migrations were reviewed for primary/unique indexes, foreign-key lookup indexes, status filters, and the repository's listing/search/as-of query patterns. No additional index was justified, so this task adds no index migration.
+
+- Migration `001` supplies primary-key indexes; status indexes `idx_employee_status`, `idx_department_status`, `idx_job_status`, `idx_jobhistory_status`, `idx_customer_status`, `idx_product_status`, `idx_pricehist_status`, `idx_sales_status`, `idx_salesdetail_status`, and `idx_payment_status`; HR foreign-key lookups `idx_jobhistory_employee`, `idx_jobhistory_job`, and `idx_jobhistory_department`; and transaction lookups `idx_pricehist_product`, `idx_sales_customer`, `idx_sales_employee`, `idx_salesdetail_sale`, `idx_salesdetail_product`, and `idx_payment_sale`.
+- Migration `003` indexes application-user role/employee lookups, rights-by-module sorting, and active permission grants and grantors.
+- Migrations `007` and `017` index password-token expiry/open-token lookups and approval-notification retry scheduling.
+- Migration `026` indexes product/effective-date price history for as-of lookup.
+- Migrations `027` and `028` provide Customer/Product filter, ordering, and trigram search indexes for their respective uppercase HOPE and lowercase live schemas; migration `031` adds active-view name lookup indexes.
+
+The separate active employee/effective-date index work is tracked under #135 and is not duplicated here. Reassess coverage with actual query plans and workload statistics when new filters or orderings are introduced; do not add another index solely because a column is frequently mentioned.
 
 ## Local Supabase Auth Stub
 
