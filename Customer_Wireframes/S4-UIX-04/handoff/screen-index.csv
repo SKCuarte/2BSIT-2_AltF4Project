@@ -1,0 +1,91 @@
+Screen ID,Screen title,Source UIX,State,Viewport,Asset,Source HTML
+SE-01,New Sale — Initial State,S4-UIX-01,default / source state,desktop,assets/desktop/SE-01-default-desktop.png,mockups/sales/sales-entry.html
+SE-02,New Sale — Header Selected,S4-UIX-01,default / source state,desktop,assets/desktop/SE-02-default-desktop.png,mockups/sales/sales-entry.html
+SE-03,Add Sale Line Item,S4-UIX-01,default / source state,desktop,assets/desktop/SE-03-default-desktop.png,mockups/sales/sales-entry.html
+SE-04,Sale with One Line Item,S4-UIX-01,default / source state,desktop,assets/desktop/SE-04-default-desktop.png,mockups/sales/sales-entry.html
+SE-05,Sale with Multiple Line Items,S4-UIX-01,default / source state,desktop,assets/desktop/SE-05-default-desktop.png,mockups/sales/sales-entry.html
+SE-06,Edit Sale Line Item,S4-UIX-01,default / source state,desktop,assets/desktop/SE-06-default-desktop.png,mockups/sales/sales-entry.html
+SE-07,Remove Sale Line Item,S4-UIX-01,default / source state,desktop,assets/desktop/SE-07-default-desktop.png,mockups/sales/sales-entry.html
+SE-08,No Applicable Price,S4-UIX-01,default / source state,desktop,assets/desktop/SE-08-default-desktop.png,mockups/sales/sales-entry.html
+SE-09,Validation and Error States,S4-UIX-01,default / source state,desktop,assets/desktop/SE-09-default-desktop.png,mockups/sales/sales-entry.html
+SE-10,Permission-Restricted States,S4-UIX-01,default / source state,desktop,assets/desktop/SE-10-default-desktop.png,mockups/sales/sales-entry.html
+SE-11,Unresolved Sales and Pricing Scenarios,S4-UIX-01,default / source state,desktop,assets/desktop/SE-11-default-desktop.png,mockups/sales/sales-entry.html
+SE-02,New Sale — Header Selected,S4-UIX-01,responsive source state,tablet,assets/tablet/SE-02-results-tablet.png,mockups/sales/sales-entry.html
+SE-02,New Sale — Header Selected,S4-UIX-01,responsive source state,mobile,assets/mobile/SE-02-results-mobile.png,mockups/sales/sales-entry.html
+SE-03,Add Sale Line Item,S4-UIX-01,responsive source state,tablet,assets/tablet/SE-03-results-tablet.png,mockups/sales/sales-entry.html
+SE-03,Add Sale Line Item,S4-UIX-01,responsive source state,mobile,assets/mobile/SE-03-results-mobile.png,mockups/sales/sales-entry.html
+SE-04,Sale with One Line Item,S4-UIX-01,responsive source state,tablet,assets/tablet/SE-04-results-tablet.png,mockups/sales/sales-entry.html
+SE-04,Sale with One Line Item,S4-UIX-01,responsive source state,mobile,assets/mobile/SE-04-results-mobile.png,mockups/sales/sales-entry.html
+SE-05,Sale with Multiple Line Items,S4-UIX-01,responsive source state,tablet,assets/tablet/SE-05-results-tablet.png,mockups/sales/sales-entry.html
+SE-05,Sale with Multiple Line Items,S4-UIX-01,responsive source state,mobile,assets/mobile/SE-05-results-mobile.png,mockups/sales/sales-entry.html
+SE-08,No Applicable Price,S4-UIX-01,responsive source state,tablet,assets/tablet/SE-08-results-tablet.png,mockups/sales/sales-entry.html
+SE-08,No Applicable Price,S4-UIX-01,responsive source state,mobile,assets/mobile/SE-08-results-mobile.png,mockups/sales/sales-entry.html
+SE-09,Validation and Error States,S4-UIX-01,responsive source state,tablet,assets/tablet/SE-09-results-tablet.png,mockups/sales/sales-entry.html
+SE-09,Validation and Error States,S4-UIX-01,responsive source state,mobile,assets/mobile/SE-09-results-mobile.png,mockups/sales/sales-entry.html
+SE-10,Permission-Restricted States,S4-UIX-01,responsive source state,tablet,assets/tablet/SE-10-results-tablet.png,mockups/sales/sales-entry.html
+SE-10,Permission-Restricted States,S4-UIX-01,responsive source state,mobile,assets/mobile/SE-10-results-mobile.png,mockups/sales/sales-entry.html
+PM-01,Payment Overview,S4-UIX-02,default / source state,desktop,assets/desktop/PM-01-default-desktop.png,mockups/payment-balance/assets/capture-pages/s01.html
+PM-02,Customer Balance List,S4-UIX-02,default / source state,desktop,assets/desktop/PM-02-default-desktop.png,mockups/payment-balance/assets/capture-pages/s02.html
+PM-03,Customer Balance Detail,S4-UIX-02,default / source state,desktop,assets/desktop/PM-03-default-desktop.png,mockups/payment-balance/assets/capture-pages/s03.html
+PM-04,Payment Entry — Initial,S4-UIX-02,default / source state,desktop,assets/desktop/PM-04-default-desktop.png,mockups/payment-balance/assets/capture-pages/s04.html
+PM-05,Payment Entry — Sale Selected,S4-UIX-02,default / source state,desktop,assets/desktop/PM-05-default-desktop.png,mockups/payment-balance/assets/capture-pages/s05.html
+PM-06,Payment Validation States,S4-UIX-02,default / source state,desktop,assets/desktop/PM-06-default-desktop.png,mockups/payment-balance/assets/capture-pages/s06.html
+PM-07,Payment History,S4-UIX-02,default / source state,desktop,assets/desktop/PM-07-default-desktop.png,mockups/payment-balance/assets/capture-pages/s07.html
+PM-08,Transaction Payment Breakdown,S4-UIX-02,default / source state,desktop,assets/desktop/PM-08-default-desktop.png,mockups/payment-balance/assets/capture-pages/s08.html
+PM-09,Customer Balance Summary,S4-UIX-02,default / source state,desktop,assets/desktop/PM-09-default-desktop.png,mockups/payment-balance/assets/capture-pages/s09.html
+PM-10,"Unpaid, Partially Paid, and Paid States",S4-UIX-02,default / source state,desktop,assets/desktop/PM-10-default-desktop.png,mockups/payment-balance/assets/capture-pages/s10.html
+PM-11,Unresolved Payment Scenarios,S4-UIX-02,default / source state,desktop,assets/desktop/PM-11-default-desktop.png,mockups/payment-balance/assets/capture-pages/s11.html
+PM-01,Payment Overview,S4-UIX-02,responsive source state,tablet,assets/tablet/PM-01-results-tablet.png,mockups/payment-balance/assets/capture-pages/s01.html
+PM-01,Payment Overview,S4-UIX-02,responsive source state,mobile,assets/mobile/PM-01-results-mobile.png,mockups/payment-balance/assets/capture-pages/s01.html
+PM-02,Customer Balance List,S4-UIX-02,responsive source state,tablet,assets/tablet/PM-02-results-tablet.png,mockups/payment-balance/assets/capture-pages/s02.html
+PM-02,Customer Balance List,S4-UIX-02,responsive source state,mobile,assets/mobile/PM-02-results-mobile.png,mockups/payment-balance/assets/capture-pages/s02.html
+PM-04,Payment Entry — Initial,S4-UIX-02,responsive source state,tablet,assets/tablet/PM-04-results-tablet.png,mockups/payment-balance/assets/capture-pages/s04.html
+PM-04,Payment Entry — Initial,S4-UIX-02,responsive source state,mobile,assets/mobile/PM-04-results-mobile.png,mockups/payment-balance/assets/capture-pages/s04.html
+PM-05,Payment Entry — Sale Selected,S4-UIX-02,responsive source state,tablet,assets/tablet/PM-05-results-tablet.png,mockups/payment-balance/assets/capture-pages/s05.html
+PM-05,Payment Entry — Sale Selected,S4-UIX-02,responsive source state,mobile,assets/mobile/PM-05-results-mobile.png,mockups/payment-balance/assets/capture-pages/s05.html
+PM-07,Payment History,S4-UIX-02,responsive source state,tablet,assets/tablet/PM-07-results-tablet.png,mockups/payment-balance/assets/capture-pages/s07.html
+PM-07,Payment History,S4-UIX-02,responsive source state,mobile,assets/mobile/PM-07-results-mobile.png,mockups/payment-balance/assets/capture-pages/s07.html
+PM-09,Customer Balance Summary,S4-UIX-02,responsive source state,tablet,assets/tablet/PM-09-results-tablet.png,mockups/payment-balance/assets/capture-pages/s09.html
+PM-09,Customer Balance Summary,S4-UIX-02,responsive source state,mobile,assets/mobile/PM-09-results-mobile.png,mockups/payment-balance/assets/capture-pages/s09.html
+RP-01,Product Master List,S4-UIX-03,results,desktop,assets/desktop/RP-01-results-desktop.png,mockups/reports/reports.html
+RP-01,Product Master List,S4-UIX-03,empty,desktop,assets/desktop/RP-01-empty-desktop.png,mockups/reports/reports.html
+RP-01,Product Master List,S4-UIX-03,denied,desktop,assets/desktop/RP-01-denied-desktop.png,mockups/reports/reports.html
+RP-02,Active Employees,S4-UIX-03,results,desktop,assets/desktop/RP-02-results-desktop.png,mockups/reports/reports.html
+RP-02,Active Employees,S4-UIX-03,empty,desktop,assets/desktop/RP-02-empty-desktop.png,mockups/reports/reports.html
+RP-02,Active Employees,S4-UIX-03,denied,desktop,assets/desktop/RP-02-denied-desktop.png,mockups/reports/reports.html
+RP-03,All Employees,S4-UIX-03,results,desktop,assets/desktop/RP-03-results-desktop.png,mockups/reports/reports.html
+RP-03,All Employees,S4-UIX-03,empty,desktop,assets/desktop/RP-03-empty-desktop.png,mockups/reports/reports.html
+RP-03,All Employees,S4-UIX-03,denied,desktop,assets/desktop/RP-03-denied-desktop.png,mockups/reports/reports.html
+RP-04,Employee Job History,S4-UIX-03,results,desktop,assets/desktop/RP-04-results-desktop.png,mockups/reports/reports.html
+RP-04,Employee Job History,S4-UIX-03,empty,desktop,assets/desktop/RP-04-empty-desktop.png,mockups/reports/reports.html
+RP-04,Employee Job History,S4-UIX-03,report-only,desktop,assets/desktop/RP-04-report-only-desktop.png,mockups/reports/reports.html
+RP-04,Employee Job History,S4-UIX-03,no-report,desktop,assets/desktop/RP-04-no-report-desktop.png,mockups/reports/reports.html
+RP-05,Top Customers,S4-UIX-03,results,desktop,assets/desktop/RP-05-results-desktop.png,mockups/reports/reports.html
+RP-05,Top Customers,S4-UIX-03,empty,desktop,assets/desktop/RP-05-empty-desktop.png,mockups/reports/reports.html
+RP-05,Top Customers,S4-UIX-03,denied,desktop,assets/desktop/RP-05-denied-desktop.png,mockups/reports/reports.html
+RP-06,Top Products,S4-UIX-03,results,desktop,assets/desktop/RP-06-results-desktop.png,mockups/reports/reports.html
+RP-06,Top Products,S4-UIX-03,empty,desktop,assets/desktop/RP-06-empty-desktop.png,mockups/reports/reports.html
+RP-06,Top Products,S4-UIX-03,denied,desktop,assets/desktop/RP-06-denied-desktop.png,mockups/reports/reports.html
+RP-07,Top Sales,S4-UIX-03,results,desktop,assets/desktop/RP-07-results-desktop.png,mockups/reports/reports.html
+RP-07,Top Sales,S4-UIX-03,empty,desktop,assets/desktop/RP-07-empty-desktop.png,mockups/reports/reports.html
+RP-07,Top Sales,S4-UIX-03,denied,desktop,assets/desktop/RP-07-denied-desktop.png,mockups/reports/reports.html
+RP-01,Product Master List,S4-UIX-03,results,tablet,assets/tablet/RP-01-results-tablet.png,mockups/reports/reports.html
+RP-01,Product Master List,S4-UIX-03,results,mobile,assets/mobile/RP-01-results-mobile.png,mockups/reports/reports.html
+RP-02,Active Employees,S4-UIX-03,results,tablet,assets/tablet/RP-02-results-tablet.png,mockups/reports/reports.html
+RP-02,Active Employees,S4-UIX-03,results,mobile,assets/mobile/RP-02-results-mobile.png,mockups/reports/reports.html
+RP-03,All Employees,S4-UIX-03,results,tablet,assets/tablet/RP-03-results-tablet.png,mockups/reports/reports.html
+RP-03,All Employees,S4-UIX-03,results,mobile,assets/mobile/RP-03-results-mobile.png,mockups/reports/reports.html
+RP-04,Employee Job History,S4-UIX-03,results,tablet,assets/tablet/RP-04-results-tablet.png,mockups/reports/reports.html
+RP-04,Employee Job History,S4-UIX-03,results,mobile,assets/mobile/RP-04-results-mobile.png,mockups/reports/reports.html
+RP-05,Top Customers,S4-UIX-03,results,tablet,assets/tablet/RP-05-results-tablet.png,mockups/reports/reports.html
+RP-05,Top Customers,S4-UIX-03,results,mobile,assets/mobile/RP-05-results-mobile.png,mockups/reports/reports.html
+RP-06,Top Products,S4-UIX-03,results,tablet,assets/tablet/RP-06-results-tablet.png,mockups/reports/reports.html
+RP-06,Top Products,S4-UIX-03,results,mobile,assets/mobile/RP-06-results-mobile.png,mockups/reports/reports.html
+RP-07,Top Sales,S4-UIX-03,results,tablet,assets/tablet/RP-07-results-tablet.png,mockups/reports/reports.html
+RP-07,Top Sales,S4-UIX-03,results,mobile,assets/mobile/RP-07-results-mobile.png,mockups/reports/reports.html
+AU-01,Audit Viewer — Eligible Superadmin,S4-UIX-03,eligible,desktop,assets/desktop/AU-01-eligible-desktop.png,mockups/audit-viewer/audit-viewer.html
+AU-02,Audit Viewer — Admin Restricted,S4-UIX-03,admin,desktop,assets/desktop/AU-02-admin-desktop.png,mockups/audit-viewer/audit-viewer.html
+AU-03,Audit Viewer — Regular User Restricted,S4-UIX-03,user,desktop,assets/desktop/AU-03-user-desktop.png,mockups/audit-viewer/audit-viewer.html
+AU-04,Audit Viewer — Ineligible Superadmin,S4-UIX-03,ineligible,desktop,assets/desktop/AU-04-ineligible-desktop.png,mockups/audit-viewer/audit-viewer.html
+AU-01,Audit Viewer — Eligible Superadmin,S4-UIX-03,eligible,tablet,assets/tablet/AU-01-eligible-tablet.png,mockups/audit-viewer/audit-viewer.html
+AU-01,Audit Viewer — Eligible Superadmin,S4-UIX-03,eligible,mobile,assets/mobile/AU-01-eligible-mobile.png,mockups/audit-viewer/audit-viewer.html

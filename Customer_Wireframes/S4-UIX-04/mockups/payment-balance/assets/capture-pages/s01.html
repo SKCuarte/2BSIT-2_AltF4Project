@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payment Overview · Hope, Inc.</title><link rel="stylesheet" href="../../payment-balance.css"></head>
+<body><div class="app-shell"><aside class="sidebar" aria-label="Hope, Inc. wireframe navigation"><a class="brand" href="#" aria-label="Hope, Inc. design reference"><span class="brand-mark">H</span><span>HOPE, INC.<small>ERP WIREFRAMES</small></span></a><div class="side-label">PAYMENTS &amp; BALANCES</div><nav class="primary-nav" aria-label="Wireframe screens"><a href="#"><span class="nav-number">01</span>Payment overview</a><a href="#"><span class="nav-number">02</span>Customer balances</a><a href="#"><span class="nav-number">03</span>Customer detail</a><a href="#"><span class="nav-number">04</span>Payment entry</a><a href="#"><span class="nav-number">05</span>Sale selected</a><a href="#"><span class="nav-number">06</span>Validation states</a><a href="#"><span class="nav-number">07</span>Payment history</a><a href="#"><span class="nav-number">08</span>Transaction detail</a><a href="#"><span class="nav-number">09</span>Customer summary</a><a href="#"><span class="nav-number">10</span>Payment states</a><a href="#"><span class="nav-number">11</span>Unresolved scenarios</a></nav><div class="sidebar-note"><span class="status-dot"></span>Static design reference<small>Illustrative records only</small></div></aside><div class="app-main">
+<header class="topbar"><div class="topbar-context"><span class="mobile-brand">HOPE, INC.</span><span class="crumb">Sprint 4</span><span class="crumb-sep">/</span><strong>Payment &amp; balance wireframes</strong></div><span class="user-chip"><span class="avatar">D</span><span>Design reference</span></span></header>
+<main class="prototype"><section class="screen-frame" id="s01" aria-labelledby="title-01">
+        <div class="frame-caption"><div><span class="screen-number">SCREEN 01</span><h2 id="title-01">Payment Overview</h2><p>Calculated receivables at a glance, with entry points to payment history and customer detail.</p></div><span class="sample-tag">ILLUSTRATIVE SUMMARY</span></div>
+        <div class="workbench">
+          <div class="page-heading"><div><p class="eyebrow">Sales <span>/</span> Payments</p><h3>Payment Overview</h3><p class="muted">Outstanding balances are derived from sales, sale details, and linked payment records.</p></div><span class="status-tag status-info">Calculated values</span></div>
+          <div class="toolbar">
+            <label class="toolbar-field"><span>Search</span><input type="search" placeholder="Customer name, customer ID, or sale ID" aria-label="Search customer or transaction"></label>
+            <label class="toolbar-field"><span>Transaction reference</span><input type="search" placeholder="For example, T-002" aria-label="Filter by transaction reference"></label>
+            <a class="button button-secondary" href="#s07">Payment history</a>
+            <a class="button button-primary" href="#s04">Record payment <span class="perm-chip perm-on-dark">Permission mapping requires confirmation</span></a>
+          </div>
+          <div class="summary-grid">
+            <article class="metric-card metric-highlight"><span>Total outstanding</span><strong>$605.00</strong><small>Sum of illustrative transaction balances</small></article>
+            <article class="metric-card"><span>Unpaid transactions</span><strong>1</strong><small>Full sale amount outstanding</small></article>
+            <article class="metric-card"><span>Partially paid</span><strong>1</strong><small>Balance remains above zero</small></article>
+            <article class="metric-card"><span>Paid transactions</span><strong>1</strong><small>Illustrative balance is zero</small></article>
+          </div>
+          <div class="proposal-note"><span class="flag flag-proposed">PROPOSED — NOT APPROVED</span><span>Totals use the open S4-DEV-06 / S4-DBA-02 calculation proposal: active sales, active sale details, and active linked payments. The project owner must confirm inactive-record treatment before implementation.</span></div>
+          <section class="panel">
+            <div class="panel-heading"><div><h4>Customers with outstanding balances</h4><p>Open a customer to trace the total to its sales transactions.</p></div><a class="text-button" href="#s02">View all customers</a></div>
+            <div class="table-scroll"><table class="data-table stack-table">
+              <thead><tr><th>Customer</th><th class="numeric">Outstanding balance</th><th>Unpaid</th><th>Partially paid</th><th>Paid</th><th>Action</th></tr></thead>
+              <tbody>
+                <tr><td data-label="Customer"><strong>C-002 · Globex Industries</strong><small>Active account</small></td><td data-label="Outstanding balance" class="numeric amount">$95.00</td><td data-label="Unpaid">0</td><td data-label="Partially paid">1</td><td data-label="Paid">0</td><td data-label="Action"><a class="text-button" href="#s03">View details</a></td></tr>
+                <tr><td data-label="Customer"><strong>C-003 · Initech LLC</strong><small>Active account</small></td><td data-label="Outstanding balance" class="numeric amount">$510.00</td><td data-label="Unpaid">1</td><td data-label="Partially paid">0</td><td data-label="Paid">0</td><td data-label="Action"><a class="text-button" href="#s09">View details</a></td></tr>
+              </tbody>
+            </table></div>
+            <p class="table-foot">Illustrative counts use active sales only; this visibility rule still requires confirmation.</p>
+          </section>
+          <div class="inline-note"><b>Not an editable field:</b> no customer or transaction balance is entered here. Summary amounts are read-only values derived from records.</div>
+        </div>
+      </section></main></div></div></body></html>
