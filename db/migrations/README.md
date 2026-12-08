@@ -76,6 +76,19 @@ NULL `sale_id`; consumers can identify unapplied payments with:
 Run `db/verification/sale_payment_balances_verification.sql` to verify unpaid,
 partially paid, fully paid, overpaid, inactive, and unlinked payment cases and access.
 
+Migration `045_report_queries.sql` adds the authorized read-only report functions:
+`report_employee_master_list`, `report_active_employees`, `report_all_employees`,
+`report_employee_job_history`, `report_top_customers`, `report_top_products`, and
+`report_top_sales`. Every function accepts the authenticated account's `app_user.id`
+and checks its matching `REPORT_*` right server-side; only `service_role` can execute
+them. The master list and all-employees report require `REPORT_ALL_EMPLOYEES`. Current
+job/department fields use `employee_current_job` as of the requested date. Top-report
+dates are inclusive and N must be positive; ties are broken by stable IDs. Top Customer
+and Top Sales calls fail if an included Active detail has no applicable price, rather
+than ranking an incomplete total. Run
+`db/verification/report_queries_verification.sql` to verify report access, employee
+history, date boundaries, Top N, ties, statuses, and employees without history.
+
 Migration `038_jobhistory_active_effective_date.sql` adds the partial unique index
 `uq_jobhistory_active_employee_effective_date`, enforcing at most one Active
 `JOBHISTORY` row per employee and effective date. It does not change the existing primary

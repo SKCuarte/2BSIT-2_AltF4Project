@@ -155,6 +155,7 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 042_employee_soft_delete_restore.sql'
           echo "$status" | grep -Fx 'PENDING 043_sales_line_amounts.sql'
           echo "$status" | grep -Fx 'PENDING 044_sale_payment_balances.sql'
+          echo "$status" | grep -Fx 'PENDING 045_report_queries.sql'
       - name: Apply migrations
         run: npm run db:migrate
 
@@ -206,6 +207,7 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 042_employee_soft_delete_restore.sql'
           echo "$status" | grep -Fx 'APPLIED 043_sales_line_amounts.sql'
           echo "$status" | grep -Fx 'APPLIED 044_sale_payment_balances.sql'
+          echo "$status" | grep -Fx 'APPLIED 045_report_queries.sql'
       - name: Verify HOPE fixtures and constraints
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
       - name: Verify active JOBHISTORY effective-date uniqueness
@@ -218,7 +220,8 @@ jobs:
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/sale_payment_balances_verification.sql
       - name: Verify employee current job as of date
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/employee_current_job_verification.sql
-
+      - name: Verify employee and sales report queries
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/report_queries_verification.sql
       - name: Verify customer and product child delete checks
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/child_delete_checks_verification.sql
       - name: Verify employee, department, and job delete checks
