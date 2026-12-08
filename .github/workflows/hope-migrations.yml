@@ -186,6 +186,8 @@ jobs:
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/active_views_verification.sql
       - name: Verify user-management schema and permissions
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/user_management_verification.sql
+      - name: Verify optional app_user employee link
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/app_user_employee_link_verification.sql
 
       - name: Verify registration email verification and Auth read grant
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/registration_email_verification.sql
