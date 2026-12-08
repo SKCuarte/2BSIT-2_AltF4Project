@@ -42,7 +42,7 @@ Open [wireframes/payment-balance.html](wireframes/payment-balance.html) in a mod
 - hope_verification.sql filters price history to Active rows. Migration 026 and open task #140 say inactive history remains eligible for historical as-of pricing. Sale amounts in the prototype are illustrative and the pricing decision is unresolved.
 - The reviewed PAYMENT table contains no payment method. No payment method, receipt attachment, or unapproved payment permission was added.
 - GitHub developer/database tasks remain open. Proposed behavior is labeled in the UI and documentation; it is not presented as approved behavior.
-- No production frontend, backend, migration, seed file, permission, GitHub issue, branch, or commit was changed.
+- The wireframes do not change production frontend or backend behavior, database migrations or seeds, permissions, or GitHub issue content.
 
 ## Screenshot sizes
 
