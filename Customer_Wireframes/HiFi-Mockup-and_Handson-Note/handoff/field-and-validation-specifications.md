@@ -37,7 +37,7 @@ All reports are read-only and have report-specific rights. Use the source report
 
 Top reports include date-range and Top N controls from their source screens. Ranking metrics in open developer/database task criteria remain proposals; Top N default/range, tie-breaking, date defaults, and missing-price treatment remain in the ambiguity register.
 
-Audit fields and filters displayed in the source are candidate examples only. No final DB Admin schema, safe field allowlist, or redaction rule was confirmed. Raw `old_values` and `new_values` are not shown.
+The Audit Viewer table uses a generic "Audit record fields" placeholder and displays no candidate database field headings. Candidate audit fields and filters remain unapproved internal references only. No final DB Admin schema, safe field allowlist, or redaction rule was confirmed. Raw `old_values` and `new_values` are not shown.
 
 ## Validation copy
 

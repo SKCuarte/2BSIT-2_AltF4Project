@@ -23,7 +23,7 @@ These are design navigation patterns, not a production cross-module workflow.
 | Balance and history links | Trace customer balance to sales and payments | Payment/balance read permission mapping is not established | Values are illustrative and not computed live. Inactive-record treatment remains unresolved. |
 | Report navigation and filters | Select one of seven read-only reports and display sample criteria | Each report uses its own `REPORT_*` right | State controls switch views locally. Filter submit does not query a source. |
 | Print / Save as PDF | Open the browser print dialog for the active report | Same report access and field visibility must apply | Browser print CSS hides navigation and controls. Job History salary requires both report and history rights. |
-| Audit state selector | Show access eligibility examples | Eligible Superadmin role/account rule; no new audit right | Candidate fields/filters remain disabled and marked for DB Admin confirmation. No export or record detail is enabled. |
+| Audit state selector | Show access eligibility examples | Eligible Superadmin role/account rule; no new audit right | Proposed filters remain disabled and marked for DB Admin confirmation; the table uses a generic placeholder. No export or record detail is enabled. |
 
 ## Keyboard and focus behavior
 
@@ -79,6 +79,6 @@ The following lists describe the visible control groups in the copied screens. T
 | Control | Purpose and expected result | Permission/access | Validation / feedback / open item |
 |---|---|---|---|
 | Access-state selector | Lets reviewers inspect eligible and denied examples. | Eligible Superadmin role/account rule; no audit permission code. | Local state switch only. Restricted states expose no audit rows or metadata. Eligibility edge cases remain unresolved. |
-| Candidate date/table/action/actor/key filters | Illustrate fields that may be considered after DB Admin approval. | Eligible Superadmin only if confirmed. | Inputs are disabled and visibly marked `REQUIRES DB ADMIN CONFIRMATION`; no query is executed. |
-| Candidate audit columns | Show the current provisional field labels without values. | Eligible Superadmin only if the final contract permits them. | Candidate fields remain unapproved. No raw JSON, credential, password, token, or secret values appear. |
+| Proposed date/table/action/actor/key filters | Illustrate fields that may be considered after DB Admin approval. | Eligible Superadmin only if confirmed. | Inputs are disabled and visibly marked for DB Admin confirmation; no query is executed. |
+| Audit record fields placeholder | Show a generic provisional heading without values. | Eligible Superadmin only if the final contract permits it. | The placeholder remains unapproved. No candidate column headings, raw JSON, credential, password, token, or secret values appear. |
 | Record detail/export controls | None are shown. | No approved rule. | Do not add details, print, export, edit, delete, or restore controls until approved. |

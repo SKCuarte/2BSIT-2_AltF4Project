@@ -39,9 +39,9 @@ The source CSS remains the implementation reference. UIX-04 captures are generat
 
 ## Audit Viewer
 
-- Candidate filters and table fields remain visibly marked `REQUIRES DB ADMIN CONFIRMATION` where shown.
+- The audit table uses a generic "Audit record fields" placeholder; proposed filters remain disabled and visibly marked for DB Admin confirmation.
 - Restricted access screens do not reveal audit fields or values at any size.
-- Long record keys and timestamps may wrap; the source does not establish pagination or detail expansion.
+- Long field values may wrap; the source does not establish pagination or detail expansion.
 
 ## Verification
 
