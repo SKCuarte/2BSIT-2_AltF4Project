@@ -7,6 +7,7 @@ const ACTIVE_MODULE_CODES = new Set([
   "HR",
   "SALES",
   "REPORTS",
+  "DEPARTMENT",
 ]);
 
 const MAX_RIGHTS = 36;
@@ -117,6 +118,7 @@ export async function loadManagedUserRights(admin, actorRole, targetId) {
   );
 
   const assigned = new Set();
+  const assignedModuleIds = new Set();
 
   if (activeRights.length > 0 && !implicitSuperadmin) {
     let offset = 0;
@@ -183,12 +185,78 @@ export async function loadManagedUserRights(admin, actorRole, targetId) {
     }
   }
 
+  if (target.role === "User" && modules.length > 0) {
+    let offset = 0;
+    let assignmentCount = null;
+    const activeModuleIds = new Set(modules.map((module) => String(module.id)));
+
+    while (true) {
+      const { data, error, count } = await admin
+        .from("user_module_access")
+        .select("module_id", { count: "exact" })
+        .eq("user_id", targetId)
+        .eq("status", "Active")
+        .in("module_id", modules.map((module) => module.id))
+        .order("module_id")
+        .range(offset, offset + PAGE_SIZE - 1);
+
+      if (
+        error ||
+        !Array.isArray(data) ||
+        !Number.isSafeInteger(count) ||
+        count < 0
+      ) {
+        return {
+          status: "unavailable",
+          code: error?.code ?? "module_access_query_failed",
+        };
+      }
+
+      if (assignmentCount === null) {
+        assignmentCount = count;
+      } else if (count !== assignmentCount) {
+        return {
+          status: "unavailable",
+          code: "incomplete_module_access_query",
+        };
+      }
+
+      for (const item of data) {
+        if (
+          !validId(item.module_id) ||
+          !activeModuleIds.has(String(item.module_id)) ||
+          assignedModuleIds.has(String(item.module_id))
+        ) {
+          return {
+            status: "unavailable",
+            code: "invalid_module_access_assignment",
+          };
+        }
+
+        assignedModuleIds.add(String(item.module_id));
+      }
+
+      offset += data.length;
+      if (offset >= assignmentCount) break;
+      if (data.length === 0) {
+        return {
+          status: "unavailable",
+          code: "incomplete_module_access_query",
+        };
+      }
+    }
+  }
+
+  const implicitModuleAccess = target.role === "Admin" || target.role === "Superadmin";
+
   return {
     status: "ok",
     modules: modules.map((module) => ({
       id: String(module.id),
       code: module.code,
       name: module.name,
+      moduleAccessAssigned:
+        implicitModuleAccess || assignedModuleIds.has(String(module.id)),
       rights: activeRights
         .filter(
           (right) => String(right.module_id) === String(module.id)

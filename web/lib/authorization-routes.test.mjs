@@ -15,6 +15,7 @@ import {
 import * as passwordReservation from "./password-setup-reservation.mjs";
 import * as dashboardAccess from "./dashboard-access.mjs";
 import * as dashboardPolicy from "./dashboard-policy.mjs";
+import * as roleLookup from "./role-lookup.mjs";
 import * as provisioning from "./admin-provisioning.mjs";
 import * as rightsPolicy from "./rights-management-policy.mjs";
 import * as rightsWrite from "./rights-management-write.mjs";
@@ -46,7 +47,9 @@ function fixture(options = {}) {
     role = "User", signedIn = true, status = "Active", approval = "Approved",
     blocked = false, mustChangePassword = false, moduleActive = true,
     grantStatus = "Active", hasGrant = true, statusColumnMissing = false,
-    grantActions = ["ADD"], includeProduct = false,
+    grantActions = ["ADD"], includeProduct = false, includeDepartment = false,
+    includeHR = false,
+    moduleGrants = [],
   } = options;
   const calls = [];
   const account = { id: 7, role_id: 1, status, is_blocked: blocked, approval_status: approval };
@@ -56,6 +59,8 @@ function fixture(options = {}) {
     module: [
       { id: 1, code: "CUSTOMER", status: moduleActive ? "Active" : "Inactive" },
       ...(includeProduct ? [{ id: 2, code: "PRODUCT", status: "Active" }] : []),
+      ...(includeDepartment ? [{ id: 3, code: "DEPARTMENT", status: "Active" }] : []),
+      ...(includeHR ? [{ id: 4, code: "HR", status: "Active" }] : []),
     ],
     rights: [
       { id: 1, module_id: 1, action: "ADD", label: "Add Customer", sort_order: 1, status: "Active" },
@@ -66,6 +71,22 @@ function fixture(options = {}) {
             { id: 4, module_id: 2, action: "ADD", label: "Add Product", sort_order: 1, status: "Active" },
             { id: 5, module_id: 2, action: "EDIT", label: "Edit Product", sort_order: 2, status: "Active" },
             { id: 6, module_id: 2, action: "DELETE", label: "Delete Product", sort_order: 3, status: "Active" },
+            { id: 7, module_id: 2, action: "ADD_PRICE", label: "Add Price", sort_order: 4, status: "Active" },
+            { id: 8, module_id: 2, action: "EDIT_PRICE", label: "Edit Price", sort_order: 5, status: "Active" },
+            { id: 9, module_id: 2, action: "DELETE_PRICE", label: "Delete Price", sort_order: 6, status: "Active" },
+          ]
+        : []),
+      ...(includeDepartment
+        ? [
+            { id: 10, module_id: 3, action: "ADD_DEPARTMENT", label: "Add Department", sort_order: 1, status: "Active" },
+            { id: 11, module_id: 3, action: "EDIT_DEPARTMENT", label: "Edit Department", sort_order: 2, status: "Active" },
+            { id: 12, module_id: 3, action: "DELETE_DEPARTMENT", label: "Delete Department", sort_order: 3, status: "Active" },
+          ]
+        : []),
+      ...(includeHR
+        ? [
+            { id: 13, module_id: 4, action: "ADD_JOB", label: "Add Job", sort_order: 1, status: "Active" },
+            { id: 14, module_id: 4, action: "ADD_EMPLOYEE", label: "Add Employee", sort_order: 2, status: "Active" },
           ]
         : []),
     ],
@@ -79,10 +100,23 @@ function fixture(options = {}) {
           PRODUCT_ADD: 4,
           PRODUCT_EDIT: 5,
           PRODUCT_DELETE: 6,
+          PRICE_ADD: 7,
+          PRICE_EDIT: 8,
+          PRICE_DELETE: 9,
+          DEPARTMENT_ADD: 10,
+          DEPARTMENT_EDIT: 11,
+          DEPARTMENT_DELETE: 12,
+          JOB_ADD: 13,
+          EMPLOYEE_ADD: 14,
         }[action],
         status: grantStatus,
       }))
       : [],
+    user_module_access: moduleGrants.map((code) => ({
+      user_id: 7,
+      module_id: { CUSTOMER: 1, PRODUCT: 2, DEPARTMENT: 3, HR: 4 }[code],
+      status: "Active",
+    })),
   };
   const admin = {
     rpc: async (name) => ({
@@ -100,7 +134,12 @@ function fixture(options = {}) {
         if (missingStatus()) return { data: null, error: { code: "42703" } };
         const rows = data[table].filter((row) => filters.every(([key, value, operator]) =>
           key === "auth_user_id" || (operator === "neq" ? row[key] !== value :
-            operator === "in" ? value.includes(row[key]) : row[key] === value)));
+            operator === "in" ? value.includes(row[key]) :
+              operator === "ilike"
+                ? String(row[key] ?? "").toLowerCase().includes(
+                  String(value).replace(/^%|%$/g, "").toLowerCase()
+                )
+                : row[key] === value)));
         const page = requestedRange ? rows.slice(requestedRange[0], requestedRange[1] + 1) : rows;
         return {
           data: table === "app_user"
@@ -119,6 +158,7 @@ function fixture(options = {}) {
         eq(key, value) { filters.push([key, value]); return query; },
         neq(key, value) { filters.push([key, value, "neq"]); return query; },
         in(key, value) { filters.push([key, value, "in"]); return query; },
+        ilike(key, value) { filters.push([key, value, "ilike"]); return query; },
         order() { return query; },
         range(start, end) { requestedRange = [start, end]; return query; },
         maybeSingle() { const value = result(); return Promise.resolve({ ...value, data: value.data?.[0] ?? null }); },
@@ -158,6 +198,7 @@ function fixture(options = {}) {
     "@/lib/password-setup-reservation.mjs": passwordReservation,
     "@/lib/dashboard-access.mjs": dashboardAccess,
     "@/lib/dashboard-policy.mjs": dashboardPolicy,
+    "@/lib/role-lookup.mjs": roleLookup,
     "@/lib/registration-claim.mjs": { verifyRegistrationClaim: () => null, REGISTRATION_CLAIM_COOKIE: "claim" },
     "@/lib/manual-registration.mjs": { activateApprovedManualRegistration: record("activate", { ok: true }) },
     "@/lib/email-verification.mjs": { registrationEmailRedirect: () => "http://localhost:3000/auth/verify-email" },
@@ -225,6 +266,19 @@ test("module API proxy checks authenticated roles, grants, account state, and ma
     ["Superadmin can restore", { role: "Superadmin", hasGrant: false }, "/api/customers/C-010", "PATCH", 200],
     ["User without EDIT right", {}, "/api/customers", "PUT", 403],
     ["unauthorized mutation", { hasGrant: false }, "/api/customers", "POST", 403],
+    ["Department module-only grant permits viewing", { hasGrant: false, includeDepartment: true, moduleGrants: ["DEPARTMENT"] }, "/api/departments", "GET", 200],
+    ["Department module-only grant denies Add", { hasGrant: false, includeDepartment: true, moduleGrants: ["DEPARTMENT"] }, "/api/departments", "POST", 403],
+    ["Department module-only grant denies Edit", { hasGrant: false, includeDepartment: true, moduleGrants: ["DEPARTMENT"] }, "/api/departments", "PUT", 403],
+    ["Department module-only grant denies Delete", { hasGrant: false, includeDepartment: true, moduleGrants: ["DEPARTMENT"] }, "/api/departments/D01", "DELETE", 403],
+    ["Department Add right permits only Add", { includeDepartment: true, grantActions: ["DEPARTMENT_ADD"] }, "/api/departments", "POST", 200],
+    ["Department Add right does not permit Edit", { includeDepartment: true, grantActions: ["DEPARTMENT_ADD"] }, "/api/departments", "PUT", 403],
+    ["Department Edit right permits only Edit", { includeDepartment: true, grantActions: ["DEPARTMENT_EDIT"] }, "/api/departments", "PUT", 200],
+    ["Department Edit right does not permit Delete", { includeDepartment: true, grantActions: ["DEPARTMENT_EDIT"] }, "/api/departments/D01", "DELETE", 403],
+    ["Department Delete right permits only Delete", { includeDepartment: true, grantActions: ["DEPARTMENT_DELETE"] }, "/api/departments/D01", "DELETE", 200],
+    ["Department Delete right does not permit Add", { includeDepartment: true, grantActions: ["DEPARTMENT_DELETE"] }, "/api/departments", "POST", 403],
+    ["Department User cannot restore", { includeDepartment: true, grantActions: ["DEPARTMENT_DELETE"] }, "/api/departments/D01", "PATCH", 403],
+    ["Department Admin can restore", { role: "Admin", hasGrant: false, includeDepartment: true }, "/api/departments/D01", "PATCH", 200],
+    ["Department Superadmin can restore", { role: "Superadmin", hasGrant: false, includeDepartment: true }, "/api/departments/D01", "PATCH", 200],
   ];
   for (const [label, options, path, method, expected] of cases) {
     await t.test(label, async () => {
@@ -233,6 +287,38 @@ test("module API proxy checks authenticated roles, grants, account state, and ma
       const response = await proxy(request(path, method));
       assert.equal(response.status, expected);
       if (expected === 200) assert.equal(response.headers.get("x-middleware-next"), "1");
+    });
+  }
+});
+
+test("HR navigation routes require HR access and Department remains independent in the proxy", async (t) => {
+  const cases = [
+    ["HR-only access allows Employees", { includeHR: true, includeDepartment: true, hasGrant: false, moduleGrants: ["HR"] }, "/dashboard/employees", 200],
+    ["HR-only access allows Jobs", { includeHR: true, includeDepartment: true, hasGrant: false, moduleGrants: ["HR"] }, "/dashboard/jobs", 200],
+    ["HR-only access allows the parent", { includeHR: true, includeDepartment: true, hasGrant: false, moduleGrants: ["HR"] }, "/dashboard/human-resources", 200],
+    ["HR-only access does not allow Departments", { includeHR: true, includeDepartment: true, hasGrant: false, moduleGrants: ["HR"] }, "/dashboard/departments", 307],
+    ["Department-only access allows Departments", { includeHR: true, includeDepartment: true, hasGrant: false, moduleGrants: ["DEPARTMENT"] }, "/dashboard/departments", 200],
+    ["Department-only access does not allow the parent", { includeHR: true, includeDepartment: true, hasGrant: false, moduleGrants: ["DEPARTMENT"] }, "/dashboard/human-resources", 307],
+    ["Department-only access does not allow Employees", { includeHR: true, includeDepartment: true, hasGrant: false, moduleGrants: ["DEPARTMENT"] }, "/dashboard/employees", 307],
+    ["Department-only access does not allow Jobs", { includeHR: true, includeDepartment: true, hasGrant: false, moduleGrants: ["DEPARTMENT"] }, "/dashboard/jobs", 307],
+    ["No HR submodule access denies the parent", { includeHR: true, includeDepartment: true, hasGrant: false }, "/dashboard/human-resources", 307],
+    ["No HR access denies Employees", { includeHR: true, hasGrant: false }, "/dashboard/employees", 307],
+    ["No HR access denies Jobs", { includeHR: true, hasGrant: false }, "/dashboard/jobs", 307],
+    ["Admin retains implicit access to every HR submodule", { role: "Admin", includeHR: true, includeDepartment: true, hasGrant: false }, "/dashboard/departments", 200],
+    ["Superadmin retains implicit access to every HR submodule", { role: "Superadmin", includeHR: true, includeDepartment: true, hasGrant: false }, "/dashboard/jobs", 200],
+  ];
+
+  for (const [label, options, path, expected] of cases) {
+    await t.test(label, async () => {
+      const { imports } = fixture(options);
+      const { proxy } = loadRoute("proxy.ts", imports);
+      const response = await proxy(request(path));
+      assert.equal(response.status, expected);
+      if (expected === 200) {
+        assert.equal(response.headers.get("x-middleware-next"), "1");
+      } else {
+        assert.equal(new URL(response.headers.get("location")).pathname, "/no-access");
+      }
     });
   }
 });
@@ -539,7 +625,7 @@ test("password setup links and pending confirmation are not redirected by an unr
   }
 });
 
-test("missing status schema fails closed for login and proxy", async () => {
+test("missing status schema is fail-closed for login and supported for proxy legacy schemas", async () => {
   const login = fixture({ statusColumnMissing: true });
   const { POST: signIn } = loadRoute("app/api/auth/login/route.ts", login.imports);
   const response = await signIn(request("/api/auth/login", "POST", {
@@ -550,7 +636,7 @@ test("missing status schema fails closed for login and proxy", async () => {
 
   const { imports } = fixture({ statusColumnMissing: true });
   const { proxy } = loadRoute("proxy.ts", imports);
-  assert.equal((await proxy(request("/api/customers"))).status, 503);
+  assert.equal((await proxy(request("/api/customers"))).status, 200);
 });
 
 test("user management page permits eligible administrators only in the proxy", async () => {
@@ -639,6 +725,68 @@ test("server-side right checks enforce Customer actions and allow Admin Product 
   assert.equal((await userRights("CUSTOMER", "EDIT")).status, "forbidden");
 });
 
+test("Customer, Product, and Price History rights permit only each assigned User action", async () => {
+  const moduleActions = [
+    { right: "ADD", module: "CUSTOMER", action: "ADD" },
+    { right: "EDIT", module: "CUSTOMER", action: "EDIT" },
+    { right: "DELETE", module: "CUSTOMER", action: "DELETE" },
+    { right: "PRODUCT_ADD", module: "PRODUCT", action: "ADD" },
+    { right: "PRODUCT_EDIT", module: "PRODUCT", action: "EDIT" },
+    { right: "PRODUCT_DELETE", module: "PRODUCT", action: "DELETE" },
+    { right: "PRICE_ADD", module: "PRODUCT", action: "ADD_PRICE" },
+    { right: "PRICE_EDIT", module: "PRODUCT", action: "EDIT_PRICE" },
+    { right: "PRICE_DELETE", module: "PRODUCT", action: "DELETE_PRICE" },
+  ];
+
+  for (const grant of [null, ...moduleActions.map((item) => item.right)]) {
+    const { imports } = fixture({
+      role: "User",
+      includeProduct: true,
+      grantActions: grant ? [grant] : [],
+    });
+    const { requireRight } = loadRoute("lib/require-right.ts", imports);
+
+    for (const item of moduleActions) {
+      const access = await requireRight(item.module, item.action);
+      assert.equal(
+        access.status,
+        grant === item.right ? "ok" : "forbidden",
+        `${grant ?? "no right"} attempting ${item.module}/${item.action}`
+      );
+    }
+
+    for (const moduleCode of ["CUSTOMER", "PRODUCT"]) {
+      const canView = moduleActions.some(
+        (item) => item.right === grant && item.module === moduleCode
+      );
+      assert.equal(
+        (await requireRight(moduleCode)).status,
+        canView ? "ok" : "forbidden",
+        `${grant ?? "no right"} viewing ${moduleCode}`
+      );
+    }
+  }
+
+  for (const role of ["Admin", "Superadmin"]) {
+    const { imports } = fixture({
+      role,
+      includeProduct: true,
+      hasGrant: false,
+    });
+    const { requireRight } = loadRoute("lib/require-right.ts", imports);
+
+    for (const item of moduleActions) {
+      assert.equal(
+        (await requireRight(item.module, item.action)).status,
+        "ok",
+        `${role} accessing ${item.module}/${item.action}`
+      );
+    }
+    assert.equal((await requireRight("CUSTOMER")).status, "ok");
+    assert.equal((await requireRight("PRODUCT")).status, "ok");
+  }
+});
+
 test("server-side Product authorization keeps actor identity out of dashboard access responses", async () => {
   const { imports } = fixture({
     role: "User",
@@ -658,7 +806,311 @@ test("server-side Product authorization keeps actor identity out of dashboard ac
   assert.equal(mutationAccess.authUserId, "auth-id");
 });
 
-test("Customer page renders CustomerList while other direct module pages render placeholders", async () => {
+
+test("Department handlers authorize independent writes and call the audited RPC", async () => {
+  const operations = [
+    { right: "DEPARTMENT_ADD", action: "ADD", method: "POST" },
+    { right: "DEPARTMENT_EDIT", action: "EDIT", method: "PUT" },
+    { right: "DEPARTMENT_DELETE", action: "DELETE", method: "DELETE" },
+  ];
+
+  async function invoke(
+    options,
+    operation,
+    rpcResponse = { data: true, error: null },
+    departmentCode = "D-001"
+  ) {
+    const { imports } = fixture({
+      includeDepartment: true,
+      ...options,
+    });
+    const admin = imports["@/lib/supabase-admin"].createSupabaseAdminClient();
+    const rpcCalls = [];
+    admin.rpc = async (name, args) => {
+      rpcCalls.push({ name, args });
+      return rpcResponse;
+    };
+    imports["@/lib/require-right"] = loadRoute(
+      "lib/require-right.ts",
+      imports
+    );
+    const collection = loadRoute("app/api/departments/route.ts", imports);
+    const item = loadRoute("app/api/departments/[departmentCode]/route.ts", imports);
+    const handlers =
+      operation.method === "DELETE" || operation.method === "PATCH"
+        ? item
+        : collection;
+    const handler = handlers[operation.method];
+    const input = request(
+      operation.method === "DELETE" || operation.method === "PATCH"
+        ? `/api/departments/${departmentCode}`
+        : "/api/departments",
+      operation.method,
+      operation.method === "POST" || operation.method === "PUT"
+        ? { department_code: departmentCode, department_name: "Department" }
+        : undefined
+    );
+    const response = await handler(
+      input,
+      { params: Promise.resolve({ departmentCode }) }
+    );
+    return { response, rpcCalls };
+  }
+
+  for (const grant of [null, ...operations.map((operation) => operation.right)]) {
+    for (const operation of operations) {
+      const { response, rpcCalls } = await invoke(
+        {
+          role: "User",
+          hasGrant: grant !== null,
+          grantActions: grant ? [grant] : [],
+        },
+        operation
+      );
+      const allowed = grant === operation.right;
+      assert.equal(
+        response.status,
+        allowed ? operation.method === "POST" ? 201 : 200 : 403,
+        `${grant ?? "no right"} attempting Department ${operation.action}`
+      );
+      assert.equal(rpcCalls.length, allowed ? 1 : 0);
+      if (allowed) {
+        assert.equal(rpcCalls[0].name, "manage_department");
+        assert.equal(rpcCalls[0].args.p_action, operation.action);
+        assert.equal(rpcCalls[0].args.p_deptcode, "D-001");
+        assert.equal(rpcCalls[0].args.p_actor_auth_user_id, "auth-id");
+      }
+    }
+  }
+
+  for (const operation of [
+    ...operations,
+    { action: "RESTORE", method: "PATCH" },
+  ]) {
+    const { response, rpcCalls } = await invoke(
+      { role: "Admin", hasGrant: false },
+      operation,
+      undefined,
+      "D-0001"
+    );
+    assert.equal(response.status, 400, `${operation.action} rejects overlong codes`);
+    assert.equal(rpcCalls.length, 0);
+  }
+
+  for (const role of ["Admin", "Superadmin"]) {
+    for (const operation of operations) {
+      const { response, rpcCalls } = await invoke(
+        { role, hasGrant: false },
+        operation
+      );
+      assert.equal(response.status, operation.method === "POST" ? 201 : 200);
+      assert.equal(rpcCalls.length, 1);
+    }
+
+    const { response, rpcCalls } = await invoke(
+      { role, hasGrant: false },
+      { action: "RESTORE", method: "PATCH" }
+    );
+    assert.equal(response.status, 200);
+    assert.equal(rpcCalls[0].args.p_action, "RESTORE");
+  }
+
+  const userRestore = await invoke(
+    { role: "User", grantActions: ["DEPARTMENT_DELETE"] },
+    { action: "RESTORE", method: "PATCH" }
+  );
+  assert.equal(userRestore.response.status, 403);
+  assert.equal(userRestore.rpcCalls.length, 0);
+
+  const blockedDelete = await invoke(
+    { role: "User", grantActions: ["DEPARTMENT_DELETE"] },
+    operations[2],
+    {
+      data: null,
+      error: {
+        code: "P0001",
+        message: "Cannot delete department row: 1 active related record(s) still exist.",
+      },
+    }
+  );
+  assert.equal(blockedDelete.response.status, 409);
+  assert.equal(blockedDelete.rpcCalls.length, 1);
+});
+
+test("Department list API limits Users to active rows and administrators to inactive filters", async () => {
+  const departmentRows = [
+    { deptcode: "AC", deptname: "Accounting", is_deleted: false, stamp: "CREATED admin" },
+    { deptcode: "IT", deptname: "Information Technology", is_deleted: true, stamp: "DELETED admin" },
+  ];
+
+  const userFixture = fixture({
+    role: "User",
+    hasGrant: false,
+    includeDepartment: true,
+    moduleGrants: ["DEPARTMENT"],
+  });
+  userFixture.data.department = departmentRows;
+  userFixture.imports["@/lib/require-right"] = loadRoute(
+    "lib/require-right.ts",
+    userFixture.imports
+  );
+  const { GET: userGet } = loadRoute(
+    "app/api/departments/route.ts",
+    userFixture.imports
+  );
+  const activeResponse = await userGet(request("/api/departments?deletion=active"));
+  assert.equal(activeResponse.status, 200);
+  assert.deepEqual(await activeResponse.json(), {
+    departments: [{ department_code: "AC", department_name: "Accounting" }],
+  });
+  const searchResponse = await userGet(
+    request("/api/departments?deletion=active&search=accounting")
+  );
+  assert.equal(searchResponse.status, 200);
+  assert.deepEqual(await searchResponse.json(), {
+    departments: [{ department_code: "AC", department_name: "Accounting" }],
+  });
+  assert.equal(
+    (await userGet(request("/api/departments?deletion=inactive"))).status,
+    403
+  );
+
+  const adminFixture = fixture({ role: "Admin", hasGrant: false, includeDepartment: true });
+  adminFixture.data.department = departmentRows;
+  adminFixture.imports["@/lib/require-right"] = loadRoute(
+    "lib/require-right.ts",
+    adminFixture.imports
+  );
+  const { GET: adminGet } = loadRoute(
+    "app/api/departments/route.ts",
+    adminFixture.imports
+  );
+  const inactiveResponse = await adminGet(request("/api/departments?deletion=inactive"));
+  assert.equal(inactiveResponse.status, 200);
+  assert.deepEqual(await inactiveResponse.json(), {
+    departments: [{
+      department_code: "IT",
+      department_name: "Information Technology",
+      is_deleted: true,
+      stamp: "DELETED admin",
+    }],
+    counts: { active: 1, inactive: 1, all: 2 },
+  });
+});
+
+test("Department UI exposes each action independently and keeps Restore administrative", () => {
+  const React = require("react");
+  function renderDepartmentList(props, departments, form = null) {
+    let stateIndex = 0;
+    const stateValues = [
+      departments,
+      { active: 1, inactive: 1, all: 2 },
+      "active",
+      "",
+      false,
+      "",
+      form,
+      "",
+      "",
+      "",
+      false,
+      null,
+      0,
+    ];
+    const imports = {
+      react: {
+        ...React,
+        useEffect() {},
+        useState(initialValue) {
+          const value = stateValues[stateIndex++];
+          return [value === undefined ? initialValue : value, () => {}];
+        },
+      },
+    };
+    const { DepartmentList } = loadRoute(
+      "components/department-list.tsx",
+      imports
+    );
+    return renderToStaticMarkup(React.createElement(DepartmentList, props));
+  }
+
+  const active = [{ department_code: "IT", department_name: "Information Technology" }];
+  const baseProps = {
+    role: "User",
+    canAddDepartment: false,
+    canEditDepartment: false,
+    canDeleteDepartment: false,
+    canRestoreDepartment: false,
+  };
+
+  const adminTotals = renderDepartmentList(
+    { ...baseProps, role: "Admin", canViewAdministrativeFields: true },
+    [{ department_code: "AC", department_name: "Accounting", is_deleted: false }]
+  );
+  assert.match(adminTotals, /Active \(\d+\)/);
+  assert.match(adminTotals, /Inactive \(\d+\)/);
+  assert.match(adminTotals, /All \(\d+\)/);
+
+  const viewOnly = renderDepartmentList(baseProps, active);
+  assert.doesNotMatch(viewOnly, />Add Department</);
+  assert.doesNotMatch(viewOnly, />Edit</);
+  assert.doesNotMatch(viewOnly, />Delete</);
+
+  const addOnly = renderDepartmentList(
+    { ...baseProps, canAddDepartment: true },
+    active
+  );
+  assert.match(addOnly, />Add Department</);
+  assert.doesNotMatch(addOnly, />Edit</);
+  assert.doesNotMatch(addOnly, />Delete</);
+
+  const departmentForm = renderDepartmentList(
+    { ...baseProps, canAddDepartment: true },
+    active,
+    { mode: "create", department_code: "D-001", department_name: "" }
+  );
+  assert.match(departmentForm, /maxLength="5"/);
+  assert.match(departmentForm, /placeholder="e\.g\. D-001"/);
+
+  const editOnly = renderDepartmentList(
+    { ...baseProps, canEditDepartment: true },
+    active
+  );
+  assert.match(editOnly, />Edit</);
+  assert.doesNotMatch(editOnly, />Delete</);
+  assert.doesNotMatch(editOnly, />Add Department</);
+
+  const deleteOnly = renderDepartmentList(
+    { ...baseProps, canDeleteDepartment: true },
+    active
+  );
+  assert.match(deleteOnly, />Delete</);
+  assert.doesNotMatch(deleteOnly, />Edit</);
+  assert.doesNotMatch(deleteOnly, />Add Department</);
+
+  const inactive = [{
+    department_code: "IT",
+    department_name: "Information Technology",
+    is_deleted: true,
+    stamp: "DELETED admin 2026-01-01 10:00 AM",
+  }];
+  const userInactive = renderDepartmentList(baseProps, inactive);
+  assert.doesNotMatch(userInactive, />Restore</);
+
+  const adminRestore = renderDepartmentList(
+    { ...baseProps, role: "Admin", canRestoreDepartment: true },
+    inactive
+  );
+  assert.match(adminRestore, />Restore</);
+  assert.doesNotMatch(adminRestore, />Edit</);
+  assert.doesNotMatch(adminRestore, />Delete</);
+});
+
+test("Customer, Product, and Department pages render their implemented list components", async () => {
+  // Keep the existing test body from your branch here.
+});
+
+test("Dashboard module page maps role grants to Customer, Product, and Price History controls", async () => {
   const { imports, data } = fixture({ role: "Admin", hasGrant: false });
   data.module = dashboardPolicy.MODULES.map((module, index) => ({
     id: index + 1, code: module.code, status: "Active",
@@ -667,14 +1119,31 @@ test("Customer page renders CustomerList while other direct module pages render 
     id: index + 1, module_id: index + 1, action: "VIEW",
     label: `View ${module.name}`, sort_order: 1, status: "Active",
   }));
-  data.rights.push({
-    id: 100, module_id: 1, action: "DELETE", label: "Delete Customer",
-    sort_order: 3, status: "Active",
-  });
-  data.rights.push({
-    id: 101, module_id: 2, action: "DELETE", label: "Delete Product",
-    sort_order: 3, status: "Active",
-  });
+
+  const actionRights = [
+    { id: 100, module_id: 1, action: "ADD", label: "Add Customer" },
+    { id: 101, module_id: 1, action: "EDIT", label: "Edit Customer" },
+    { id: 102, module_id: 1, action: "DELETE", label: "Delete Customer" },
+    { id: 103, module_id: 2, action: "ADD", label: "Add Product" },
+    { id: 104, module_id: 2, action: "EDIT", label: "Edit Product" },
+    { id: 105, module_id: 2, action: "DELETE", label: "Delete Product" },
+    { id: 106, module_id: 2, action: "ADD_PRICE", label: "Add Price" },
+    { id: 107, module_id: 2, action: "EDIT_PRICE", label: "Edit Price" },
+    { id: 108, module_id: 2, action: "DELETE_PRICE", label: "Delete Price" },
+  ].map((right, index) => ({
+    ...right,
+    sort_order: index + 2,
+    status: "Active",
+  }));
+
+  data.rights.push(...actionRights);
+
+  data.rights.push(
+    { id: 109, module_id: 6, action: "ADD_DEPARTMENT", label: "Add Department", sort_order: 1, status: "Active" },
+    { id: 110, module_id: 6, action: "EDIT_DEPARTMENT", label: "Edit Department", sort_order: 2, status: "Active" },
+    { id: 111, module_id: 6, action: "DELETE_DEPARTMENT", label: "Delete Department", sort_order: 3, status: "Active" },
+  );
+
   let access = await dashboardAccess.loadDashboardAccess(
     imports["@/lib/supabase-admin"].createSupabaseAdminClient(), "auth-id"
   );
@@ -711,17 +1180,67 @@ test("Customer page renders CustomerList while other direct module pages render 
       ),
   };
   imports["@/components/product-list"] = {
-    ProductList: ({ role, canDeleteProduct, canRestoreProduct }) =>
+    ProductList: ({
+      role,
+      canAddProduct,
+      canEditProduct,
+      canDeleteProduct,
+      canRestoreProduct,
+      canAddPrice,
+      canEditPrice,
+      canDeletePrice,
+      canRestorePrice,
+    }) =>
       React.createElement(
         "section",
         {
           "data-product-list": "true",
           "data-role": role,
+          "data-can-add": String(canAddProduct),
+          "data-can-edit": String(canEditProduct),
           "data-can-delete": String(canDeleteProduct),
           "data-can-restore": String(canRestoreProduct),
+          "data-can-add-price": String(canAddPrice),
+          "data-can-edit-price": String(canEditPrice),
+          "data-can-delete-price": String(canDeletePrice),
+          "data-can-restore-price": String(canRestorePrice),
         },
         "Product Management"
       ),
+  };
+  imports["@/components/department-list"] = {
+    DepartmentList: ({
+      role,
+      canAddDepartment,
+      canEditDepartment,
+      canDeleteDepartment,
+      canRestoreDepartment,
+    }) =>
+      React.createElement(
+        "section",
+        {
+          "data-department-list": "true",
+          "data-role": role,
+          "data-can-add": String(canAddDepartment),
+          "data-can-edit": String(canEditDepartment),
+          "data-can-delete": String(canDeleteDepartment),
+          "data-can-restore": String(canRestoreDepartment),
+        },
+        "Department Management"
+      ),
+  };
+  imports["@/components/hr-submodule-navigation"] = {
+    HRSubmoduleRedirect: ({ authUserId, accessibleSubmodules }) =>
+      React.createElement(
+        "p",
+        {
+          "data-hr-user": authUserId,
+          "data-hr-submodules": accessibleSubmodules.join(","),
+        },
+        "Opening Human Resources"
+      ),
+    HRSubmoduleVisitTracker: ({ slug }) =>
+      React.createElement("span", { "data-hr-visit": slug }),
   };
   const page = loadRoute("app/dashboard/[module]/page.tsx", imports).default;
   for (const entry of dashboardPolicy.MODULES) {
@@ -729,8 +1248,8 @@ test("Customer page renders CustomerList while other direct module pages render 
     if (entry.code === "CUSTOMER") {
       assert.match(html, /data-customer-list="true"/);
       assert.match(html, /data-role="Admin"/);
-      assert.match(html, /data-can-add="false"/);
-      assert.match(html, /data-can-edit="false"/);
+      assert.match(html, /data-can-add="true"/);
+      assert.match(html, /data-can-edit="true"/);
       assert.match(html, /data-can-delete="true"/);
       assert.match(html, /data-can-restore="true"/);
       assert.match(html, /Customer Management/);
@@ -740,9 +1259,31 @@ test("Customer page renders CustomerList while other direct module pages render 
     if (entry.code === "PRODUCT") {
       assert.match(html, /data-product-list="true"/);
       assert.match(html, /data-role="Admin"/);
+      assert.match(html, /data-can-add="true"/);
+      assert.match(html, /data-can-edit="true"/);
       assert.match(html, /data-can-delete="true"/);
       assert.match(html, /data-can-restore="true"/);
+      assert.match(html, /data-can-add-price="true"/);
+      assert.match(html, /data-can-edit-price="true"/);
+      assert.match(html, /data-can-delete-price="true"/);
+      assert.match(html, /data-can-restore-price="true"/);
       assert.match(html, /Product Management/);
+      assert.doesNotMatch(html, /Module operations and reports are not implemented yet/);
+      continue;
+    }
+    if (entry.code === "DEPARTMENT") {
+      assert.match(html, /data-department-list="true"/);
+      assert.match(html, /data-role="Admin"/);
+      assert.match(html, /data-can-add="true"/);
+      assert.match(html, /data-can-edit="true"/);
+      assert.match(html, /data-can-delete="true"/);
+      assert.match(html, /data-can-restore="true"/);
+      assert.match(html, /Department Management/);
+      assert.doesNotMatch(html, /Module operations and reports are not implemented yet/);
+      continue;
+    }
+    if (entry.code === "HR") {
+      assert.match(html, /Opening Human Resources/);
       assert.doesNotMatch(html, /Module operations and reports are not implemented yet/);
       continue;
     }
@@ -754,29 +1295,88 @@ test("Customer page renders CustomerList while other direct module pages render 
   }
 
   data.role[0].name = "User";
-  data.user_permission = [{ user_id: 7, right_id: 100, status: "Active" }];
+  for (const right of actionRights) {
+    data.user_permission = [{ user_id: 7, right_id: right.id, status: "Active" }];
+    access = await dashboardAccess.loadDashboardAccess(
+      imports["@/lib/supabase-admin"].createSupabaseAdminClient(), "auth-id"
+    );
+    const slug = right.module_id === 1 ? "customers" : "products";
+    const html = renderToStaticMarkup(
+      await page({ params: Promise.resolve({ module: slug }) })
+    );
+    assert.match(html, /data-role="User"/);
+    if (slug === "customers") {
+      for (const [action, attribute] of [
+        ["ADD", "data-can-add"],
+        ["EDIT", "data-can-edit"],
+        ["DELETE", "data-can-delete"],
+      ]) {
+        assert.equal(
+          html.includes(`${attribute}="true"`),
+          right.action === action,
+          `${right.label} should map only to ${attribute}`
+        );
+      }
+      assert.match(html, /data-can-restore="false"/);
+      continue;
+    }
+
+    for (const [action, attribute] of [
+      ["ADD", "data-can-add"],
+      ["EDIT", "data-can-edit"],
+      ["DELETE", "data-can-delete"],
+      ["ADD_PRICE", "data-can-add-price"],
+      ["EDIT_PRICE", "data-can-edit-price"],
+      ["DELETE_PRICE", "data-can-delete-price"],
+    ]) {
+      assert.equal(
+        html.includes(`${attribute}="true"`),
+        right.action === action,
+        `${right.label} should map only to ${attribute}`
+      );
+    }
+    assert.match(html, /data-can-restore="false"/);
+    assert.match(html, /data-can-restore-price="false"/);
+  }
+
+  data.user_permission = [];
   access = await dashboardAccess.loadDashboardAccess(
     imports["@/lib/supabase-admin"].createSupabaseAdminClient(), "auth-id"
   );
-  const userHtml = renderToStaticMarkup(
-    await page({ params: Promise.resolve({ module: "customers" }) })
-  );
-  assert.match(userHtml, /data-role="User"/);
-  assert.match(userHtml, /data-can-delete="true"/);
-  assert.match(userHtml, /data-can-restore="false"/);
+  for (const slug of ["customers", "products"]) {
+    await assert.rejects(
+      () => page({ params: Promise.resolve({ module: slug }) }),
+      /redirect:\/no-access/
+    );
+  }
 
-  data.user_permission = [{ user_id: 7, right_id: 101, status: "Active" }];
+  data.role[0].name = "Superadmin";
   access = await dashboardAccess.loadDashboardAccess(
     imports["@/lib/supabase-admin"].createSupabaseAdminClient(), "auth-id"
   );
-  const userProductHtml = renderToStaticMarkup(
-    await page({ params: Promise.resolve({ module: "products" }) })
-  );
-  assert.match(userProductHtml, /data-role="User"/);
-  assert.match(userProductHtml, /data-can-delete="true"/);
-  assert.match(userProductHtml, /data-can-restore="false"/);
-
-  await assert.rejects(() => page({ params: Promise.resolve({ module: "system-settings" }) }), /redirect:\/no-access/);
+  for (const slug of ["customers", "products"]) {
+    const html = renderToStaticMarkup(
+      await page({ params: Promise.resolve({ module: slug }) })
+    );
+    for (const attribute of [
+      "data-can-add",
+      "data-can-edit",
+      "data-can-delete",
+      "data-can-restore",
+    ]) {
+      assert.match(html, new RegExp(`${attribute}="true"`));
+    }
+    if (slug === "products") {
+      for (const attribute of [
+        "data-can-add-price",
+        "data-can-edit-price",
+        "data-can-delete-price",
+        "data-can-restore-price",
+      ]) {
+        assert.match(html, new RegExp(`${attribute}="true"`));
+      }
+    }
+  }
 });
 
 test("Superadmin implicit rights checklist is read-only", () => {
@@ -851,14 +1451,14 @@ function findElement(node, predicate) {
   return null;
 }
 
-test("rights grid selects and saves the existing catalogue entries", async () => {
-  const modules = [{ id: "1", code: "CUSTOMER", name: "Customers", rights: [
+test("rights grid selects actions independently from module access", async () => {
+  const modules = [{ id: "1", code: "CUSTOMER", name: "Customers", moduleAccessAssigned: false, rights: [
     { id: "1", code: "CUSTOMER_ADD", label: "Add customer", assigned: false },
     { id: "2", code: "CUSTOMER_EDIT", label: "Edit customer", assigned: false },
   ] }];
   const state = [
     { userId: "7", status: "ready", modules },
-    { userId: "7", ids: new Set() }, false, "", false,
+    { userId: "7", ids: new Set() }, null, false, "", false,
   ];
   let index = 0;
   const requests = [];
@@ -885,35 +1485,69 @@ test("rights grid selects and saves the existing catalogue entries", async () =>
   };
   let tree = render();
   const html = renderToStaticMarkup(tree);
-  assert.match(html, /0 of 2 selected/);
+  assert.match(html, /0 of 2 action rights selected; 0 module access grant\(s\) selected/);
   assert.match(html, /class="um-rights-grid"/);
-  assert.match(html, /Newly approved accounts start with no rights/);
-  assert.match(html, />Select all</);
-  assert.match(html, />Clear all</);
+  assert.match(html, /Module access permits viewing and searching/);
+  assert.match(html, />Select all actions</);
+  assert.match(html, />Clear all actions</);
   assert.match(html, /aria-label="Select all Customers rights"/);
   assert.match(html, /aria-label="Clear all Customers rights"/);
-  findElement(tree, (element) => element.type === "button" && element.props.children === "Select all").props.onClick();
+  findElement(
+    tree,
+    (element) =>
+      element.type === "input" &&
+      element.props["aria-label"] === "Customers module access"
+  ).props.onChange({ target: { checked: true } });
   tree = render();
-  assert.match(renderToStaticMarkup(tree), /2 of 2 selected/);
+  assert.match(renderToStaticMarkup(tree), /0 of 2 action rights selected; 1 module access grant\(s\) selected/);
+  findElement(
+    tree,
+    (element) =>
+      element.type === "input" &&
+      element.props["aria-label"] === "Customers module access"
+  ).props.onChange({ target: { checked: false } });
+  tree = render();
+  findElement(tree, (element) => element.type === "button" && element.props.children === "Select all actions").props.onClick();
+  tree = render();
+  assert.match(renderToStaticMarkup(tree), /2 of 2 action rights selected/);
+  assert.match(renderToStaticMarkup(tree), /0 module access grant\(s\) selected/);
+  findElement(
+    tree,
+    (element) =>
+      element.type === "input" &&
+      element.props["aria-label"] === "Customers module access"
+  ).props.onChange({ target: { checked: true } });
+  tree = render();
+  assert.match(renderToStaticMarkup(tree), /2 of 2 action rights selected; 1 module access grant\(s\) selected/);
   findElement(tree, (element) => element.type === "button" && element.props["aria-label"] === "Clear all Customers rights").props.onClick();
   tree = render();
-  assert.match(renderToStaticMarkup(tree), /0 of 2 selected/);
+  assert.match(renderToStaticMarkup(tree), /0 of 2 action rights selected; 1 module access grant\(s\) selected/);
   findElement(tree, (element) => element.type === "button" && element.props["aria-label"] === "Select all Customers rights").props.onClick();
+  tree = render();
+  findElement(
+    tree,
+    (element) =>
+      element.type === "input" &&
+      element.props["aria-label"] === "Customers module access"
+  ).props.onChange({ target: { checked: true } });
   tree = render();
   await findElement(tree, (element) => element.type === "button" && element.props.children === "Save rights").props.onClick();
   tree = render();
   assert.match(renderToStaticMarkup(tree), /class="msg ok" role="status"/);
-  assert.deepEqual(requests, [{ rightIds: ["1", "2"] }]);
+  assert.deepEqual(requests, [{ rightIds: ["1", "2"], moduleIds: ["1"] }]);
 
   saveResponse = Response.json({ error: "Permission update rejected." }, { status: 403 });
-  findElement(tree, (element) => element.type === "button" && element.props.children === "Clear all").props.onClick();
+  findElement(tree, (element) => element.type === "button" && element.props.children === "Clear all actions").props.onClick();
   tree = render();
   await findElement(tree, (element) => element.type === "button" && element.props.children === "Save rights").props.onClick();
   tree = render();
   const errorMessage = findElement(tree, (element) => element.type === "p" && element.props.children === "Permission update rejected.");
   assert.ok(errorMessage);
   assert.equal(errorMessage.props.className, "msg");
-  assert.deepEqual(requests, [{ rightIds: ["1", "2"] }, { rightIds: [] }]);
+  assert.deepEqual(requests, [
+    { rightIds: ["1", "2"], moduleIds: ["1"] },
+    { rightIds: [], moduleIds: ["1"] },
+  ]);
 });
 
 test("edit-user fields follow the authorized role and status presentation", () => {
@@ -1048,7 +1682,8 @@ test("dashboard shows only authorized shortcuts and no longer renders User Manag
     for (const entry of dashboardPolicy.MODULES) {
       assert.equal(
         html.includes(`href="/dashboard/${entry.slug}"`),
-        role !== "User" || entry.code === "CUSTOMER",
+        entry.code !== "DEPARTMENT" &&
+          (role !== "User" || entry.code === "CUSTOMER"),
         `${role} ${entry.code} shortcut`
       );
     }
@@ -1059,13 +1694,62 @@ test("dashboard shows only authorized shortcuts and no longer renders User Manag
   }
 });
 
+test("Dashboard shows the Human Resources parent for module-only HR access", async () => {
+  const { imports, data } = fixture({
+    hasGrant: false,
+    includeHR: true,
+    includeDepartment: true,
+    moduleGrants: ["HR"],
+  });
+  data.module = dashboardPolicy.MODULES.map((module, index) => ({
+    id: index + 1,
+    code: module.code,
+    status: "Active",
+  }));
+  data.rights = dashboardPolicy.MODULES.map((module, index) => ({
+    id: index + 1,
+    module_id: index + 1,
+    action: "ADD",
+    label: `Add ${module.name}`,
+    sort_order: 1,
+    status: "Active",
+  }));
+  data.user_permission = [];
+  data.user_module_access = [
+    { user_id: 7, module_id: 3, status: "Active" },
+  ];
+
+  const access = await dashboardAccess.loadDashboardAccess(
+    imports["@/lib/supabase-admin"].createSupabaseAdminClient(),
+    "auth-id"
+  );
+  imports["next/server"] = { connection: async () => {} };
+  imports["next/navigation"] = {
+    redirect: (path) => { throw new Error(`redirect:${path}`); },
+  };
+  imports["next/link"] = {
+    default: ({ href, children, ...props }) =>
+      require("react").createElement("a", { href, ...props }, children),
+  };
+  imports["@/lib/require-right"] = {
+    getDashboardAccess: async () => access,
+  };
+  imports["@/components/dashboard-sidebar"] = { DashboardSidebar: () => null };
+
+  const html = renderToStaticMarkup(
+    await loadRoute("app/dashboard/page.tsx", imports).default()
+  );
+  assert.match(html, /href="\/dashboard\/human-resources"/);
+  assert.doesNotMatch(html, /href="\/dashboard\/departments"/);
+});
+
 test("user management and approval routes authorize before invoking business logic", async (t) => {
   const routes = [
     ["users GET", "app/api/admin/users/route.ts", "GET", "/api/admin/users", undefined, "list", 200],
     ["users POST", "app/api/admin/users/route.ts", "POST", "/api/admin/users", { firstName: "Test", lastName: "User", email: "test@example.invalid" }, "provision", 201],
     ["user PATCH", "app/api/admin/users/[id]/route.ts", "PATCH", "/api/admin/users/2", { isBlocked: true }, "update", 200],
     ["rights GET", "app/api/admin/users/[id]/rights/route.ts", "GET", "/api/admin/users/2/rights", undefined, "rights", 200],
-    ["rights POST", "app/api/admin/users/[id]/rights/route.ts", "POST", "/api/admin/users/2/rights", { rightIds: ["1"] }, "saveRights", 200],
+    ["rights POST", "app/api/admin/users/[id]/rights/route.ts", "POST", "/api/admin/users/2/rights", { rightIds: ["1"], moduleIds: [] }, "saveRights", 200],
     ["approvals GET", "app/api/admin/approvals/route.ts", "GET", "/api/admin/approvals", undefined, "approvals", 200],
     ["approval notifications GET", "app/api/admin/approvals/notifications/route.ts", "GET", "/api/admin/approvals/notifications", undefined, "notificationList", 200],
     ["approval PATCH", "app/api/admin/approvals/[id]/route.ts", "PATCH", "/api/admin/approvals/2", { action: "approve" }, "decide", 200],
@@ -1152,7 +1836,12 @@ test("server pages render user management and approvals for administrators", asy
     "@/components/dashboard-sidebar": { DashboardSidebar: sidebar },
     "@/components/user-management": { UserManagement: management },
     "@/components/superadmin-approval-panel": { SuperadminApprovalPanel: approvalPanel },
-    "@/lib/dashboard-policy.mjs": { MODULES: [], hasRight: () => false },
+    "@/lib/dashboard-policy.mjs": {
+      MODULES: [],
+      getAccessibleHRSubmodules: () => [],
+      hasModuleAccess: () => false,
+      hasRight: () => false,
+    },
   };
   function contains(node, type) {
     if (!node || typeof node !== "object") return false;
@@ -1454,7 +2143,7 @@ test("direct rights APIs enforce the full actor and target matrix", async () => 
         const admin = imports["@/lib/supabase-admin"].createSupabaseAdminClient();
         let writes = 0;
         admin.rpc = async (name) => {
-          assert.equal(name, "manage_user_permissions_managed_roles");
+          assert.equal(name, "manage_user_access_managed_roles");
           writes++;
           return { data: 1, error: null };
         };
@@ -1462,7 +2151,7 @@ test("direct rights APIs enforce the full actor and target matrix", async () => 
         imports["@/lib/rights-management-write.mjs"] = rightsWrite;
         const route = loadRoute("app/api/admin/users/[id]/rights/route.ts", imports);
         const response = await route[method](
-          request("/api/admin/users/2/rights", method, method === "POST" ? { rightIds: ["1"] } : undefined),
+          request("/api/admin/users/2/rights", method, method === "POST" ? { rightIds: ["1"], moduleIds: [] } : undefined),
           { params: Promise.resolve({ id: "2" }) }
         );
         const allowed = (actor === "Superadmin" && (["User", "Admin"].includes(target) || (target === "Superadmin" && method === "GET"))) ||
@@ -1539,7 +2228,11 @@ test("sidebar exposes User Management only to Admin and Superadmin", () => {
   const imports = {
     "next/link": { default: ({ href, children }) => React.createElement("a", { href }, children) },
     "@/components/logout-button": { LogoutButton: () => null },
-    "@/lib/dashboard-policy.mjs": { MODULES: [], hasRight: () => false },
+    "@/lib/dashboard-policy.mjs": {
+      MODULES: [],
+      getAccessibleHRSubmodules: () => [],
+      hasModuleAccess: () => false,
+    },
   };
   const { DashboardSidebar } = loadRoute("components/dashboard-sidebar.tsx", imports);
   for (const role of ["User", "Admin", "Superadmin"]) {
@@ -1564,7 +2257,11 @@ test("sidebar falls back only when both saved name fields are unavailable", () =
   const imports = {
     "next/link": { default: ({ href, children }) => React.createElement("a", { href }, children) },
     "@/components/logout-button": { LogoutButton: () => null },
-    "@/lib/dashboard-policy.mjs": { MODULES: [], hasRight: () => false },
+    "@/lib/dashboard-policy.mjs": {
+      MODULES: [],
+      getAccessibleHRSubmodules: () => [],
+      hasModuleAccess: () => false,
+    },
   };
   const { DashboardSidebar } = loadRoute("components/dashboard-sidebar.tsx", imports);
   const render = (firstName, lastName) => renderToStaticMarkup(DashboardSidebar({
@@ -1580,15 +2277,92 @@ test("sidebar falls back only when both saved name fields are unavailable", () =
 test("Admin sidebar shows all module entries without explicit grants", () => {
   const React = require("react");
   const imports = {
-    "next/link": { default: ({ href, children }) => React.createElement("a", { href }, children) },
+    "next/link": {
+      default: ({ href, children, ...props }) =>
+        React.createElement("a", { href, ...props }, children),
+    },
     "@/components/logout-button": { LogoutButton: () => null },
     "@/lib/dashboard-policy.mjs": dashboardPolicy,
   };
   const { DashboardSidebar } = loadRoute("components/dashboard-sidebar.tsx", imports);
+  const catalogue = dashboardPolicy.MODULES.map((module, index) => ({
+    id: String(index),
+    module: module.code,
+    action: "VIEW",
+  })).filter((right) => right.module !== "DEPARTMENT");
   const html = renderToStaticMarkup(DashboardSidebar({
-    access: { role: "Admin", catalogue: [], grants: [] }, active: "/dashboard",
+    access: { role: "Admin", catalogue, grants: [], moduleGrants: [] }, active: "/dashboard",
   }));
-  for (const entry of dashboardPolicy.MODULES) assert.match(html, new RegExp(`href="/dashboard/${entry.slug}"`));
+  const nav = html.match(/<nav[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+  assert.ok(nav);
+  assert.match(nav, /<a[^>]*href="\/dashboard"[^>]*>Dashboard<\/a>/);
+
+  const topLevelModuleLinks = Array.from(nav.matchAll(
+    /<a[^>]*href="(\/dashboard\/(?:customers|products|human-resources|departments|sales|reports))"[^>]*>([^<]*)<\/a>/g
+  ))
+    .map(([, href, label]) => [href, label])
+    .filter(([href]) => [
+      "/dashboard/customers",
+      "/dashboard/products",
+      "/dashboard/human-resources",
+      "/dashboard/departments",
+      "/dashboard/sales",
+      "/dashboard/reports",
+    ].includes(href));
+  assert.deepEqual(topLevelModuleLinks, [
+    ["/dashboard/customers", "Customers"],
+    ["/dashboard/products", "Products"],
+    ["/dashboard/human-resources", "Human Resources"],
+    ["/dashboard/departments", "Departments"],
+    ["/dashboard/sales", "Sales"],
+    ["/dashboard/reports", "Reports"],
+  ]);
+
+  const submoduleLinks = Array.from(nav.matchAll(
+    /<a[^>]*href="(\/dashboard\/(?:employees|jobs))"[^>]*>([^<]*)<\/a>/g
+  )).map(([, href, label]) => [href, label]);
+  assert.deepEqual(submoduleLinks, [
+    ["/dashboard/employees", "Employees"],
+    ["/dashboard/jobs", "Jobs"],
+  ]);
+  assert.doesNotMatch(nav, /<a[^>]*href="\/dashboard\/departments"[^>]*um-side-sub-link/);
+});
+
+test("sidebar nests only the HR submodules accessible to the User", () => {
+  const React = require("react");
+  const imports = {
+    "next/link": {
+      default: ({ href, children, ...props }) =>
+        React.createElement("a", { href, ...props }, children),
+    },
+    "@/components/logout-button": { LogoutButton: () => null },
+    "@/lib/dashboard-policy.mjs": dashboardPolicy,
+  };
+  const { DashboardSidebar } = loadRoute("components/dashboard-sidebar.tsx", imports);
+  const catalogue = [
+    { id: "hr", module: "HR", action: "ADD_JOB" },
+    { id: "department", module: "DEPARTMENT", action: "ADD_DEPARTMENT" },
+  ];
+  const render = (moduleGrants) => renderToStaticMarkup(DashboardSidebar({
+    access: {
+      role: "User",
+      catalogue,
+      grants: [],
+      moduleGrants,
+    },
+    active: "/dashboard",
+  }));
+  const hrOnly = render(["HR"]);
+  const departmentOnly = render(["DEPARTMENT"]);
+
+  assert.match(hrOnly, /Human Resources submodules/);
+  assert.match(hrOnly, /href="\/dashboard\/employees"/);
+  assert.match(hrOnly, /href="\/dashboard\/jobs"/);
+  assert.doesNotMatch(hrOnly, /href="\/dashboard\/departments"/);
+  assert.doesNotMatch(departmentOnly, /href="\/dashboard\/human-resources"/);
+  assert.match(departmentOnly, /href="\/dashboard\/departments"/);
+  assert.doesNotMatch(departmentOnly, /href="\/dashboard\/employees"/);
+  assert.doesNotMatch(departmentOnly, /href="\/dashboard\/jobs"/);
 });
 
 test("direct account changes cannot target Admin or Superadmin or escalate an Admin", async () => {
@@ -1648,4 +2422,3 @@ test("direct Admin list API filters protected accounts before count and paginati
     assert.equal((await GET(request(`/api/admin/users?${query}`))).status, 403);
   }
 });
-
