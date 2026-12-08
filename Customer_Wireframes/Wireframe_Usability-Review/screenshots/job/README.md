@@ -1,0 +1,1 @@
+No application screenshot was captured for this module because the production HR module is a placeholder and no implemented screen was rendered during this review. See the report and source annotation.

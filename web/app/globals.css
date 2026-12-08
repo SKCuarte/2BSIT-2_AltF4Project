@@ -564,6 +564,25 @@ a:focus-visible {
   text-decoration: none;
 }
 
+.um-side-group {
+  display: grid;
+  gap: 4px;
+}
+
+.um-side-subnav {
+  display: grid;
+  gap: 4px;
+  margin-left: 14px;
+  padding-left: 6px;
+  border-left: 1px solid rgb(255 255 255 / 16%);
+}
+
+.um-side-sub-link {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  font-size: 0.94rem;
+}
+
 .um-side-link:hover {
   background: rgb(255 255 255 / 8%);
 }
@@ -1536,6 +1555,11 @@ a.dashboard-tile:hover {
   white-space: nowrap;
 }
 
+.um-row-actions {
+  display: flex;
+  gap: 7px;
+}
+
 .um-action {
   min-height: 34px;
   padding: 5px 14px;
@@ -1545,11 +1569,7 @@ a.dashboard-tile:hover {
   color: var(--text);
   font-size: 0.85rem;
   font-weight: 600;
-  transition: background 160ms ease, border-color 160ms ease;
-}
-
-.um-action:hover:not(:disabled):not(.um-action-no-hover) {
-  background: var(--soft);
+  transition: none;
 }
 
 .um-action-no-hover {
@@ -1571,6 +1591,7 @@ a.dashboard-tile:hover {
 
 .um-action-edit {
   border-color: var(--accent);
+  background: var(--surface);
   color: var(--accent);
 }
 
@@ -1883,6 +1904,10 @@ a.dashboard-tile:hover {
   }
 
   .um-side-link {
+    flex: none;
+  }
+
+  .um-side-group {
     flex: none;
   }
 

@@ -382,7 +382,7 @@ export function ProductList({
               <label className="um-customer-form-field">
                 <span>Product Code <span aria-hidden="true">*</span></span>
                 <input
-                  aria-describedby={fieldErrors.product_code ? "product-code-hint product-code-error" : "product-code-hint"}
+                  aria-describedby={fieldErrors.product_code ? "product-code-error" : undefined}
                   aria-invalid={Boolean(fieldErrors.product_code)}
                   autoFocus={form.mode === "create"}
                   maxLength={6}
@@ -395,11 +395,6 @@ export function ProductList({
                   required
                   value={form.product_code}
                 />
-                <span className="um-customer-field-hint" id="product-code-hint">
-                  {form.mode === "create"
-                    ? "Up to 6 characters."
-                    : "Product Code cannot be changed."}
-                </span>
                 {fieldErrors.product_code && (
                   <span className="um-customer-field-error" id="product-code-error">
                     {fieldErrors.product_code}
@@ -409,7 +404,7 @@ export function ProductList({
               <label className="um-customer-form-field">
                 <span>Description <span aria-hidden="true">*</span></span>
                 <input
-                  aria-describedby={fieldErrors.description ? "product-description-hint product-description-error" : "product-description-hint"}
+                  aria-describedby={fieldErrors.description ? "product-description-error" : undefined}
                   aria-invalid={Boolean(fieldErrors.description)}
                   maxLength={30}
                   onChange={(event) => {
@@ -420,9 +415,6 @@ export function ProductList({
                   required
                   value={form.description}
                 />
-                <span className="um-customer-field-hint" id="product-description-hint">
-                  Up to 30 characters.
-                </span>
                 {fieldErrors.description && (
                   <span className="um-customer-field-error" id="product-description-error">
                     {fieldErrors.description}
@@ -432,7 +424,7 @@ export function ProductList({
               <label className="um-customer-form-field">
                 <span>Unit <span aria-hidden="true">*</span></span>
                 <select
-                  aria-describedby={fieldErrors.unit ? "product-unit-hint product-unit-error" : "product-unit-hint"}
+                  aria-describedby={fieldErrors.unit ? "product-unit-error" : undefined}
                   aria-invalid={Boolean(fieldErrors.unit)}
                   onChange={(event) => {
                     setForm({ ...form, unit: event.target.value });
@@ -446,9 +438,6 @@ export function ProductList({
                     <option key={unit} value={unit}>{unit}</option>
                   ))}
                 </select>
-                <span className="um-customer-field-hint" id="product-unit-hint">
-                  Select an allowed database unit.
-                </span>
                 {fieldErrors.unit && (
                   <span className="um-customer-field-error" id="product-unit-error">
                     {fieldErrors.unit}
@@ -582,22 +571,6 @@ export function ProductList({
                     ))}
                     <td>
                       <div aria-label={`Actions for ${product.product_name ?? product.product_id}`} className="um-actions">
-                        <button
-                          className="um-action"
-                          onClick={() => setPriceHistoryProductId(product.product_id)}
-                          type="button"
-                        >
-                          Prices
-                        </button>
-                        {canEditProduct && (
-                          <button
-                            className="um-action um-action-edit"
-                            onClick={() => openEditForm(product)}
-                            type="button"
-                          >
-                            Edit
-                          </button>
-                        )}
                         {product.status === "Inactive" ? (
                           canRestoreProduct && (
                             <button
@@ -612,18 +585,36 @@ export function ProductList({
                             </button>
                           )
                         ) : (
-                          canDeleteProduct && (
+                          <>
                             <button
-                              className="um-action um-action-block um-action-no-hover"
-                              disabled={transitioningProductId !== null}
-                              onClick={() => void transitionProduct(product, true)}
+                              className="um-action"
+                              onClick={() => setPriceHistoryProductId(product.product_id)}
                               type="button"
                             >
-                              {transitioningProductId === product.product_id
-                                ? "Deleting…"
-                                : "Delete"}
+                              Prices
                             </button>
-                          )
+                            {canEditProduct && (
+                              <button
+                                className="um-action um-action-edit"
+                                onClick={() => openEditForm(product)}
+                                type="button"
+                              >
+                                Edit
+                              </button>
+                            )}
+                            {canDeleteProduct && (
+                              <button
+                                className="um-action um-action-block um-action-no-hover"
+                                disabled={transitioningProductId !== null}
+                                onClick={() => void transitionProduct(product, true)}
+                                type="button"
+                              >
+                                {transitioningProductId === product.product_id
+                                  ? "Deleting…"
+                                  : "Delete"}
+                              </button>
+                            )}
+                          </>
                         )}
                       </div>
                     </td>

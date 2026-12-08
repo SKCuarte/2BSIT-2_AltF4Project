@@ -1,3 +1,4 @@
+
 name: HOPE migrations
 
 on:
@@ -8,7 +9,7 @@ on:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16
@@ -38,7 +39,16 @@ jobs:
         with:
           node-version: 20
           cache: npm
+      - name: Install PostgreSQL 16 client tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client-16
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+          /usr/lib/postgresql/16/bin/pg_dump --version
+          /usr/lib/postgresql/16/bin/pg_restore --version
       - run: npm ci
+      - name: Test backup and restore safety
+        run: node --test db/scripts/backup-restore.test.js
 
       - name: Prepare local Supabase Auth reference for CI
         run: |
@@ -80,11 +90,16 @@ jobs:
               ('00000000-0000-4000-8000-000000000017', 'view.inactiveuser@example.invalid', CURRENT_TIMESTAMP),
               ('00000000-0000-4000-8000-000000000018', 'view.blockeduser@example.invalid', CURRENT_TIMESTAMP),
               ('00000000-0000-4000-8000-000000000019', 'view.pendinguser@example.invalid', CURRENT_TIMESTAMP),
-              ('00000000-0000-4000-8000-000000000020', 'view.rejecteduser@example.invalid', CURRENT_TIMESTAMP);
+              ('00000000-0000-4000-8000-000000000020', 'view.rejecteduser@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000021', 'emp.user@ci.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000022', 'emp.noright@ci.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000023', 'emp.admin@ci.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000024', 'emp.super@ci.invalid', CURRENT_TIMESTAMP);
           SQL
 
       - name: Prepare professor lowercase schema for CI
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/ci_professor_schema.sql
+
       - name: Verify Auth migration refuses existing profiles
         run: |
           guard_output="$(psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/test_supabase_auth_migration_guard.psql 2>&1)"
@@ -131,9 +146,16 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 033_product_price_history_crud.sql'
           echo "$status" | grep -Fx 'PENDING 034_restore_customer_active_sales_guard.sql'
           echo "$status" | grep -Fx 'PENDING 035_employee_current_job_as_of.sql'
-          echo "$status" | grep -Fx 'PENDING 036_sales_line_amounts.sql'
-          echo "$status" | grep -Fx 'PENDING 037_sale_payment_balances.sql'
-          echo "$status" | grep -Fx 'PENDING 038_report_queries.sql'
+          echo "$status" | grep -Fx 'PENDING 036_independent_module_access.sql'
+          echo "$status" | grep -Fx 'PENDING 037_department_crud_rpc.sql'
+          echo "$status" | grep -Fx 'PENDING 038_jobhistory_active_effective_date.sql'
+          echo "$status" | grep -Fx 'PENDING 039_job_crud_rpc.sql'
+          echo "$status" | grep -Fx 'PENDING 040_stamp_identity_customer_product_employee_crud.sql'
+          echo "$status" | grep -Fx 'PENDING 041_customer_active_sales_soft_delete_guard.sql'
+          echo "$status" | grep -Fx 'PENDING 042_employee_soft_delete_restore.sql'
+          echo "$status" | grep -Fx 'PENDING 043_sales_line_amounts.sql'
+          echo "$status" | grep -Fx 'PENDING 044_sale_payment_balances.sql'
+          echo "$status" | grep -Fx 'PENDING 045_report_queries.sql'
       - name: Apply migrations
         run: npm run db:migrate
 
@@ -176,11 +198,20 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 033_product_price_history_crud.sql'
           echo "$status" | grep -Fx 'APPLIED 034_restore_customer_active_sales_guard.sql'
           echo "$status" | grep -Fx 'APPLIED 035_employee_current_job_as_of.sql'
-          echo "$status" | grep -Fx 'APPLIED 036_sales_line_amounts.sql'
-          echo "$status" | grep -Fx 'APPLIED 037_sale_payment_balances.sql'
-          echo "$status" | grep -Fx 'APPLIED 038_report_queries.sql'
+          echo "$status" | grep -Fx 'APPLIED 036_independent_module_access.sql'
+          echo "$status" | grep -Fx 'APPLIED 037_department_crud_rpc.sql'
+          echo "$status" | grep -Fx 'APPLIED 038_jobhistory_active_effective_date.sql'
+          echo "$status" | grep -Fx 'APPLIED 039_job_crud_rpc.sql'
+          echo "$status" | grep -Fx 'APPLIED 040_stamp_identity_customer_product_employee_crud.sql'
+          echo "$status" | grep -Fx 'APPLIED 041_customer_active_sales_soft_delete_guard.sql'
+          echo "$status" | grep -Fx 'APPLIED 042_employee_soft_delete_restore.sql'
+          echo "$status" | grep -Fx 'APPLIED 043_sales_line_amounts.sql'
+          echo "$status" | grep -Fx 'APPLIED 044_sale_payment_balances.sql'
+          echo "$status" | grep -Fx 'APPLIED 045_report_queries.sql'
       - name: Verify HOPE fixtures and constraints
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
+      - name: Verify active JOBHISTORY effective-date uniqueness
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/jobhistory_active_effective_date_verification.sql
       - name: Verify price as of date
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/price_as_of_verification.sql
       - name: Verify sales line amounts and totals
@@ -193,13 +224,26 @@ jobs:
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/report_queries_verification.sql
       - name: Verify customer and product child delete checks
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/child_delete_checks_verification.sql
+      - name: Verify employee, department, and job delete checks
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/employee_department_job_delete_verification.sql
+      - name: Verify Employee soft delete and restore
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/employee_soft_delete_restore_verification.sql
       - name: Verify lowercase Customer and Product soft-delete guards
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/customer_product_soft_delete_guard_verification.sql
 
       - name: Verify active customer and product views
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/active_views_verification.sql
+
       - name: Verify user-management schema and permissions
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/user_management_verification.sql
+      - name: Verify optional app_user employee link
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/app_user_employee_link_verification.sql
+
+      - name: Verify independent module access and Department CRUD
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/module_access_department_verification.sql
+
+      - name: Verify Job CRUD schema and triggers
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/job_crud_verification.sql
 
       - name: Verify registration email verification and Auth read grant
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/registration_email_verification.sql
@@ -211,6 +255,34 @@ jobs:
 
       - name: Verify seed counts
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/seed_verification.sql
+
+      - name: Verify HR demo data
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hr_demo_data_verification.sql
+
+      - name: Test local database backup and restore
+        run: |
+          backup_output="$(npm run db:backup --silent)"
+          printf '%s\n' "$backup_output"
+          backup_file="${backup_output#Backup created: }"
+          if [ "$backup_file" = "$backup_output" ] || [ ! -s "$backup_file" ]; then
+            echo "db:backup did not create a non-empty backup file"
+            exit 1
+          fi
+          psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE hope_restore_dev'
+          npm run db:restore -- --file "$backup_file" --target hope_restore_dev --confirm "RESTORE hope_restore_dev"
+          restored_status="$(DB_NAME=hope_restore_dev npm run db:status --silent)"
+          printf '%s\n' "$restored_status"
+          if printf '%s\n' "$restored_status" | grep -q '^PENDING '; then
+            echo "The restored database is missing applied migrations"
+            exit 1
+          fi
+          expected_migrations="$(find db/migrations -maxdepth 1 -type f -name '*.sql' | wc -l)"
+          applied_migrations="$(printf '%s\n' "$restored_status" | grep -c '^APPLIED ')"
+          if [ "$applied_migrations" -ne "$expected_migrations" ]; then
+            echo "The restored database has an unexpected migration count"
+            exit 1
+          fi
+          psql -h localhost -U postgres -d hope_restore_dev -v ON_ERROR_STOP=1 -f db/verification/seed_verification.sql
 
       - name: Check committed SQL for secrets
         run: node db/scripts/check-sql-secrets.js --all

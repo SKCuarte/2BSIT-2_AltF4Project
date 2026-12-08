@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Edit Employee | Hope, Inc. ERP</title>
+<link rel="stylesheet" href="mockup.css">
+<link rel="stylesheet" href="employee.css">
+</head>
+<body>
+<div class="app"><aside class="sidebar">
+  <div class="brand"><span class="brand-mark">H</span>Hope, Inc. ERP</div>
+  <nav class="nav"><div class="nav-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Dashboard</div>
+<div class="nav-item on"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="3.5"/><path d="M5 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"/></svg>Human Resources</div>
+<div class="hr-subnav"><div class="hr-subitem on">› Employees</div><div class="hr-subitem">› Departments</div><div class="hr-subitem">› Jobs</div></div>
+<div class="nav-item"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 5a3.5 3.5 0 0 1 0 6.5M18 14a6.5 6.5 0 0 1 3.5 6"/></svg>Customers</div>
+<div class="nav-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>Products</div>
+<div class="nav-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 3 5-7"/></svg>Sales</div>
+<div class="nav-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Reports</div>
+<div class="nav-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>User Management</div></nav>
+  <div class="side-user"><span class="avatar">A</span><span class="who"><b>Admin</b><span>Hope ERP</span></span><span class="logout">Log out</span></div>
+</aside><div class="main"><div class="topbar"><div class="topbar-left"><span class="hamburger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></span><span class="top-title">Human Resources</span></div><span class="role-badge">Admin</span></div><div class="content"><div class="content-inner"><div class="state-id">E10 · EDIT FORM</div><h1 class="view-title">Edit Employee</h1><p class="view-sub">Update the Employee record. Only fields supported by the EMPLOYEE schema are shown.</p><section class="panel form-panel"><div class="form-head"><div><h2>Employee information</h2><p>Fields marked * are required by the current database constraints.</p></div><span class="permission-state allowed">EMPLOYEE_EDIT assigned</span></div><div class="form-grid"><div class="field"><label>Employee ID <span class="req">*</span></label><div class="readonly-value">E-001</div><span class="field-help">Primary identifier · up to 5 characters · unique.</span></div><div class="field"><label>First Name</label><input class="input" type="text" value="Maria"><span class="field-help">VARCHAR(15) · nullable in the current schema.</span></div><div class="field"><label>Last Name</label><input class="input" type="text" value="Santos"><span class="field-help">VARCHAR(15) · nullable in the current schema.</span></div><div class="field"><label>Gender</label><select class="select"><option value="">Select gender</option><option value="M">Male (M)</option><option value="F" selected>Female (F)</option></select><span class="field-help">Supported values: M or F; optional in the current schema.</span></div><div class="field"><label>Birth Date</label><input class="input" type="date" value="1990-05-12"><span class="field-help">Optional date of birth.</span></div><div class="field"><label>Hire Date <span class="req">*</span></label><input class="input" type="date" value="2020-03-01" required><span class="field-help">Required by the current schema.</span></div><div class="field"><label>Separation Date</label><input class="input" type="date" value=""><span class="field-help">Optional · must be on or after Hire Date.</span></div></div><div class="divider"></div><div class="record-state-block"><div><strong>Record Status</strong><small>Record status is separate from Separation Date and changes only through a permitted status action.</small></div><span class="pill active"><span class="dot"></span>Active</span></div><p class="record-state-meta">Latest stamp is system-maintained action summary; it is not an editable form field.</p><div class="form-actions"><button class="btn btn-primary">Save changes</button><button class="btn btn-outline">Cancel</button></div></section></div></div></div></div>
+</body>
+</html>
