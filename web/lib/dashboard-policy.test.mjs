@@ -16,6 +16,7 @@ import {
 
 function mockAdmin({
   role = "User", account = {}, permissions = [{ right_id: 1 }], failure,
+  modulePermissionError,
   modulePermissions = [],
   counts = {},
   modules = MODULES.map((entry, index) => ({ id: index + 1, code: entry.code })),
@@ -79,7 +80,9 @@ function mockAdmin({
         then(resolve, reject) {
           const response = responses[table];
           return Promise.resolve(
-            failure === table
+            table === "user_module_access" && modulePermissionError
+              ? { data: null, error: modulePermissionError, count: null }
+              : failure === table
               ? { error: { code: "failure" } }
               : {
                   ...response,
@@ -218,6 +221,22 @@ test("incomplete or unavailable catalogue and assignment counts fail closed", as
     )).status,
     "unavailable"
   );
+});
+
+test("a missing module-access relation disables module-only grants without granting access", async () => {
+  const access = await loadDashboardAccess(
+    mockAdmin({
+      modulePermissionError: { code: "PGRST205" },
+      modulePermissions: [{ module_id: 3 }],
+    }),
+    "auth-id"
+  );
+
+  assert.equal(access.status, "ok");
+  assert.deepEqual(access.moduleGrants, []);
+  assert.deepEqual(access.grants.map((right) => right.id), ["1"]);
+  assert.equal(hasModuleAccess(access, "CUSTOMER"), true);
+  assert.equal(hasModuleAccess(access, "HR"), false);
 });
 
 test("Admin and Superadmin receive the 36 existing active checklist rights implicitly", async () => {

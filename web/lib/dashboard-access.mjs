@@ -100,14 +100,21 @@ export async function loadDashboardAccess(admin, authUserId) {
     error: modulePermissionError,
     count: modulePermissionCount,
   } = modulePermissionResult;
+  const moduleAccessUnavailable = modulePermissionError?.code === "PGRST205";
+  if (moduleAccessUnavailable) {
+    console.error("Dashboard module access lookup failed; module-only access is disabled:", {
+      code: modulePermissionError.code,
+    });
+  }
   if (permissionError || !Array.isArray(permissions) || permissionCount !== permissions.length) {
     console.error("Dashboard permission lookup failed:", {
       code: permissionError?.code ?? "invalid_permissions",
     });
     return { status: "unavailable" };
   }
-  if (modulePermissionError || !Array.isArray(modulePermissions) ||
-      modulePermissionCount !== modulePermissions.length) {
+  if (!moduleAccessUnavailable &&
+      (modulePermissionError || !Array.isArray(modulePermissions) ||
+       modulePermissionCount !== modulePermissions.length)) {
     console.error("Dashboard module access lookup failed:", {
       code: modulePermissionError?.code ?? "invalid_module_access",
     });
@@ -115,7 +122,8 @@ export async function loadDashboardAccess(admin, authUserId) {
   }
   const assigned = new Set(permissions.map((item) => String(item.right_id)));
   const assignedModuleIds = new Set(
-    modulePermissions.map((item) => String(item.module_id))
+    (moduleAccessUnavailable ? [] : modulePermissions)
+      .map((item) => String(item.module_id))
   );
   return {
     status: "ok",
