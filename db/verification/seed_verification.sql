@@ -6,14 +6,17 @@ CREATE TEMP TABLE seed_checks (check_name TEXT, expected TEXT, actual TEXT, pass
 INSERT INTO seed_checks
 SELECT 'roles', '3', COUNT(*)::TEXT, COUNT(*) = 3 FROM public.role
 UNION ALL
-SELECT 'modules', '5', COUNT(*)::TEXT, COUNT(*) = 5 FROM public.module
+SELECT 'modules', '6', COUNT(*)::TEXT, COUNT(*) = 6 FROM public.module
 UNION ALL
 SELECT 'rights', '36', COUNT(*)::TEXT, COUNT(*) = 36 FROM public.rights
 UNION ALL
 SELECT 'rights: ' || counts.module_code, expected.total::TEXT, counts.rights_count::TEXT,
        counts.rights_count = expected.total
 FROM public.v_rights_count_by_module counts
-JOIN (VALUES ('CUSTOMER', 3), ('PRODUCT', 6), ('HR', 13), ('SALES', 7), ('REPORTS', 7))
+JOIN (VALUES
+    ('CUSTOMER', 3), ('PRODUCT', 6), ('HR', 10), ('DEPARTMENT', 3),
+    ('SALES', 7), ('REPORTS', 7)
+)
      AS expected(module_code, total) USING (module_code)
 UNION ALL
 SELECT 'role names', 'Admin,Superadmin,User', string_agg(name, ',' ORDER BY name),
