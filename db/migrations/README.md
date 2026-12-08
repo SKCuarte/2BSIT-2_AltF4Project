@@ -89,6 +89,33 @@ than ranking an incomplete total. Run
 `db/verification/report_queries_verification.sql` to verify report access, employee
 history, date boundaries, Top N, ties, statuses, and employees without history.
 
+Migration `046_audit_log_query.sql` adds the read-only
+`public.audit_log_query` server function and the `AUDIT_LOG_VIEW` right. It requires an
+already-provisioned `public.audit_log`; it does not create or alter audit objects or
+logging triggers. The migration verifies the actual single-column BIGINT primary key.
+The approved Development schema uses `id`, `app_user`, and `occurred_at`; the separate
+CI professor fixture uses `audit_id`, `action_by`, and `action_at`. The function
+explicitly maps each supported schema and fails on any other shape rather than treating
+the identifiers as interchangeable.
+
+The function accepts optional, parameterized start/end dates, table, action, and actor
+filters. Date bounds are inclusive calendar dates in `Asia/Kuala_Lumpur`; NULL means
+unbounded. Results are ordered by the actual timestamp descending, then the actual
+primary key descending. It returns only the audit identifier, timestamp, entity,
+action, actor, and record key; before/after JSON is intentionally omitted because it
+may contain sensitive values. Development actions are `CREATED`, `EDITED`, `DELETED`,
+and `RESTORED`; the CI professor fixture has its separate `ADD`, `EDIT`, `DELETE`, and
+`RESTORE` action values. Only `service_role` can execute the function, and the function
+checks the supplied authenticated `app_user.id` against `v_user_effective_rights`.
+Direct table access is revoked from API roles, including `service_role`; the migration
+does not create user permission or module-access grants. Eligible Admins and
+Superadmins receive the active right implicitly under the existing effective-rights
+policy; Users require an explicit grant. The permission RPC's selection bound now
+tracks the active catalogue size so a complete rights selection remains valid.
+Run `db/verification/audit_log_query_verification.sql` to verify both supported
+identifier mappings, each filter, combinations, empty results, inclusive date
+boundaries, deterministic ordering, authorization, and rollback of disposable fixtures.
+
 Migration `038_jobhistory_active_effective_date.sql` adds the partial unique index
 `uq_jobhistory_active_employee_effective_date`, enforcing at most one Active
 `JOBHISTORY` row per employee and effective date. It does not change the existing primary
