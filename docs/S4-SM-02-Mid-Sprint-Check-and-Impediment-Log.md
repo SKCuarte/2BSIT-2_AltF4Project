@@ -11,7 +11,7 @@
 
 The workbook goal is to deliver and validate Sprint 4’s Sales, Payments, and Reports work: date-effective sales totals, sale/detail entry, payment balances, seven reports, audit viewing, and cross-module testing. Sprint 4 is planned for Weeks 7–8 / Sprint Days 1–10; no calendar due date is recorded.
 
-The 30 planned Sprint 4 task issues currently show **7 Done, 1 In Progress, 2 In Review, and 20 Todo**. The Sprint 4 Project Board contains 31 cards because it also includes the separate PR #241 card: **7 Done, 2 In Progress, 2 In Review, and 20 Todo**. These are workflow states, not proof that the team held a mid-sprint meeting.
+The 30 planned Sprint 4 task issues currently show **7 Done, 2 In Progress, 2 In Review, and 19 Todo**. The Sprint 4 Project Board contains 31 cards because it also includes the separate PR #241 card: **7 Done, 3 In Progress, 2 In Review, and 19 Todo**. These are workflow states, not proof that the team held a mid-sprint meeting.
 
 | Workstream | Completed / active / remaining work in the board snapshot |
 | --- | --- |
@@ -56,7 +56,7 @@ These are evidence-based prompts for the check-in, not agreed action items. Conf
 
 ## Board update
 
-The existing [Sprint 4 board](https://github.com/users/SKCuarte/2BSIT-2_AltF4Project/projects/1/views/9) contains the Sprint 4 issues; no duplicate board or task card was created. The #191 card is In Progress and linked to draft PR #251. The live board has 31 cards: 7 Done, 2 In Progress, 2 In Review, and 20 Todo. #192 is also In Review but has no linked PR visible; its owner should confirm the correct status/link. Keep #191 In Progress and this PR in Draft until the actual check-in and decision confirmations are recorded.
+The existing [Sprint 4 board](https://github.com/users/SKCuarte/2BSIT-2_AltF4Project/projects/1/views/9) contains the Sprint 4 issues; no duplicate board or task card was created. The #191 card is In Progress and linked to draft PR #251. The live board has 31 cards: 7 Done, 3 In Progress, 2 In Review, and 19 Todo. #192 is also In Review but has no linked PR visible; its owner should confirm the correct status/link. Keep #191 In Progress and this PR in Draft until the actual check-in and decision confirmations are recorded.
 
 ## Evidence limits
 
