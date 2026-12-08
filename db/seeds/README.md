@@ -8,6 +8,8 @@ Add repeatable PostgreSQL seed scripts here as `NNN_description.sql`. The seed r
 
 `040_demo_customer_product_price_history.sql` adds five fictional Customers with varied payment terms, five Products with varied units, and three effective-date prices for each demo Product. Stable IDs and `ON CONFLICT DO NOTHING` keep it repeatable and leave the existing Sprint 1 superadmin seeds unchanged. `db/verification/demo_customer_product_price_history_verification.sql` checks the fixture values and expected row counts after repeated seeding.
 
+`050_demo_hr_data.sql` adds fictional departments, jobs, three employees, and six effective-dated job-history rows. Employee E-005 has active assignments showing a job/department change, and E-007 includes an inactive history row to demonstrate soft-deleted history. The seed uses stable IDs and `ON CONFLICT DO NOTHING`, so it does not overwrite existing sample rows. Run `npm run db:seed` twice, then `psql -v ON_ERROR_STOP=1 -f db/verification/hr_demo_data_verification.sql` to verify the fixtures, distinct per-employee effective dates, and absence of orphaned HR references.
+
 ### Team Superadmins
 
 1. Copy `team.example.csv` to `team.csv` (gitignored) and enter the real names and emails. The header must be exactly `first_name,last_name,email`; commas inside fields are not supported.
