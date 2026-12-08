@@ -15,7 +15,10 @@ import {
 
 const userId = "00000000-0000-0000-0000-000000000001";
 
-function mockAdmin(responses) {
+function mockAdmin(
+  responses,
+  moduleAccessResponse = { data: [], count: 0, error: null }
+) {
   const calls = [];
   return {
     calls,
@@ -32,7 +35,9 @@ function mockAdmin(responses) {
         range(start, end) { call.range = [start, end]; return query; },
         maybeSingle() { return Promise.resolve(responses.shift()); },
         then(resolve, reject) {
-          const response = responses.shift();
+          const response = table === "user_module_access"
+            ? moduleAccessResponse
+            : responses.shift();
           if (["module", "rights"].includes(table) && Array.isArray(response?.data) &&
               !Object.hasOwn(response, "count")) {
             response.count = response.data.length;
@@ -55,8 +60,8 @@ function targetResponses(role = "User", actor = "Superadmin") {
 }
 
 function catalogue() {
-  const codes = ["CUSTOMER", "PRODUCT", "HR", "SALES", "REPORTS"];
-  const counts = [3, 6, 13, 7, 7];
+  const codes = ["CUSTOMER", "PRODUCT", "HR", "SALES", "REPORTS", "DEPARTMENT"];
+  const counts = [3, 6, 10, 7, 7, 3];
   const modules = codes.map((code, index) => ({ id: index + 1, code, name: code }));
   let id = 0;
   const rights = modules.flatMap((module, index) =>
@@ -78,11 +83,35 @@ test("loads grouped rights and only active assignments for the selected user", a
   ]);
   const result = await loadManagedUserRights(admin, "Superadmin", userId);
   assert.equal(result.status, "ok");
-  assert.deepEqual(result.modules.map((module) => module.rights.length), [3, 6, 13, 7, 7]);
+  assert.deepEqual(result.modules.map((module) => module.rights.length), [3, 6, 10, 7, 7, 3]);
   assert.deepEqual(result.modules.flatMap((module) => module.rights.filter((right) => right.assigned).map((right) => right.id)), ["1", "4"]);
   const permissions = admin.calls.find((call) => call.table === "user_permission");
   assert.ok(permissions.filters.some(([column, value]) => column === "user_id" && value === userId));
   assert.ok(permissions.filters.some(([column, value]) => column === "status" && value === "Active"));
+});
+
+test("loads module visibility grants separately from action rights", async () => {
+  const { modules, rights } = catalogue();
+  const admin = mockAdmin([
+    ...targetResponses(),
+    { data: modules, error: null },
+    { data: rights, error: null },
+    { data: [{ right_id: 1 }], count: 1, error: null },
+  ], { data: [{ module_id: 2 }], count: 1, error: null });
+  const result = await loadManagedUserRights(admin, "Superadmin", userId);
+
+  assert.equal(result.status, "ok");
+  assert.deepEqual(
+    result.modules.map((module) => module.moduleAccessAssigned),
+    [false, true, false, false, false, false]
+  );
+  assert.deepEqual(
+    result.modules.flatMap((module) =>
+      module.rights.filter((right) => right.assigned).map((right) => right.code)
+    ),
+    ["RIGHT_1"]
+  );
+  assert.ok(admin.calls.some((call) => call.table === "user_module_access"));
 });
 
 test("rejects unmanageable targets before querying the catalogue", async () => {
@@ -106,7 +135,9 @@ test("Superadmin can view another eligible Superadmin's implicit rights without 
   assert.equal(result.status, "ok");
   assert.equal(result.modules.flatMap((module) => module.rights).length, 36);
   assert.ok(result.modules.flatMap((module) => module.rights).every((right) => right.assigned));
+  assert.ok(result.modules.every((module) => module.moduleAccessAssigned));
   assert.equal(admin.calls.some((call) => call.table === "user_permission"), false);
+  assert.equal(admin.calls.some((call) => call.table === "user_module_access"), false);
 });
 
 test("reads assignments beyond the first page when duplicate rows exist", async () => {
@@ -159,7 +190,7 @@ test("handles inactive rights and modules without exposing their assignments", a
   ]);
   const result = await loadManagedUserRights(admin, "Superadmin", userId);
   assert.equal(result.status, "ok");
-  assert.deepEqual(result.modules.map((module) => module.code), ["CUSTOMER", "HR", "SALES", "REPORTS"]);
+  assert.deepEqual(result.modules.map((module) => module.code), ["CUSTOMER", "HR", "SALES", "REPORTS", "DEPARTMENT"]);
   assert.deepEqual(result.modules[0].rights.map((right) => [right.id, right.assigned]), [["2", true], ["3", false]]);
   const selectedIds = admin.calls.find((call) => call.table === "user_permission")
     .filters.find(([column]) => column === "right_id")[1];
@@ -190,17 +221,24 @@ test("fails closed for incomplete catalogue results and permission query errors"
 });
 
 test("validates a unique, bounded selection of bigint right IDs", () => {
-  assert.deepEqual(validateRightsSelection({ rightIds: ["1", "9223372036854775807"] }), {
+  assert.deepEqual(validateRightsSelection({
+    rightIds: ["1", "9223372036854775807"],
+    moduleIds: ["2"],
+  }), {
     status: "ok",
     rightIds: ["1", "9223372036854775807"],
+    moduleIds: ["2"],
   });
   for (const value of [
-    { rightIds: ["1", "1"] },
-    { rightIds: ["0"] },
-    { rightIds: ["9223372036854775808"] },
-    { rightIds: Array.from({ length: 37 }, (_, index) => String(index + 1)) },
-    { rightIds: [1.5] },
-    { rightIds: ["1"], actorId: userId },
+    { rightIds: ["1", "1"], moduleIds: [] },
+    { rightIds: ["0"], moduleIds: [] },
+    { rightIds: ["9223372036854775808"], moduleIds: [] },
+    { rightIds: Array.from({ length: 37 }, (_, index) => String(index + 1)), moduleIds: [] },
+    { rightIds: [1.5], moduleIds: [] },
+    { rightIds: ["1"], moduleIds: ["2", "2"] },
+    { rightIds: ["1"], moduleIds: ["0"] },
+    { rightIds: ["1"], moduleIds: Array.from({ length: 101 }, (_, index) => String(index + 1)) },
+    { rightIds: ["1"], actorId: userId, moduleIds: [] },
     {},
   ]) {
     assert.deepEqual(validateRightsSelection(value), { status: "invalid" });
@@ -285,11 +323,36 @@ test("rights matrix permits Superadmins to manage Admin and User targets", async
       const result = await saveManagedUserRights(admin, actor, "2", userId, ["1", "3"]);
       assert.equal(result.status, allowed ? "ok" : actor === "Admin" ? "not_found" : "forbidden", `${actor} -> ${role}`);
       assert.equal(calls.length, allowed ? 1 : 0);
-      if (allowed) assert.equal(calls[0].name, "manage_user_permissions_managed_roles");
+      if (allowed) {
+        assert.equal(calls[0].name, "manage_user_access_managed_roles");
+        assert.deepEqual(calls[0].args.p_module_ids, []);
+      }
     }
   }
 });
 
+test("rights writes send module grants in the same guarded RPC", async () => {
+  const admin = mockAdmin(targetResponses());
+  const calls = [];
+  admin.rpc = async (name, args) => {
+    calls.push({ name, args });
+    return { data: 3, error: null };
+  };
+
+  assert.deepEqual(
+    await saveManagedUserRights(admin, "Superadmin", "2", userId, ["1"], ["2", "6"]),
+    { status: "ok", changedCount: 3 }
+  );
+  assert.deepEqual(calls, [{
+    name: "manage_user_access_managed_roles",
+    args: {
+      p_actor_id: "2",
+      p_target_user_id: userId,
+      p_right_ids: ["1"],
+      p_module_ids: ["2", "6"],
+    },
+  }]);
+});
 test("rights writes reject blocked, pending, and inactive targets", async () => {
   for (const changes of [{ is_blocked: true }, { approval_status: "Pending" }, { status: "Inactive" }]) {
     const responses = targetResponses();

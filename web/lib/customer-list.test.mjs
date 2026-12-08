@@ -7,13 +7,15 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
+const ReactDOMServer = require("react-dom/server");
 
-function loadTypeScript(filePath, imports) {
+function loadTypeScript(filePath, imports, jsx = false) {
   const source = readFileSync(filePath, "utf8");
   const javascript = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2022,
+      ...(jsx ? { jsx: ts.JsxEmit.ReactJSX } : {}),
     },
     fileName: filePath,
   }).outputText;
@@ -32,6 +34,69 @@ const customerList = loadTypeScript(
   fileURLToPath(new URL("./customer-list.ts", import.meta.url)),
   {}
 );
+
+function renderCustomerListWithRights(role, rights) {
+  const states = [
+    [
+      {
+        customer_id: "C-010",
+        customer_name: "Active Customer",
+        customer_address: "10 Oak St",
+        terms: "Net 30",
+        status: "Active",
+        stamp: "EDIT test",
+        is_deleted: false,
+      },
+      {
+        customer_id: "C-011",
+        customer_name: "Inactive Customer",
+        customer_address: "11 Oak St",
+        terms: "COD",
+        status: "Inactive",
+        stamp: "DELETE test",
+        is_deleted: true,
+      },
+    ],
+    "all",
+    false,
+    "",
+    "",
+    null,
+    {},
+    "",
+    "",
+    false,
+    "",
+    null,
+    0,
+  ];
+  let stateIndex = 0;
+  const component = loadTypeScript(
+    fileURLToPath(new URL("../components/customer-list.tsx", import.meta.url)),
+    {
+      react: {
+        useEffect() {},
+        useState() {
+          return [states[stateIndex++], () => {}];
+        },
+      },
+      "react/jsx-runtime": require("react/jsx-runtime"),
+      "@/lib/customer-list": customerList,
+    },
+    true
+  );
+  const isAdministrator = role === "Admin" || role === "Superadmin";
+
+  return ReactDOMServer.renderToStaticMarkup(
+    component.CustomerList({
+      role,
+      canAddCustomer: rights.includes("ADD"),
+      canEditCustomer: rights.includes("EDIT"),
+      canDeleteCustomer: rights.includes("DELETE"),
+      canRestoreCustomer: isAdministrator,
+    })
+  );
+}
 
 function createCustomerRoute({ role = "Admin", accessStatus = "ok" } = {}) {
   const databaseCustomers = [
@@ -849,6 +914,28 @@ test("active Sales trigger blocks deactivation with a safe conflict response", a
   assert.equal(route.rows[0].is_deleted, false);
 });
 
+test("Customer soft-delete migration blocks deactivation with active Sales", () => {
+  const migration = readFileSync(
+    new URL(
+      "../../db/migrations/034_restore_customer_active_sales_guard.sql",
+      import.meta.url
+    ),
+    "utf8"
+  );
+  const trigger = migration.match(
+    /CREATE OR REPLACE FUNCTION public\.trg_check_children\(\)[\s\S]*?\$function\$;/
+  );
+  const customerCase = trigger?.[0].match(
+    /WHEN 'customer' THEN([\s\S]*?)WHEN 'sales' THEN/
+  );
+
+  assert.ok(customerCase);
+  assert.match(
+    customerCase[1],
+    /FROM public\.sales\s+WHERE custno = OLD\.custno AND NOT is_deleted/
+  );
+});
+
 test("customer creation writes all required fields to the constrained payterm column", async () => {
   const route = createCustomerMutationRoute();
   const response = await route.POST(
@@ -1105,4 +1192,115 @@ test("customer create and edit APIs reject requests without the matching right",
   );
   assert.equal(editResponse.status, 403);
   assert.equal(missingEditRight.calls.length, 0);
+});
+
+test("Customer APIs allow a User only the matching Add, Edit, or Delete right", async () => {
+  const actions = [
+    {
+      right: "ADD",
+      method: "POST",
+      expectedStatus: 201,
+      request: () => new Request("http://localhost/api/customers", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          customer_id: "C-012",
+          customer_name: "New Customer",
+          customer_address: "12 Oak St",
+          terms: "Net 30",
+        }),
+      }),
+    },
+    {
+      right: "EDIT",
+      method: "PUT",
+      expectedStatus: 200,
+      request: () => new Request("http://localhost/api/customers", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          customer_id: "C-010",
+          customer_name: "Updated Customer",
+          customer_address: "10 Oak St",
+          terms: "Net 30",
+        }),
+      }),
+    },
+    {
+      right: "DELETE",
+      method: "DELETE",
+      expectedStatus: 200,
+      request: () => new Request("http://localhost/api/customers/C-010", {
+        method: "DELETE",
+      }),
+      context: { params: Promise.resolve({ customerId: "C-010" }) },
+    },
+  ];
+
+  for (const grant of [null, ...actions.map((action) => action.right)]) {
+    for (const action of actions) {
+      const route = createCustomerMutationRoute({
+        role: "User",
+        allowedActions: grant ? [grant] : [],
+        initialRows: [{
+          custno: "C-010",
+          custname: "Active Customer",
+          address: "10 Oak St",
+          payterm: "Net 30",
+          status: "Active",
+          is_deleted: false,
+          stamp: "ADD test",
+        }],
+      });
+      const response = await route[action.method](
+        action.request(),
+        action.context
+      );
+
+      assert.equal(
+        response.status,
+        grant === action.right ? action.expectedStatus : 403,
+        `${grant ?? "no right"} attempting Customer/${action.right}`
+      );
+      assert.equal(
+        route.calls.length > 0,
+        grant === action.right,
+        `${grant ?? "no right"} database access for Customer/${action.right}`
+      );
+    }
+  }
+});
+
+test("Customer action controls follow individual User rights and keep Restore admin-only", () => {
+  const controls = [
+    { right: "ADD", label: "Add Customer" },
+    { right: "EDIT", label: 'aria-label="Edit Active Customer"' },
+    { right: "DELETE", label: 'aria-label="Delete Active Customer"' },
+  ];
+
+  for (const grant of [null, ...controls.map((control) => control.right)]) {
+    const html = renderCustomerListWithRights(
+      "User",
+      grant ? [grant] : []
+    );
+    for (const control of controls) {
+      assert.equal(
+        html.includes(control.label),
+        grant === control.right,
+        `${grant ?? "no right"} should ${grant === control.right ? "" : "not "}show ${control.label}`
+      );
+    }
+    assert.doesNotMatch(html, /aria-label="Restore Inactive Customer"/);
+  }
+
+  for (const role of ["Admin", "Superadmin"]) {
+    const html = renderCustomerListWithRights(
+      role,
+      controls.map((control) => control.right)
+    );
+    for (const control of controls) {
+      assert.ok(html.includes(control.label), `${role} should show ${control.label}`);
+    }
+    assert.match(html, /aria-label="Restore Inactive Customer"/);
+  }
 });
