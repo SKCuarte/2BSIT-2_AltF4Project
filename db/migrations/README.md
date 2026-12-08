@@ -65,6 +65,17 @@ Active lines. `unresolved_price_line_count` counts only unresolved Active lines.
 `db/verification/sales_line_amounts_verification.sql` to verify historical and inactive
 prices, multiple sale lines, and missing applicable prices.
 
+Migration `044_sale_payment_balances.sql` creates the server-only
+`public.sale_payment_balances` view. It returns one row per sale, rounds the derived
+sale total, active payments, and balance to two decimals, preserves overpayments as
+negative balances, and includes each linked payment's status in `linked_payments`.
+The view returns NULL for a balance when sale pricing or an Active payment amount is
+unresolved. Sales with no lines have a zero sale total. It excludes payments with a
+NULL `sale_id`; consumers can identify unapplied payments with:
+`SELECT payment_id, payment_date, payment_amount, status FROM public."PAYMENT" WHERE sale_id IS NULL;`
+Run `db/verification/sale_payment_balances_verification.sql` to verify unpaid,
+partially paid, fully paid, overpaid, inactive, and unlinked payment cases and access.
+
 Migration `038_jobhistory_active_effective_date.sql` adds the partial unique index
 `uq_jobhistory_active_employee_effective_date`, enforcing at most one Active
 `JOBHISTORY` row per employee and effective date. It does not change the existing primary
