@@ -90,7 +90,7 @@ The following candidates are derived from open issues and PR #248. They are **no
 
 ## Project Board and completion state
 
-The existing [Hope ERP - Sprint Board](https://github.com/users/SKCuarte/projects/1/views/8) and Sprint 3 milestone are the tracking sources; no duplicate board or cards were created. At the December 9 snapshot, the Sprint 3 view contains 43 cards (33 task issues and 10 linked PRs): 26 Done, 3 In Progress, 4 In Review, and 10 Todo. Issue #189 is currently Todo and has no PR linked at the time of this snapshot. Update its existing card and link the report PR; because retrospective agreement is not yet recorded, leave this PR in Draft and #189 open until the team confirms the actions above.
+The existing [Hope ERP - Sprint Board](https://github.com/users/SKCuarte/2BSIT-2_AltF4Project/projects/1) and Sprint 3 milestone are the tracking sources; no duplicate board or cards were created. Before this draft PR was opened, the Sprint 3 view contained 43 cards (33 task issues and 10 linked PRs): 26 Done, 3 In Progress, 4 In Review, and 10 Todo; #189 was Todo and unlinked. After opening draft PR #249, the existing #189 card is In Progress and linked to this PR. The live board now contains 43 cards: 26 Done, 4 In Progress, 4 In Review, and 9 Todo. Keep #189 In Progress and the PR in Draft until the team confirms the actual retrospective feedback and action owners/due points; do not close #189 based on this evidence-only draft.
 
 ## Evidence limits
 
