@@ -5,6 +5,10 @@ type CustomerRouteContext = {
   params: Promise<{ customerId: string }>;
 };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function authorizationError(
   authorization: Exclude<
     Awaited<ReturnType<typeof requireRight>>,
@@ -110,25 +114,36 @@ export async function DELETE(
 
   let result;
   try {
-    result = await authorization.admin
-      .from("customer")
-      .update({ is_deleted: true })
-      .eq("custno", customerId)
-      .eq("is_deleted", false)
-      .select("custno")
-      .maybeSingle();
+    result = await authorization.admin.rpc("manage_customer", {
+      p_action: "DELETE",
+      p_custno: customerId,
+      p_custname: null,
+      p_address: null,
+      p_payterm: null,
+      p_actor_auth_user_id: authorization.authUserId,
+    });
   } catch (error) {
     return transitionDatabaseError("deactivate", error);
   }
 
   if (result.error) {
+    if (result.error.code === "42501") {
+      return NextResponse.json(
+        { error: "You do not have permission to change customers." },
+        { status: 403 }
+      );
+    }
     return transitionDatabaseError("deactivate", result.error);
   }
-  if (!result.data) {
+  if (result.data === null) {
     return NextResponse.json(
       { error: "Customer not found or is no longer active." },
       { status: 404 }
     );
+  }
+  if (!isRecord(result.data) || result.data.custno !== customerId) {
+    console.error("Customer deactivate RPC returned an invalid result.");
+    return transitionDatabaseError("deactivate");
   }
 
   return NextResponse.json({ customer_id: customerId });
@@ -188,25 +203,36 @@ export async function PATCH(
 
   let result;
   try {
-    result = await authorization.admin
-      .from("customer")
-      .update({ is_deleted: false })
-      .eq("custno", customerId)
-      .eq("is_deleted", true)
-      .select("custno")
-      .maybeSingle();
+    result = await authorization.admin.rpc("manage_customer", {
+      p_action: "RESTORE",
+      p_custno: customerId,
+      p_custname: null,
+      p_address: null,
+      p_payterm: null,
+      p_actor_auth_user_id: authorization.authUserId,
+    });
   } catch (error) {
     return transitionDatabaseError("restore", error);
   }
 
   if (result.error) {
+    if (result.error.code === "42501") {
+      return NextResponse.json(
+        { error: "Only administrators can restore customers." },
+        { status: 403 }
+      );
+    }
     return transitionDatabaseError("restore", result.error);
   }
-  if (!result.data) {
+  if (result.data === null) {
     return NextResponse.json(
       { error: "Customer not found or is no longer inactive." },
       { status: 404 }
     );
+  }
+  if (!isRecord(result.data) || result.data.custno !== customerId) {
+    console.error("Customer restore RPC returned an invalid result.");
+    return transitionDatabaseError("restore");
   }
 
   return NextResponse.json({ customer_id: customerId });

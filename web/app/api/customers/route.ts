@@ -271,12 +271,6 @@ function databaseMutationError(
   );
 }
 
-function mutationColumns(role: "User" | "Admin" | "Superadmin") {
-  return role === "Admin" || role === "Superadmin"
-    ? "custno,custname,address,payterm,status,stamp"
-    : "custno,custname,address,payterm";
-}
-
 function escapeLikePattern(value: string) {
   return value.replace(/[\\%_]/g, "\\$&");
 }
@@ -491,7 +485,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const { admin, role } = authorization;
+  const { admin, role, authUserId } = authorization;
   let existing;
   try {
     existing = await admin
@@ -530,16 +524,14 @@ export async function POST(request: Request) {
 
   let result;
   try {
-    result = await admin
-      .from("customer")
-      .insert({
-        custno: parsed.input.customer_id,
-        custname: parsed.input.customer_name,
-        address: parsed.input.customer_address,
-        payterm: parsed.input.terms,
-      })
-      .select(mutationColumns(role))
-      .maybeSingle();
+    result = await admin.rpc("manage_customer", {
+      p_action: "ADD",
+      p_custno: parsed.input.customer_id,
+      p_custname: parsed.input.customer_name,
+      p_address: parsed.input.customer_address,
+      p_payterm: parsed.input.terms,
+      p_actor_auth_user_id: authUserId,
+    });
   } catch {
     console.error("Customer create query failed.");
     return NextResponse.json(
@@ -549,6 +541,12 @@ export async function POST(request: Request) {
   }
 
   if (result.error) {
+    if (result.error.code === "42501") {
+      return NextResponse.json(
+        { error: "You do not have permission to change customers." },
+        { status: 403 }
+      );
+    }
     return databaseMutationError("create", result.error.code);
   }
   const customer = projectMutationResult(result.data, role);
@@ -590,21 +588,17 @@ export async function PUT(request: Request) {
     );
   }
 
-  const { admin, role } = authorization;
+  const { admin, role, authUserId } = authorization;
   let result;
   try {
-    result = await admin
-      .from("customer")
-      .update({
-        custname: parsed.input.customer_name,
-        address: parsed.input.customer_address,
-        payterm: parsed.input.terms,
-      })
-      .eq("custno", parsed.input.customer_id)
-      .eq("is_deleted", false)
-      .eq("status", "Active")
-      .select(mutationColumns(role))
-      .maybeSingle();
+    result = await admin.rpc("manage_customer", {
+      p_action: "EDIT",
+      p_custno: parsed.input.customer_id,
+      p_custname: parsed.input.customer_name,
+      p_address: parsed.input.customer_address,
+      p_payterm: parsed.input.terms,
+      p_actor_auth_user_id: authUserId,
+    });
   } catch {
     console.error("Customer edit query failed.");
     return NextResponse.json(
@@ -614,6 +608,12 @@ export async function PUT(request: Request) {
   }
 
   if (result.error) {
+    if (result.error.code === "42501") {
+      return NextResponse.json(
+        { error: "You do not have permission to change customers." },
+        { status: 403 }
+      );
+    }
     return databaseMutationError("edit", result.error.code);
   }
   if (!result.data) {

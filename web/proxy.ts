@@ -4,6 +4,7 @@ import { getAuthenticatedRedirect } from "@/lib/auth-policy.mjs";
 import { loadDashboardAccess } from "@/lib/dashboard-access.mjs";
 import { findAppUserStatusColumn } from "@/lib/role-lookup.mjs";
 import {
+  canAccessEmployeeData,
   canAccessJobData,
   canAccessModuleData,
   hasJobModuleAccess,
@@ -88,9 +89,27 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const { data, error } = await supabase.auth.getUser();
-  if (isPublicWorkflowPage) return response;
-  if (!data.user || error) {
+const { data, error } = await supabase.auth.getUser();
+
+if (!data.user || error) {
+  console.error("Proxy authentication check failed:", {
+    pathname,
+    hasAuthCookie: request.cookies
+      .getAll()
+      .some(({ name }) => name.includes("-auth-token")),
+    hasUser: Boolean(data.user),
+    authError: error
+      ? {
+          name: error.name,
+          message: error.message,
+          status: error.status,
+        }
+      : null,
+  });
+}
+
+if (isPublicWorkflowPage) return response;
+if (!data.user || error) {
     if (
       pathname === "/" ||
       isLoginPage ||
@@ -216,7 +235,8 @@ export async function proxy(request: NextRequest) {
   const isUsers = pathname === "/dashboard/users" || pathname.startsWith("/dashboard/users/");
   const isJobsPage = pathname === "/dashboard/jobs";
   const isJobsApi = pathname === "/api/jobs" || pathname.startsWith("/api/jobs/");
-  const isEmployeesApi = pathname === "/api/employees";
+  const isEmployeesApi =
+    pathname === "/api/employees" || pathname.startsWith("/api/employees/");
   const isSettings = ["/dashboard/system-settings", "/api/system-settings"].some(
     (base) => pathname === base || pathname.startsWith(`${base}/`)
   );
@@ -243,7 +263,9 @@ export async function proxy(request: NextRequest) {
           access.role === "Superadmin") &&
         (isApi
           ? isJobsApi || isEmployeesApi
-            ? canAccessJobData(access, requirement.action)
+            ? isEmployeesApi
+              ? canAccessEmployeeData(access, requirement.action)
+              : canAccessJobData(access, requirement.action)
             : canAccessModuleData(access, requirement.module, requirement.action)
           : isJobsPage
             ? hasJobModuleAccess(access)

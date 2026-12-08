@@ -15,6 +15,7 @@ import {
   getAccessibleHRSubmodules,
   getHRSubmodule,
   getEffectiveModuleRights,
+  hasEmployeeRight,
   hasJobRight,
   hasModuleAccess,
   MODULES,
@@ -86,6 +87,10 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
     hasJobRight(access, "ADD_JOB");
   const canEditJob = access.status === "ok" &&
     hasJobRight(access, "EDIT_JOB");
+  const canAddEmployee = access.status === "ok" &&
+    hasEmployeeRight(access, "ADD_EMPLOYEE");
+  const canEditEmployee = access.status === "ok" &&
+    hasEmployeeRight(access, "EDIT_EMPLOYEE");
   const canDeleteJob = access.status === "ok" &&
     hasJobRight(access, "DELETE_JOB");
   const canRestoreJob = access.status === "ok" &&
@@ -122,7 +127,11 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
               authUserId={access.authUserId ?? ""}
               slug="employees"
             />
-            <EmployeeList role={access.role} />
+            <EmployeeList
+              role={access.role}
+              canAddEmployee={canAddEmployee}
+              canEditEmployee={canEditEmployee}
+            />
           </>
         ) : hrSubmodule?.slug === "jobs" ? (
           <>

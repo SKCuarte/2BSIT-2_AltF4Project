@@ -174,12 +174,6 @@ async function readMutationBody(request: Request) {
   }
 }
 
-function mutationColumns(role: "User" | "Admin" | "Superadmin") {
-  return role === "Admin" || role === "Superadmin"
-    ? "prodcode,description,unit,is_deleted,status,stamp"
-    : "prodcode,description,unit";
-}
-
 function databaseMutationError(operation: "create" | "edit", code: string | undefined) {
   if (code === "23505") {
     return NextResponse.json(
@@ -427,7 +421,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const { admin, role } = authorization;
+  const { admin, role, authUserId } = authorization;
   let existing;
   try {
     existing = await admin
@@ -466,15 +460,13 @@ export async function POST(request: Request) {
 
   let result;
   try {
-    result = await admin
-      .from("product")
-      .insert({
-        prodcode: parsed.input.product_code,
-        description: parsed.input.description,
-        unit: parsed.input.unit,
-      })
-      .select(mutationColumns(role))
-      .maybeSingle();
+    result = await admin.rpc("manage_product", {
+      p_action: "ADD",
+      p_prodcode: parsed.input.product_code,
+      p_description: parsed.input.description,
+      p_unit: parsed.input.unit,
+      p_actor_auth_user_id: authUserId,
+    });
   } catch {
     console.error("Product create query failed.");
     return NextResponse.json(
@@ -484,6 +476,12 @@ export async function POST(request: Request) {
   }
 
   if (result.error) {
+    if (result.error.code === "42501") {
+      return NextResponse.json(
+        { error: "You do not have permission to change products." },
+        { status: 403 }
+      );
+    }
     return databaseMutationError("create", result.error.code);
   }
 
@@ -521,19 +519,16 @@ export async function PUT(request: Request) {
     );
   }
 
-  const { admin, role } = authorization;
+  const { admin, role, authUserId } = authorization;
   let result;
   try {
-    result = await admin
-      .from("product")
-      .update({
-        description: parsed.input.description,
-        unit: parsed.input.unit,
-      })
-      .eq("prodcode", parsed.input.product_code)
-      .eq("is_deleted", false)
-      .select(mutationColumns(role))
-      .maybeSingle();
+    result = await admin.rpc("manage_product", {
+      p_action: "EDIT",
+      p_prodcode: parsed.input.product_code,
+      p_description: parsed.input.description,
+      p_unit: parsed.input.unit,
+      p_actor_auth_user_id: authUserId,
+    });
   } catch {
     console.error("Product edit query failed.");
     return NextResponse.json(
@@ -543,6 +538,12 @@ export async function PUT(request: Request) {
   }
 
   if (result.error) {
+    if (result.error.code === "42501") {
+      return NextResponse.json(
+        { error: "You do not have permission to change products." },
+        { status: 403 }
+      );
+    }
     return databaseMutationError("edit", result.error.code);
   }
   if (!result.data) {

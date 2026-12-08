@@ -232,6 +232,7 @@ function createCustomerMutationRoute({
   accessStatus = "ok",
   allowedActions = ["ADD", "EDIT", "DELETE"],
   role = "Admin",
+  authUserId = "customer-actor-id",
   initialRows = [],
   databaseUpdateError = null,
   throwUpdateError = false,
@@ -246,6 +247,63 @@ function createCustomerMutationRoute({
   }
 
   const admin = {
+    async rpc(name, args) {
+      const call = { operation: "rpc", name, args };
+      calls.push(call);
+      if (throwUpdateError && ["DELETE", "RESTORE"].includes(args.p_action)) {
+        throw new Error("database details must not reach the response");
+      }
+      if (
+        databaseUpdateError &&
+        ["DELETE", "RESTORE"].includes(args.p_action)
+      ) {
+        return { data: null, error: databaseUpdateError };
+      }
+
+      const row = rows.find((candidate) => candidate.custno === args.p_custno);
+      if (args.p_action === "ADD") {
+        if (row) return { data: null, error: { code: "23505" } };
+        const inserted = {
+          custno: args.p_custno,
+          custname: args.p_custname,
+          address: args.p_address,
+          payterm: args.p_payterm,
+          status: "Active",
+          is_deleted: false,
+          stamp: "ADD test",
+        };
+        rows.push(inserted);
+        return { data: { ...inserted }, error: null };
+      }
+      if (!row) return { data: null, error: null };
+
+      if (args.p_action === "EDIT") {
+        if (row.is_deleted || row.status !== "Active") {
+          return { data: null, error: null };
+        }
+        Object.assign(row, {
+          custname: args.p_custname,
+          address: args.p_address,
+          payterm: args.p_payterm,
+          stamp: "EDIT test",
+        });
+      } else if (args.p_action === "DELETE") {
+        if (row.is_deleted) return { data: null, error: null };
+        Object.assign(row, {
+          is_deleted: true,
+          status: "Inactive",
+          stamp: "DELETE test",
+        });
+      } else {
+        if (!row.is_deleted) return { data: null, error: null };
+        Object.assign(row, {
+          is_deleted: false,
+          status: "Active",
+          stamp: "RESTORE test",
+        });
+      }
+      return { data: { ...row }, error: null };
+    },
     from(table) {
       const call = {
         table,
@@ -343,7 +401,7 @@ function createCustomerMutationRoute({
           if (action && !allowedActions.includes(action)) {
             return { status: "forbidden" };
           }
-          return { status: "ok", role, admin };
+          return { status: "ok", role, admin, authUserId };
         },
       },
     }
@@ -364,7 +422,7 @@ function createCustomerMutationRoute({
           if (action && !allowedActions.includes(action)) {
             return { status: "forbidden" };
           }
-          return { status: "ok", role, admin };
+          return { status: "ok", role, admin, authUserId };
         },
       },
     }
@@ -704,14 +762,13 @@ test("Admin and Superadmin can soft-delete customers with only is_deleted update
       new Request("http://localhost/api/customers/C-010", { method: "DELETE" }),
       { params: Promise.resolve({ customerId: "C-010" }) }
     );
-    const update = route.calls[0];
+    const update = route.calls.find((call) => call.operation === "rpc");
 
     assert.equal(response.status, 200);
-    assert.deepEqual(update.values, { is_deleted: true });
-    assert.deepEqual(update.filters, [
-      ["custno", "C-010"],
-      ["is_deleted", false],
-    ]);
+    assert.equal(update.name, "manage_customer");
+    assert.equal(update.args.p_action, "DELETE");
+    assert.equal(update.args.p_custno, "C-010");
+    assert.equal(update.args.p_actor_auth_user_id, "customer-actor-id");
     assert.equal(route.rows[0].status, "Inactive");
     assert.equal(route.rows[0].stamp, "DELETE test");
     assert.equal(route.rows[0].is_deleted, true);
@@ -795,14 +852,12 @@ test("Admin and Superadmin can restore customers without changing trigger-manage
       }),
       { params: Promise.resolve({ customerId: "C-010" }) }
     );
-    const update = route.calls[0];
+    const update = route.calls.find((call) => call.operation === "rpc");
 
     assert.equal(response.status, 200);
-    assert.deepEqual(update.values, { is_deleted: false });
-    assert.deepEqual(update.filters, [
-      ["custno", "C-010"],
-      ["is_deleted", true],
-    ]);
+    assert.equal(update.name, "manage_customer");
+    assert.equal(update.args.p_action, "RESTORE");
+    assert.equal(update.args.p_actor_auth_user_id, "customer-actor-id");
     assert.equal(route.rows[0].status, "Active");
     assert.equal(route.rows[0].stamp, "RESTORE test");
     assert.equal(route.rows[0].is_deleted, false);
@@ -825,7 +880,7 @@ test("restore PATCH can be called without a request body", async () => {
   );
 
   assert.equal(response.status, 200);
-  assert.deepEqual(route.calls[0].values, { is_deleted: false });
+  assert.equal(route.calls[0].args.p_action, "RESTORE");
 });
 
 test("customer transitions reject missing, transitioned, and arbitrary requests", async () => {
@@ -955,15 +1010,16 @@ test("customer creation writes all required fields to the constrained payterm co
   assert.equal(response.status, 201);
   assert.equal(body.customer.customer_id, "C-011");
   assert.equal(body.customer.terms, "Net 30");
-  assert.deepEqual(route.calls[1].values, {
-    custno: "C-011",
-    custname: "New Customer",
-    address: "11 Main Street",
-    payterm: "Net 30",
+  const createCall = route.calls.find((call) => call.operation === "rpc");
+  assert.equal(createCall.name, "manage_customer");
+  assert.deepEqual(createCall.args, {
+    p_action: "ADD",
+    p_custno: "C-011",
+    p_custname: "New Customer",
+    p_address: "11 Main Street",
+    p_payterm: "Net 30",
+    p_actor_auth_user_id: "customer-actor-id",
   });
-  assert.equal("payterms" in route.calls[1].values, false);
-  assert.equal("status" in route.calls[1].values, false);
-  assert.equal("is_deleted" in route.calls[1].values, false);
 });
 
 test("customer creation rejects duplicate numbers including deleted records", async () => {
@@ -1140,21 +1196,15 @@ test("customer editing leaves the customer number and status fields unchanged", 
     })
   );
   const body = await response.json();
-  const update = route.calls[0];
+  const update = route.calls.find((call) => call.operation === "rpc");
 
   assert.equal(response.status, 200);
   assert.equal(body.customer.customer_name, "Updated Name");
   assert.equal(body.customer.terms, "Prepaid");
-  assert.deepEqual(update.values, {
-    custname: "Updated Name",
-    address: "New address",
-    payterm: "Prepaid",
-  });
-  assert.deepEqual(update.filters, [
-    ["custno", "C123456789"],
-    ["is_deleted", false],
-    ["status", "Active"],
-  ]);
+  assert.equal(update.name, "manage_customer");
+  assert.equal(update.args.p_action, "EDIT");
+  assert.equal(update.args.p_custno, "C123456789");
+  assert.equal(update.args.p_actor_auth_user_id, "customer-actor-id");
   assert.equal(route.rows[0].custno, "C123456789");
   assert.equal(route.rows[0].status, "Active");
   assert.equal(route.rows[0].is_deleted, false);
@@ -1303,4 +1353,81 @@ test("Customer action controls follow individual User rights and keep Restore ad
     }
     assert.match(html, /aria-label="Restore Inactive Customer"/);
   }
+});
+
+test("actor-aware CRUD RPCs derive Stamp identity and enforce User action rights", () => {
+  const migration = readFileSync(
+    new URL(
+      "../../db/migrations/040_stamp_identity_customer_product_employee_crud.sql",
+      import.meta.url
+    ),
+    "utf8"
+  );
+
+  for (const functionName of [
+    "manage_customer",
+    "manage_product",
+    "manage_employee",
+  ]) {
+    const definition = migration.match(
+      new RegExp(
+        `CREATE FUNCTION public\\.${functionName}\\([\\s\\S]*?\\$function\\$;`
+      )
+    )?.[0];
+    assert.ok(definition, `${functionName} RPC must be defined`);
+    assert.match(definition, /p_actor_auth_user_id UUID/);
+    assert.match(definition, /actor\.auth_user_id::TEXT = p_actor_auth_user_id::TEXT/);
+    assert.match(definition, /actor\.approval_status = 'Approved'/);
+    assert.match(definition, /actor\.is_blocked = FALSE/);
+    assert.match(definition, /set_config\('app\.username', actor_email, TRUE\)/);
+    assert.match(definition, /actor_role = 'User' AND NOT EXISTS/);
+    assert.match(definition, /FROM public\.user_permission AS assignment/);
+    assert.match(
+      migration,
+      new RegExp(
+        `REVOKE ALL PRIVILEGES ON FUNCTION public\\.${functionName}\\([\\s\\S]*?FROM PUBLIC, anon, authenticated, service_role;`
+      )
+    );
+    assert.match(
+      migration,
+      new RegExp(
+        `GRANT EXECUTE ON FUNCTION public\\.${functionName}\\([\\s\\S]*?TO service_role;`
+      )
+    );
+  }
+
+  const employeeDefinition = migration.match(
+    /CREATE FUNCTION public\.manage_employee\([\s\S]*?\$function\$;/
+  )?.[0];
+  const employeeEdit = employeeDefinition?.match(
+    /UPDATE public\.employee AS target\s+SET([\s\S]*?)\s+WHERE/
+  )?.[1];
+  assert.ok(employeeEdit);
+  assert.doesNotMatch(employeeEdit, /\bempno\s*=/);
+});
+
+test("manage_customer accepts up to 10 Customer Number characters for every action", () => {
+  const migration = readFileSync(
+    new URL(
+      "../../db/migrations/040_stamp_identity_customer_product_employee_crud.sql",
+      import.meta.url
+    ),
+    "utf8"
+  );
+  const customerDefinition = migration.match(
+    /CREATE FUNCTION public\.manage_customer\([\s\S]*?\$function\$;/
+  )?.[0];
+  const lengthLimit = customerDefinition?.match(
+    /pg_catalog\.char_length\(p_custno\)\s*>\s*(\d+)/
+  );
+
+  assert.ok(customerDefinition);
+  assert.ok(lengthLimit);
+  assert.equal(Number(lengthLimit[1]), 10);
+  assert.equal(10 > Number(lengthLimit[1]), false);
+  assert.equal(11 > Number(lengthLimit[1]), true);
+  assert.doesNotMatch(
+    customerDefinition,
+    /CASE\s+WHEN\s+p_action\s*=\s*'ADD'/
+  );
 });
