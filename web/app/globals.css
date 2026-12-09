@@ -2748,3 +2748,253 @@ a.dashboard-tile:hover {
     padding-bottom: 14px;
   }
 }
+
+.report-paper {
+  display: grid;
+  gap: 22px;
+  padding: clamp(18px, 3vw, 30px);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.report-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.report-heading h2,
+.report-index h2 {
+  margin: 0;
+  font-size: clamp(1.35rem, 3vw, 1.8rem);
+  line-height: 1.25;
+}
+
+.report-description {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+
+.report-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.report-button {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 650;
+}
+
+.report-button:hover {
+  background: var(--accent-dark);
+}
+
+.report-button-secondary {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.report-button-secondary:hover {
+  background: var(--soft);
+}
+
+.report-filter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.report-filter label {
+  font-weight: 650;
+}
+
+.report-filter select {
+  width: min(100%, 380px);
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.report-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.report-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.report-table th,
+.report-table td {
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.report-table th {
+  background: var(--soft);
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.report-table td {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.report-message {
+  margin: 0;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+}
+
+.report-error {
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
+  color: var(--danger);
+}
+
+.report-index {
+  display: grid;
+  gap: 18px;
+}
+
+.report-index-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 12px;
+}
+
+.report-index-link {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.report-index-link:hover {
+  border-color: var(--accent);
+  background: var(--soft);
+}
+
+@media (max-width: 560px) {
+  .report-heading {
+    flex-direction: column;
+  }
+
+  .report-actions,
+  .report-filter {
+    width: 100%;
+  }
+
+  .report-actions .report-button {
+    flex: 1;
+  }
+
+  .report-filter {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@page {
+  margin: 12mm;
+}
+
+@media print {
+  .um-sidebar,
+  .um-topbar,
+  .report-actions,
+  .report-filter {
+    display: none !important;
+  }
+
+  .um-page {
+    display: block;
+    min-height: 0;
+    background: #ffffff;
+    color: #000000;
+  }
+
+  .um-main,
+  .um-content {
+    display: block;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .report-paper {
+    display: block;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: #ffffff;
+    color: #000000;
+  }
+
+  .report-heading {
+    margin-bottom: 16px;
+  }
+
+  .report-heading h2 {
+    color: #000000;
+  }
+
+  .report-description {
+    color: #333333;
+  }
+
+  .report-table-wrap {
+    overflow: visible;
+  }
+
+  .report-table {
+    width: 100%;
+    font-size: 8.5pt;
+  }
+
+  .report-table th,
+  .report-table td {
+    padding: 6px;
+    border: 1px solid #999999;
+    color: #000000;
+    overflow-wrap: anywhere;
+  }
+
+  .report-table th {
+    background: #eeeeee !important;
+    print-color-adjust: exact;
+  }
+
+  .report-table tr {
+    break-inside: avoid;
+  }
+
+  .report-message {
+    padding: 0;
+    border: 0;
+    color: #000000;
+  }
+}

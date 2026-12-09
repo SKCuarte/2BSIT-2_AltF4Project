@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { loadDashboardAccess } from "./dashboard-access.mjs";
 import {
+  canAccessReport,
   canAccessModuleData,
+  getAccessibleReports,
   getAccessibleHRSubmodules,
   getEffectiveModuleRights,
   canAccessEmployeeData,
@@ -15,6 +17,7 @@ import {
   hasJobRight,
   canAccessJobHistoryData,
   HR_SUBMODULES,
+  REPORTS,
   hasModuleAccess,
   hasRight,
   MODULES,
@@ -973,8 +976,15 @@ test("HR parent and submodule page routes require their independent module acces
 });
 
 test("Job History rights are independent for Users and implicit for administrators", () => {
+  const catalogue = [
+    "VIEW_JOB_HISTORY",
+    "ADD_JOB_HISTORY",
+    "EDIT_JOB_HISTORY",
+    "DELETE_JOB_HISTORY",
+  ].map((action) => ({ id: action, module: "HR", action }));
   const user = {
     role: "User",
+    catalogue,
     grants: [
       { module: "HR", action: "VIEW_JOB_HISTORY" },
       { module: "HR", action: "ADD_JOB_HISTORY" },
@@ -994,15 +1004,25 @@ test("Job History rights are independent for Users and implicit for administrato
       canAccessJobHistoryData(user, action),
       action === "VIEW_JOB_HISTORY" || action === "ADD_JOB_HISTORY"
     );
-    assert.equal(hasJobHistoryRight({ role: "Admin", grants: [] }, action), true);
-    assert.equal(
-      hasJobHistoryRight({ role: "Superadmin", grants: [] }, action),
-      true
-    );
+    for (const role of ["Admin", "Superadmin"]) {
+      const access = { role, catalogue, grants: [], moduleGrants: [] };
+      assert.equal(hasJobHistoryRight(access, action), true);
+      assert.equal(canAccessJobHistoryData(access, action), true);
+    }
   }
   assert.equal(hasJobHistoryRight(user), true);
-  assert.equal(hasJobHistoryRight({ role: "User", grants: [] }), false);
-  assert.equal(hasJobHistoryRight({ role: "User", grants: [] }, "UNKNOWN"), false);
+  const userWithoutRights = {
+    role: "User",
+    catalogue,
+    grants: [],
+    moduleGrants: [],
+  };
+  assert.equal(hasJobHistoryRight(userWithoutRights), false);
+  assert.equal(
+    hasJobHistoryRight(userWithoutRights, "VIEW_JOB_HISTORY"),
+    false
+  );
+  assert.equal(hasJobHistoryRight(userWithoutRights, "UNKNOWN"), false);
 });
 
 test("Job History routes map each mutation to its existing right and guard restore", () => {
@@ -1043,4 +1063,90 @@ test("module catalogue entries do not expose direct business-table bindings", ()
     assert.equal(Object.hasOwn(entry, "table"), false, entry.code);
     assert.equal(Object.hasOwn(entry, "stat"), false, entry.code);
   }
+});
+
+test("Admin and Superadmin access the four implemented reports", () => {
+  const catalogue = [
+    ...REPORTS.map((report) => ({
+      id: report.slug,
+      module: "REPORTS",
+      action: report.action,
+    })),
+    { id: "job-history-view", module: "HR", action: "VIEW_JOB_HISTORY" },
+  ];
+
+  for (const role of ["Admin", "Superadmin"]) {
+    const access = { role, catalogue, grants: [], moduleGrants: [] };
+    assert.deepEqual(
+      getAccessibleReports(access).map((report) => report.slug),
+      REPORTS.map((report) => report.slug)
+    );
+    assert.equal(hasModuleAccess(access, "REPORTS"), true);
+  }
+});
+
+test("Users need only the matching Reports right", () => {
+  const catalogue = REPORTS.map((report) => ({
+    id: report.slug,
+    module: "REPORTS",
+    action: report.action,
+  }));
+
+  const userWith = (grants) => ({
+    role: "User",
+    catalogue,
+    grants,
+    moduleGrants: [],
+  });
+
+  for (const report of REPORTS) {
+    const access = userWith([{
+      id: report.slug,
+      module: "REPORTS",
+      action: report.action,
+    }]);
+
+    assert.deepEqual(
+      getAccessibleReports(access).map((item) => item.slug),
+      [report.slug]
+    );
+    assert.equal(canAccessReport(access, report.slug), true);
+
+    for (const otherReport of REPORTS.filter(
+      (item) => item.slug !== report.slug
+    )) {
+      assert.equal(canAccessReport(access, otherReport.slug), false);
+    }
+  }
+
+  const reportOnly = userWith([{
+    id: "employee-job-history",
+    module: "REPORTS",
+    action: "EMPLOYEE_JOB_HISTORY",
+  }]);
+
+  assert.equal(canAccessReport(reportOnly, "employee-job-history"), true);
+  assert.deepEqual(
+    getAccessibleReports(reportOnly).map((item) => item.slug),
+    ["employee-job-history"]
+  );
+  assert.equal(
+    canAccessJobHistoryData(reportOnly, "VIEW_JOB_HISTORY"),
+    false
+  );
+});
+
+test("Report page and API routes use their existing report action", () => {
+  assert.deepEqual(
+    routeRequirement("/dashboard/reports/product-master-list", "GET"),
+    { module: "REPORTS", action: "PRODUCT_MASTER_LIST", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/reports/employee-job-history", "GET"),
+    { module: "REPORTS", action: "EMPLOYEE_JOB_HISTORY", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/reports/active-employees", "POST"),
+    { module: "REPORTS", action: "ACTIVE_EMPLOYEES", unsupported: true }
+  );
 });
