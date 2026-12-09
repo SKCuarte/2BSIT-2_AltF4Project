@@ -22,6 +22,9 @@ export const metadata: Metadata = {
   },
   description:
     "A centralized workspace for managing Hope, Inc. customers, products, employees, and company operations.",
+  verification: {
+    google: "aa2dJWiE18A3eyugfLjatibMQOdv3ItM1o90boxPojg",
+  },
   robots: {
     index: false,
     follow: false,
