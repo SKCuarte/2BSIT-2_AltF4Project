@@ -51,6 +51,8 @@ DECLARE
     overpaid RECORD;
     inactive_payment RECORD;
     unknown_payment RECORD;
+    zero_payment_rejected BOOLEAN := FALSE;
+    negative_payment_rejected BOOLEAN := FALSE;
 BEGIN
     IF (SELECT COUNT(*) FROM public.sale_payment_balances
         WHERE sale_id BETWEEN 'Q141001' AND 'Q141006') <> 6 THEN
@@ -153,6 +155,40 @@ BEGIN
         WHERE linked_payments @> '[{"payment_id":"Q141105"}]'::JSONB
     ) THEN
         RAISE EXCEPTION 'Unlinked payment was not left unapplied';
+    END IF;
+
+    BEGIN
+        INSERT INTO public."PAYMENT" (
+            payment_id, sale_id, payment_date, payment_amount, status, stamp
+        )
+        VALUES (
+            'Q141107', 'Q141002', DATE '2025-06-16', 0,
+            'Active', 'CREATED db_verification'
+        );
+    EXCEPTION
+        WHEN check_violation THEN
+            zero_payment_rejected := TRUE;
+    END;
+
+    IF NOT zero_payment_rejected THEN
+        RAISE EXCEPTION 'A zero payment amount must be rejected';
+    END IF;
+
+    BEGIN
+        INSERT INTO public."PAYMENT" (
+            payment_id, sale_id, payment_date, payment_amount, status, stamp
+        )
+        VALUES (
+            'Q141108', 'Q141002', DATE '2025-06-16', -0.01,
+            'Active', 'CREATED db_verification'
+        );
+    EXCEPTION
+        WHEN check_violation THEN
+            negative_payment_rejected := TRUE;
+    END;
+
+    IF NOT negative_payment_rejected THEN
+        RAISE EXCEPTION 'A negative payment amount must be rejected';
     END IF;
 
     IF NOT has_table_privilege('service_role', 'public.sale_payment_balances', 'SELECT')
