@@ -2852,7 +2852,7 @@ a.dashboard-tile:hover {
 }
 
 .report-heading h2,
-.report-index h2 {
+.module-overview h2 {
   margin: 0;
   font-size: clamp(1.35rem, 3vw, 1.8rem);
   line-height: 1.25;
@@ -2956,18 +2956,18 @@ a.dashboard-tile:hover {
   color: var(--danger);
 }
 
-.report-index {
+.module-overview {
   display: grid;
   gap: 18px;
 }
 
-.report-index-links {
+.module-overview-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
   gap: 12px;
 }
 
-.report-index-link {
+.module-overview-card {
   padding: 16px;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -2977,7 +2977,7 @@ a.dashboard-tile:hover {
   text-decoration: none;
 }
 
-.report-index-link:hover {
+.module-overview-card:hover {
   border-color: var(--accent);
   background: var(--soft);
 }

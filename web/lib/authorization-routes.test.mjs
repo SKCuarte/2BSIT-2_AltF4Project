@@ -1453,18 +1453,16 @@ test("Dashboard module page maps role grants to Customer, Product, and Price His
         "Job History Management"
       ),
   };
-  imports["@/components/hr-submodule-navigation"] = {
-    HRSubmoduleRedirect: ({ authUserId, accessibleSubmodules }) =>
+  imports["@/components/module-overview"] = {
+    ModuleOverview: ({ title, titleId, items }) =>
       React.createElement(
-        "p",
-        {
-          "data-hr-user": authUserId,
-          "data-hr-submodules": accessibleSubmodules.join(","),
-        },
-        "Opening Human Resources"
+        "section",
+        { "data-overview-title": title, "aria-labelledby": titleId },
+        React.createElement("h2", { id: titleId }, title),
+        ...items.map((item) =>
+          React.createElement("a", { href: item.href, key: item.href }, item.label)
+        )
       ),
-    HRSubmoduleVisitTracker: ({ slug }) =>
-      React.createElement("span", { "data-hr-visit": slug }),
   };
   const page = loadRoute("app/dashboard/[module]/page.tsx", imports).default;
   for (const entry of dashboardPolicy.MODULES) {
@@ -1507,7 +1505,9 @@ test("Dashboard module page maps role grants to Customer, Product, and Price His
       continue;
     }
     if (entry.code === "HR") {
-      assert.match(html, /Opening Human Resources/);
+      assert.match(html, /data-overview-title="Human Resources"/);
+      assert.match(html, /href="\/dashboard\/employees"/);
+      assert.match(html, /href="\/dashboard\/jobs"/);
       assert.doesNotMatch(html, /Module operations and reports are not implemented yet/);
       continue;
     }
