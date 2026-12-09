@@ -216,6 +216,8 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 048_lock_down_lowercase_hr_tables.sql'
       - name: Verify HOPE fixtures and constraints
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
+      - name: Verify Employee field constraints and separation-date status independence
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/employee_validation_verification.sql
       - name: Verify active JOBHISTORY effective-date uniqueness
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/jobhistory_active_effective_date_verification.sql
       - name: Verify price as of date
