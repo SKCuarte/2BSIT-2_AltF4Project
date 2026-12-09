@@ -24,9 +24,9 @@ BEGIN
         app_user_id_type, app_user_id_type
     );
 
-    IF (SELECT COUNT(*) FROM public.module) <> 6
-        OR (SELECT COUNT(*) FROM public.rights) <> 36 THEN
-        RAISE EXCEPTION 'Expected six modules and the existing 36 action rights';
+    IF (SELECT COUNT(*) FROM public.module) <> 7
+        OR (SELECT COUNT(*) FROM public.rights) <> 37 THEN
+        RAISE EXCEPTION 'Expected seven modules and the existing 37 action rights';
     END IF;
 
     IF EXISTS (
