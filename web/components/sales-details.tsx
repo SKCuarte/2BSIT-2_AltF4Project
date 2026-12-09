@@ -2,7 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { formatProductPrice } from "@/lib/product-list";
-import { parseSaleDetailQuantity } from "@/lib/sales-details";
+import {
+  filterSaleDetailsByStatus,
+  getSaleDetailStatusCounts,
+  parseSaleDetailQuantity,
+  type SaleDetailStatusFilter,
+} from "@/lib/sales-details";
 import type { SaleListItem } from "@/lib/sales-list";
 
 type SaleDetail = {
@@ -90,6 +95,7 @@ export function SalesDetails({
   canAddSaleDetail,
   canEditSaleDetail,
   canDeleteSaleDetail,
+  canRestoreSaleDetail,
   onClose,
   onChanged,
 }: {
@@ -98,6 +104,7 @@ export function SalesDetails({
   canAddSaleDetail: boolean;
   canEditSaleDetail: boolean;
   canDeleteSaleDetail: boolean;
+  canRestoreSaleDetail: boolean;
   onClose: () => void;
   onChanged: () => void;
 }) {
@@ -111,8 +118,9 @@ export function SalesDetails({
   const [selectedProductId, setSelectedProductId] = useState("");
   const [quantity, setQuantity] = useState("");
   const [saving, setSaving] = useState(false);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<SaleDetailStatusFilter>("active");
 
   const canChangeSale = sale.status !== "Inactive";
   const showStamp = role === "Admin" || role === "Superadmin";
@@ -269,9 +277,9 @@ export function SalesDetails({
         return;
       }
 
-      setConfirmDeleteId(null);
       setSuccessMessage("Sale Detail deleted.");
       setRefreshVersion((current) => current + 1);
+      if (showStamp) setStatusFilter("inactive");
       onChanged();
     } catch {
       setErrorMessage(
@@ -279,6 +287,44 @@ export function SalesDetails({
       );
     } finally {
       setDeleting(false);
+    }
+  }
+
+  async function restoreDetail(productId: string) {
+    setErrorMessage("");
+    setSuccessMessage("");
+    setRestoring(true);
+
+    try {
+      const response = await fetch(
+        `/api/sales/${encodeURIComponent(sale.trans_no)}/details/${encodeURIComponent(productId)}`,
+        { method: "PATCH" }
+      );
+      const result: unknown = await response.json();
+
+      if (!response.ok) {
+        setErrorMessage(
+          isErrorResponse(result)
+            ? result.error
+            : "Unable to restore this Sale Detail. Please try again."
+        );
+        return;
+      }
+      if (!isRecord(result) || result.success !== true) {
+        setErrorMessage("The restored Sale Detail response was invalid. Please refresh the list.");
+        return;
+      }
+
+      setSuccessMessage("Sale Detail restored.");
+      setRefreshVersion((current) => current + 1);
+      setStatusFilter("active");
+      onChanged();
+    } catch {
+      setErrorMessage(
+        "Unable to restore this Sale Detail. Please check your connection and try again."
+      );
+    } finally {
+      setRestoring(false);
     }
   }
 
@@ -304,6 +350,11 @@ export function SalesDetails({
   const canAdd = canChangeSale && canAddSaleDetail;
   const canEdit = canChangeSale && canEditSaleDetail;
   const canDelete = canChangeSale && canDeleteSaleDetail;
+  const canRestore = canChangeSale && canRestoreSaleDetail;
+  const detailCounts = getSaleDetailStatusCounts(data?.details ?? []);
+  const visibleDetails = showStamp
+    ? filterSaleDetailsByStatus(data?.details ?? [], statusFilter)
+    : data?.details ?? [];
 
   return (
     <div
@@ -339,6 +390,30 @@ export function SalesDetails({
         </header>
 
         <div className="sales-details-toolbar">
+          {showStamp && (
+            <div
+              aria-label="Filter Sale Details by status"
+              className="um-customer-tabs"
+              role="group"
+            >
+              {(["active", "inactive", "all"] as const).map((filter) => (
+                <button
+                  aria-pressed={statusFilter === filter}
+                  className={`um-customer-tab${
+                    statusFilter === filter ? " um-customer-tab-active" : ""
+                  }`}
+                  key={filter}
+                  onClick={() => setStatusFilter(filter)}
+                  type="button"
+                >
+                  {filter === "all"
+                    ? "All"
+                    : filter[0].toUpperCase() + filter.slice(1)}{" "}
+                  ({detailCounts[filter]})
+                </button>
+              ))}
+            </div>
+          )}
           {canAdd && (
             <button
               className="um-customer-add"
@@ -476,13 +551,15 @@ export function SalesDetails({
                 </tr>
               </thead>
               <tbody>
-                {data.details.length === 0 ? (
+                {visibleDetails.length === 0 ? (
                   <tr>
                     <td className="um-state" colSpan={showStamp ? 7 : 6}>
-                      No Sale Details found.
+                      {data.details.length === 0
+                        ? "No Sale Details found."
+                        : `No ${statusFilter} Sale Details found.`}
                     </td>
                   </tr>
-                ) : data.details.map((detail) => (
+                ) : visibleDetails.map((detail) => (
                   <tr key={detail.product_id}>
                     <td>
                       <code>{detail.product_id}</code>
@@ -500,49 +577,47 @@ export function SalesDetails({
                     <td>{detail.status}</td>
                     {showStamp && <td>{detail.stamp || "—"}</td>}
                     <td>
-                      {canEdit && detail.status === "Active" && (
-                        <button
-                          className="um-action"
-                          disabled={saving || deleting}
-                          onClick={() => startEdit(detail)}
-                          type="button"
-                        >
-                          Edit
-                        </button>
-                      )}{" "}
-                      {canDelete && detail.status === "Active" && (
-                        confirmDeleteId === detail.product_id ? (
-                          <>
-                            <span>Mark inactive?</span>{" "}
-                            <button
-                              className="um-action um-action-block"
-                              disabled={deleting || saving}
-                              onClick={() => void deleteDetail(detail.product_id)}
-                              type="button"
-                            >
-                              {deleting ? "Deleting…" : "Confirm"}
-                            </button>{" "}
-                            <button
-                              className="um-action"
-                              disabled={deleting}
-                              onClick={() => setConfirmDeleteId(null)}
-                              type="button"
-                            >
-                              Cancel
-                            </button>
-                          </>
-                        ) : (
+                      {detail.status === "Inactive" ? (
+                        canRestore ? (
                           <button
-                            className="um-action um-action-block"
-                            disabled={saving || deleting}
-                            onClick={() => setConfirmDeleteId(detail.product_id)}
+                            aria-label={`Restore ${detail.product_id}`}
+                            className="um-action um-action-restore"
+                            disabled={saving || deleting || restoring}
+                            onClick={() => void restoreDetail(detail.product_id)}
                             type="button"
                           >
-                            Delete
+                            Restore
                           </button>
-                        )
+                        ) : "—"
+                      ) : (
+                        <>
+                          {canEdit && (
+                            <button
+                              className="um-action"
+                              disabled={saving || deleting || restoring}
+                              onClick={() => startEdit(detail)}
+                              type="button"
+                            >
+                              Edit
+                            </button>
+                          )}{" "}
+                          {canDelete && (
+                            <button
+                              className="um-action um-action-block"
+                              disabled={saving || deleting || restoring}
+                              onClick={() => {
+                                if (window.confirm("Mark this Sale Detail as inactive?")) {
+                                  void deleteDetail(detail.product_id);
+                                }
+                              }}
+                              type="button"
+                            >
+                              Delete
+                            </button>
+                          )}
+                          {!canEdit && !canDelete && "—"}
+                        </>
                       )}
-                      {!canEdit && !canDelete && "—"}
                     </td>
                   </tr>
                 ))}

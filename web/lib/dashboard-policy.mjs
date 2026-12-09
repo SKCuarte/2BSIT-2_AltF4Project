@@ -262,6 +262,9 @@ export function canAccessModuleData(access, module, action) {
       : hasModuleAccess(access, module) && hasRight(access, module, action));
 }
 
+/**
+ * @returns {{module: string, action?: string, adminOnly?: boolean, unsupported: boolean} | null}
+ */
 export function routeRequirement(pathname, method) {
   if (pathname === "/dashboard/sales/new") {
     return {
@@ -274,6 +277,13 @@ export function routeRequirement(pathname, method) {
     return {
       module: "SALES",
       action: "EDIT_SALE",
+      unsupported: !["GET", "HEAD"].includes(method),
+    };
+  }
+  if (/^\/dashboard\/sales\/[^/]+$/.test(pathname)) {
+    return {
+      module: "SALES",
+      action: "VIEW_SALE_DETAIL",
       unsupported: !["GET", "HEAD"].includes(method),
     };
   }
@@ -295,6 +305,14 @@ export function routeRequirement(pathname, method) {
     };
   }
   if (/^\/api\/sales\/[^/]+$/.test(pathname)) {
+    if (method === "PATCH") {
+      return {
+        module: "SALES",
+        action: "DELETE_SALE",
+        adminOnly: true,
+        unsupported: false,
+      };
+    }
     const actions = {
       GET: "EDIT_SALE",
       HEAD: "EDIT_SALE",
@@ -320,6 +338,14 @@ export function routeRequirement(pathname, method) {
     };
   }
   if (/^\/api\/sales\/[^/]+\/details\/[^/]+$/.test(pathname)) {
+    if (method === "PATCH") {
+      return {
+        module: "SALES",
+        action: "DELETE_SALE_DETAIL",
+        adminOnly: true,
+        unsupported: false,
+      };
+    }
     const actions = {
       PUT: "EDIT_SALE_DETAIL",
       DELETE: "DELETE_SALE_DETAIL",
@@ -329,6 +355,25 @@ export function routeRequirement(pathname, method) {
       ...(actions[method] ? { action: actions[method] } : {}),
       unsupported: !Object.hasOwn(actions, method),
     };
+  }
+  if (/^\/api\/sales\/[^/]+\/payments$/.test(pathname)) {
+    const isRead = method === "GET" || method === "HEAD";
+    return {
+      module: "SALES",
+      ...(isRead ? { action: "VIEW_SALE_DETAIL" } : {}),
+      ...(method === "POST" ? { adminOnly: true } : {}),
+      unsupported: !isRead && method !== "POST",
+    };
+  }
+  if (/^\/api\/sales\/[^/]+\/payments\/[^/]+$/.test(pathname)) {
+    if (["PUT", "DELETE", "PATCH"].includes(method)) {
+      return {
+        module: "SALES",
+        adminOnly: true,
+        unsupported: false,
+      };
+    }
+    return { module: "SALES", unsupported: true };
   }
 
   if (pathname === "/dashboard/human-resources") {

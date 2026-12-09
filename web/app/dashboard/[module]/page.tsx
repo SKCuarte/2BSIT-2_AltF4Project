@@ -106,6 +106,10 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
   const canDeleteSaleDetail = permissions.some(
     (permission: { action: string }) => permission.action === "DELETE_SALE_DETAIL"
   ) && canAccessModuleData(access, "SALES", "DELETE_SALE_DETAIL");
+  const canRestoreSale = access.status === "ok" &&
+    (access.role === "Admin" || access.role === "Superadmin");
+  const canRestoreSaleDetail = access.status === "ok" &&
+    (access.role === "Admin" || access.role === "Superadmin");
   const canRestoreDepartment = access.status === "ok" &&
     (access.role === "Admin" || access.role === "Superadmin");
   const canAddJob = access.status === "ok" &&
@@ -242,6 +246,8 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
               canAddSaleDetail={canAddSaleDetail}
               canEditSaleDetail={canEditSaleDetail}
               canDeleteSaleDetail={canDeleteSaleDetail}
+              canRestoreSale={canRestoreSale}
+              canRestoreSaleDetail={canRestoreSaleDetail}
             />
           ) : (
             <div className="dashboard-module-placeholder">

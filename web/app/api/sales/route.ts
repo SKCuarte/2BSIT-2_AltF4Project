@@ -77,17 +77,28 @@ function invalidSalesList(code = "invalid_result") {
   );
 }
 
-function isSaleHeader(value: unknown): value is SaleTotalHeader & {
+function isSaleHeaderForRole(
+  value: unknown,
+  includeAdministrativeFields: boolean
+): value is SaleTotalHeader & {
   custno: string | null;
   empno: string | null;
   is_deleted: boolean;
+  stamp?: string | null;
 } {
-  return isRecord(value) &&
-    typeof value.transno === "string" &&
-    (typeof value.salesdate === "string" || value.salesdate === null) &&
-    (typeof value.custno === "string" || value.custno === null) &&
-    (typeof value.empno === "string" || value.empno === null) &&
-    typeof value.is_deleted === "boolean";
+  if (
+    !isRecord(value) ||
+    typeof value.transno !== "string" ||
+    (typeof value.salesdate !== "string" && value.salesdate !== null) ||
+    (typeof value.custno !== "string" && value.custno !== null) ||
+    (typeof value.empno !== "string" && value.empno !== null) ||
+    typeof value.is_deleted !== "boolean"
+  ) {
+    return false;
+  }
+  return includeAdministrativeFields
+    ? typeof value.stamp === "string" || value.stamp === null
+    : !("stamp" in value);
 }
 
 function isCustomer(value: unknown): value is {
@@ -142,17 +153,20 @@ export async function GET() {
     return authorizationError(authorization);
   }
 
-  const canViewInactive =
+  const canViewAdministrativeFields =
     authorization.role === "Admin" || authorization.role === "Superadmin";
-
+  const canViewInactive = canViewAdministrativeFields;
   const salesTable = canViewInactive ? "sales" : "sales_active";
+  const salesColumns = canViewAdministrativeFields
+    ? "transno,salesdate,custno,empno,is_deleted,stamp"
+    : "transno,salesdate,custno,empno,is_deleted";
 
   let salesResult;
 
   try {
     salesResult = await authorization.admin
       .from(salesTable)
-      .select("transno,salesdate,custno,empno,is_deleted")
+      .select(salesColumns)
       .order("transno", { ascending: true });
   } catch {
     return invalidSalesList("query_exception");
@@ -166,10 +180,13 @@ export async function GET() {
     custno: string | null;
     empno: string | null;
     is_deleted: boolean;
+    stamp?: string | null;
   })[] = [];
 
   for (const row of salesResult.data) {
-    if (!isSaleHeader(row)) return invalidSalesList();
+    if (!isSaleHeaderForRole(row, canViewAdministrativeFields)) {
+      return invalidSalesList();
+    }
     headers.push(row);
   }
 
@@ -310,8 +327,11 @@ export async function GET() {
       ? employeeNames.get(sale.empno) ?? ""
       : "",
     total: totals.get(sale.transno) ?? null,
-    ...(canViewInactive
-      ? { status: sale.is_deleted ? "Inactive" as const : "Active" as const }
+    ...(canViewAdministrativeFields
+      ? {
+          status: sale.is_deleted ? "Inactive" as const : "Active" as const,
+          stamp: sale.stamp ?? "",
+        }
       : {}),
   }));
 

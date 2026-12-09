@@ -5,6 +5,7 @@ import {
   mutateSaleDetail,
   parseSaleDetailKey,
   readSaleDetailBody,
+  restoreSaleDetail,
   salesDetailAuthorizationError,
 } from "@/lib/sales-details-api";
 
@@ -90,4 +91,30 @@ export async function DELETE(
     null,
     null
   );
+}
+
+export async function PATCH(
+  _request: Request,
+  context: SaleDetailRecordContext
+) {
+  const authorization = await requireRight("SALES", "DELETE_SALE_DETAIL");
+  if (authorization.status !== "ok") {
+    return salesDetailAuthorizationError(authorization);
+  }
+  if (authorization.role !== "Admin" && authorization.role !== "Superadmin") {
+    return NextResponse.json(
+      { error: "Only an Admin or Superadmin can restore Sale Details." },
+      { status: 403 }
+    );
+  }
+
+  const key = await recordKey(context);
+  if (!key) {
+    return NextResponse.json(
+      { error: "Enter a valid Sales transaction number and Product." },
+      { status: 400 }
+    );
+  }
+
+  return restoreSaleDetail(authorization, key.transno, key.productId);
 }
