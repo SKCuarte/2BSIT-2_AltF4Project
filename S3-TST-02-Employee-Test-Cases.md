@@ -35,9 +35,9 @@ Status definitions: **Pass — mocked** means the test ran against mocked API da
 
 | ID | Scenario and steps | Expected result | Result |
 | --- | --- | --- | --- |
-| EMP-FIELD-01 | Insert the maximum-length Employee ID (5 characters) and first/last names (15 characters each); use both supported gender values and an optional blank birth date. | Boundary values are accepted; nullable birth date is accepted. | **Schema CI verification added; pending execution on this branch.** Form/API boundary behavior is blocked by #149. |
-| EMP-FIELD-02 | Attempt duplicate and overlength Employee IDs; overlength first/last names; unsupported gender/status; missing hire date. | Database rejects duplicate IDs and invalid values. Form/API returns clear field-level validation once implemented. | **Schema CI verification added; pending execution on this branch.** Form/API behavior is blocked by #149. |
-| EMP-FIELD-03 | Attempt a separation date before hire date; then set a valid separation date on an Inactive row. | Earlier separation date is rejected; setting a valid date does not implicitly alter `status`. | **Schema CI verification added; pending execution on this branch.** User-facing date validation/edit behavior is blocked by #150. |
+| EMP-FIELD-01 | Insert the maximum-length Employee ID (5 characters) and first/last names (15 characters each); use both supported gender values and an optional blank birth date. | Boundary values are accepted; nullable birth date is accepted. | **Passed — PostgreSQL CI verification.** Form/API boundary behavior is blocked by #149. |
+| EMP-FIELD-02 | Attempt duplicate and overlength Employee IDs; overlength first/last names; unsupported gender/status; missing hire date. | Database rejects duplicate IDs and invalid values. Form/API returns clear field-level validation once implemented. | **Passed — PostgreSQL CI verification.** Form/API behavior is blocked by #149. |
+| EMP-FIELD-03 | Attempt a separation date before hire date; then set a valid separation date on an Inactive row. | Earlier separation date is rejected; setting a valid date does not implicitly alter `status`. | **Passed — PostgreSQL CI verification.** User-facing date validation/edit behavior is blocked by #150. |
 
 ### Create, edit, soft-delete/restore, and profile
 
@@ -52,11 +52,12 @@ Status definitions: **Pass — mocked** means the test ran against mocked API da
 
 | Command or check | Result |
 | --- | --- |
-| `node --test lib/employee-list.test.mjs` from `web/` | **Passed: 5 tests, 5 passed, 0 failed.** |
-| `npm.cmd test` from `web/` | **Failed: 423 passed, 2 unrelated failures.** Department ADD returned 400 instead of expected 201 (`lib/authorization-routes.test.mjs:877`); Job migration test references missing `db/migrations/038_job_crud_rpc.sql` (`lib/job-crud.test.mjs:125`). The Employee tests passed. |
-| `npm.cmd run lint` from `web/` | **Passed.** |
-| `npm.cmd run build` from `web/` | **Passed.** |
-| `psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/employee_validation_verification.sql` | Added to the HOPE migration workflow; pending GitHub Actions execution. Local PostgreSQL client is unavailable. |
+| `node --test lib/employee-list.test.mjs` from `web/` | **Retested 2026-12-09: passed, 5/5.** |
+| `npm.cmd test` from `web/` | **Retested 2026-12-09: 423 passed, 2 unrelated failures.** Department ADD returned 400 instead of expected 201 (`lib/authorization-routes.test.mjs:877`); Job migration test references missing `db/migrations/038_job_crud_rpc.sql` (`lib/job-crud.test.mjs:125`). Employee tests passed. |
+| `npm.cmd run lint` from `web/` | **Retested 2026-12-09: passed.** |
+| `npm.cmd run build` from `web/` | **Passed in the previous local validation; no source changes since then.** |
+| `psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/employee_validation_verification.sql` | **Passed in GitHub Actions** on PR #235 (HOPE migrations `verify` job, 2026-12-08). Local PostgreSQL client is unavailable. |
+| GitHub Actions Web smoke tests | **Failed** on PR #235 (2026-12-08): `tests/permissions.spec.ts` expected `/dashboard` after sign-in but remained at `/login`; server log also reports `PGRST205` for missing `user_module_access`. This is an existing authenticated smoke/permission setup issue, not Employee CRUD coverage. |
 | Browser CRUD/profile and live database verification | Not run: the required UI/API flows do not exist on the tested `main` revision. |
 
 ## Result and exit criteria
