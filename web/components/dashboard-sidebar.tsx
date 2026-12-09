@@ -41,6 +41,11 @@ export function DashboardSidebar({
   const reports = getAccessibleReports(access);
   const canViewDepartments = hasModuleAccess(access, "DEPARTMENT");
   const showHRGroup = hrSubmodules.length > 0 || canViewDepartments;
+  const isHRSectionActive = active === "/dashboard/human-resources" ||
+    hrSubmodules.some((submodule) => active === `/dashboard/${submodule.slug}`) ||
+    (canViewDepartments && active === "/dashboard/departments");
+  const isReportsSectionActive = active === "/dashboard/reports" ||
+    active.startsWith("/dashboard/reports/");
   const sidebarModules = MODULES.filter((module) =>
     module.code === "HR"
       ? showHRGroup
@@ -80,21 +85,28 @@ export function DashboardSidebar({
       <nav aria-label="Main navigation" className="um-side-nav">
         {links.map((link) => (
           link.code === "HR" ? (
-            <div className="um-side-group" key={link.href}>
-              {hrSubmodules.length > 0 ? (
+            <details
+              className="um-side-group"
+              key={link.href}
+              open={isHRSectionActive}
+            >
+              <summary
+                className={`um-side-link um-side-group-summary${
+                  active === link.href ? " um-side-link-active" : ""
+                }`}
+              >
+                {link.name}
+              </summary>
+              {hrSubmodules.length > 0 && (
                 <Link
                   href={link.href}
-                  className={`um-side-link${
+                  className={`um-side-link um-side-sub-link${
                     active === link.href ? " um-side-link-active" : ""
                   }`}
                   aria-current={active === link.href ? "page" : undefined}
                 >
-                  {link.name}
+                  Overview
                 </Link>
-              ) : (
-                <span className="um-side-link um-side-link-label">
-                  {link.name}
-                </span>
               )}
               <div
                 role="group"
@@ -132,23 +144,34 @@ export function DashboardSidebar({
                   </Link>
                 )}
               </div>
-            </div>
+            </details>
           ) : link.code === "REPORTS" ? (
-            <div className="um-side-group" key={link.href}>
-              <Link
-                href={link.href}
-                className={`um-side-link${
+            <details
+              className="um-side-group"
+              key={link.href}
+              open={isReportsSectionActive}
+            >
+              <summary
+                className={`um-side-link um-side-group-summary${
                   active === link.href ? " um-side-link-active" : ""
                 }`}
-                aria-current={active === link.href ? "page" : undefined}
               >
                 {link.name}
-              </Link>
+              </summary>
               <div
                 role="group"
                 aria-label="Reports"
                 className="um-side-subnav"
               >
+                <Link
+                  href={link.href}
+                  className={`um-side-link um-side-sub-link${
+                    active === link.href ? " um-side-link-active" : ""
+                  }`}
+                  aria-current={active === link.href ? "page" : undefined}
+                >
+                  Overview
+                </Link>
                 {reports.map((report) => {
                   const href = `/dashboard/reports/${report.slug}`;
                   return (
@@ -165,7 +188,7 @@ export function DashboardSidebar({
                   );
                 })}
               </div>
-            </div>
+            </details>
           ) : (
             <Link
               key={link.href}

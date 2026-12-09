@@ -2558,12 +2558,29 @@ test("Admin sidebar shows all module entries without explicit grants", () => {
     })),
     [{ id: "job-history-view", module: "HR", action: "VIEW_JOB_HISTORY" }]
   );
-  const html = renderToStaticMarkup(DashboardSidebar({
-    access: { role: "Admin", catalogue, grants: [], moduleGrants: [] }, active: "/dashboard",
-  }));
+  const access = { role: "Admin", catalogue, grants: [], moduleGrants: [] };
+  const renderSidebar = (active) =>
+    renderToStaticMarkup(DashboardSidebar({ access, active }));
+  const html = renderSidebar("/dashboard");
   const nav = html.match(/<nav[^>]*>([\s\S]*?)<\/nav>/)?.[1];
   assert.ok(nav);
   assert.match(nav, /<a[^>]*href="\/dashboard"[^>]*>Dashboard<\/a>/);
+  assert.match(nav, /<summary class="um-side-link um-side-group-summary">Human Resources<\/summary>/);
+  assert.match(nav, /<summary class="um-side-link um-side-group-summary">Report<\/summary>/);
+  assert.match(nav, /href="\/dashboard\/human-resources"[^>]*>Overview<\/a>/);
+  assert.match(nav, /href="\/dashboard\/reports"[^>]*>Overview<\/a>/);
+
+  const openGroups = (active) => {
+    const activeNav = renderSidebar(active).match(/<nav[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+    return Array.from(activeNav.matchAll(/<details class="um-side-group"([^>]*)>/g))
+      .map(([, attributes]) => attributes.includes("open"));
+  };
+  assert.deepEqual(openGroups("/dashboard"), [false, false]);
+  assert.deepEqual(openGroups("/dashboard/departments"), [true, false]);
+  assert.deepEqual(
+    openGroups(`/dashboard/reports/${dashboardPolicy.REPORTS[0].slug}`),
+    [false, true]
+  );
 
   const topLevelModuleLinks = Array.from(nav.matchAll(
     /<a\b([^>]*)href="(\/dashboard\/(?:customers|products|human-resources|departments|sales|reports))"([^>]*)>([^<]*)<\/a>/g
@@ -2575,9 +2592,7 @@ test("Admin sidebar shows all module entries without explicit grants", () => {
   assert.deepEqual(topLevelModuleLinks, [
     ["/dashboard/customers", "Customers"],
     ["/dashboard/products", "Products"],
-    ["/dashboard/human-resources", "Human Resources"],
     ["/dashboard/sales", "Sales"],
-    ["/dashboard/reports", "Report"],
   ]);
 
   const submoduleLinks = Array.from(nav.matchAll(

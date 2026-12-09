@@ -504,8 +504,9 @@ a:focus-visible {
   --danger: #c0392b;
   color-scheme: light;
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: clamp(12rem, 18vw, 16rem) minmax(0, 1fr);
   min-height: 100vh;
+  min-height: 100dvh;
   padding: 0;
   background: var(--bg);
   color: var(--text);
@@ -517,6 +518,8 @@ a:focus-visible {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
+  min-height: 0;
   background: #0f2430;
   color: #dbe7ee;
 }
@@ -550,6 +553,9 @@ a:focus-visible {
   align-content: start;
   gap: 6px;
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 16px 12px;
 }
 
@@ -567,6 +573,38 @@ a:focus-visible {
 .um-side-group {
   display: grid;
   gap: 4px;
+}
+
+.um-side-group-summary {
+  justify-content: space-between;
+  cursor: pointer;
+  list-style: none;
+}
+
+.um-side-group-summary::-webkit-details-marker {
+  display: none;
+}
+
+.um-side-group-summary::after {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  margin: 0 2px 3px 8px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  content: "";
+  transform: rotate(45deg);
+  transition: transform 120ms ease;
+}
+
+.um-side-group[open] > .um-side-group-summary::after {
+  margin-bottom: 0;
+  transform: rotate(225deg);
+}
+
+.um-side-group-summary:focus-visible {
+  outline: 2px solid var(--sun);
+  outline-offset: 2px;
 }
 
 .um-side-subnav {
@@ -2286,6 +2324,7 @@ a.dashboard-tile:hover {
   .um-side-nav {
     display: flex;
     overflow-x: auto;
+    overflow-y: visible;
     padding: 8px 12px 12px;
   }
 
@@ -2471,6 +2510,7 @@ a.dashboard-tile:hover {
 /* Sidebar footer and logout */
 .um-sidebar-footer {
   margin-top: auto;
+  flex: 0 0 auto;
   border-top: 1px solid rgb(255 255 255 / 8%);
 }
 
