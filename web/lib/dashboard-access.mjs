@@ -1,5 +1,16 @@
 import { findActiveRoleName, findAuthorizationAccount } from "./role-lookup.mjs";
 
+const PRODUCTION_ACCESS_CACHE_TTL_MS = 5_000;
+const productionAccessCache = new Map();
+
+export function clearDashboardAccessCache(authUserId) {
+  if (authUserId) {
+    productionAccessCache.delete(authUserId);
+    return;
+  }
+  productionAccessCache.clear();
+}
+
 /**
  * @returns {Promise<{status: "unavailable" | "forbidden"} | {
  *   status: "ok", role: "User" | "Admin" | "Superadmin",
@@ -10,6 +21,24 @@ import { findActiveRoleName, findAuthorizationAccount } from "./role-lookup.mjs"
  * }>}
  */
 export async function loadDashboardAccess(admin, authUserId) {
+  if (process.env.NODE_ENV === "production") {
+    const cached = productionAccessCache.get(authUserId);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.access;
+    }
+  }
+
+  const access = await loadDashboardAccessUncached(admin, authUserId);
+  if (process.env.NODE_ENV === "production" && access.status === "ok") {
+    productionAccessCache.set(authUserId, {
+      access,
+      expiresAt: Date.now() + PRODUCTION_ACCESS_CACHE_TTL_MS,
+    });
+  }
+  return access;
+}
+
+async function loadDashboardAccessUncached(admin, authUserId) {
   const { account, roleColumn, error } = await findAuthorizationAccount(admin, authUserId);
   if (error) {
     console.error("Dashboard account lookup failed:", { code: error.code });
