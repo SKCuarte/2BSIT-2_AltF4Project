@@ -260,6 +260,14 @@ function request(path, method = "GET", body) {
   });
 }
 
+test("dashboard pages and Sales APIs avoid duplicate Proxy authorization", () => {
+  const { imports } = fixture();
+  const { config } = loadRoute("proxy.ts", imports);
+
+  assert.equal(config.matcher.includes("/dashboard/:path*"), false);
+  assert.equal(config.matcher.includes("/api/sales/:path*"), false);
+});
+
 test("module API proxy checks authenticated roles, grants, account state, and mappings", async (t) => {
   const cases = [
     ["unauthenticated", { signedIn: false }, "/api/customers", "GET", 401],
