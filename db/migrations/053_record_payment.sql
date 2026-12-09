@@ -109,24 +109,6 @@ BEGIN
             'Existing payment receipt numbers do not match the verified OR###### format';
     END IF;
 
-    IF EXISTS (
-        SELECT 1
-        FROM public.payment
-        WHERE is_deleted
-    ) THEN
-        RAISE EXCEPTION
-            'Payment status migration requires existing soft-deleted payments to be reconciled first';
-    END IF;
-
-    IF EXISTS (
-        SELECT 1
-        FROM public.sales
-        WHERE is_deleted
-    ) THEN
-        RAISE EXCEPTION
-            'Sales status migration requires existing soft-deleted sales to be reconciled first';
-    END IF;
-
     SELECT COALESCE(MAX(pg_catalog.substr(orno, 3)::BIGINT), 0)
     INTO payment_id_max
     FROM public.payment;
@@ -154,6 +136,22 @@ ALTER TABLE public.payment
 CREATE TRIGGER payment_biu_sync_status
     BEFORE INSERT OR UPDATE ON public.payment
     FOR EACH ROW EXECUTE FUNCTION public.trg_sync_hopedb_status();
+
+DO $backfill_deleted_status$
+BEGIN
+    PERFORM pg_catalog.set_config('app.username', 'schema migration 053', TRUE);
+
+    UPDATE public.sales
+    SET status = 'Inactive'
+    WHERE is_deleted
+      AND status <> 'Inactive';
+
+    UPDATE public.payment
+    SET status = 'Inactive'
+    WHERE is_deleted
+      AND status <> 'Inactive';
+END;
+$backfill_deleted_status$;
 
 ALTER TABLE public.payment ENABLE ROW LEVEL SECURITY;
 REVOKE ALL PRIVILEGES ON TABLE public.payment
