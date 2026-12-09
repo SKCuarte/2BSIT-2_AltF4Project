@@ -32,10 +32,10 @@ BEGIN
     SELECT COUNT(*)
     INTO fixture_count
     FROM (VALUES
-        ('00000000-0000-4000-8000-000000000021', 'verify.employee.user@example.invalid'),
-        ('00000000-0000-4000-8000-000000000022', 'verify.employee.no-right@example.invalid'),
-        ('00000000-0000-4000-8000-000000000023', 'verify.employee.admin@example.invalid'),
-        ('00000000-0000-4000-8000-000000000024', 'verify.employee.superadmin@example.invalid')
+        ('00000000-0000-4000-8000-000000000021', 'emp.user@ci.invalid'),
+        ('00000000-0000-4000-8000-000000000022', 'emp.noright@ci.invalid'),
+        ('00000000-0000-4000-8000-000000000023', 'emp.admin@ci.invalid'),
+        ('00000000-0000-4000-8000-000000000024', 'emp.super@ci.invalid')
     ) AS fixture(auth_user_id, email)
     JOIN auth.users AS existing_user
       ON existing_user.id = fixture.auth_user_id::UUID
@@ -70,10 +70,10 @@ SELECT fixture.first_name,
        FALSE,
        auth_user.email_confirmed_at
 FROM (VALUES
-    ('Job History', 'User', 'verify.employee.user@example.invalid', 'User', '00000000-0000-4000-8000-000000000021'),
-    ('Job History', 'NoRight', 'verify.employee.no-right@example.invalid', 'User', '00000000-0000-4000-8000-000000000022'),
-    ('Job History', 'Admin', 'verify.employee.admin@example.invalid', 'Admin', '00000000-0000-4000-8000-000000000023'),
-    ('Job History', 'Superadmin', 'verify.employee.superadmin@example.invalid', 'Superadmin', '00000000-0000-4000-8000-000000000024')
+    ('Job History', 'User', 'emp.user@ci.invalid', 'User', '00000000-0000-4000-8000-000000000021'),
+    ('Job History', 'NoRight', 'emp.noright@ci.invalid', 'User', '00000000-0000-4000-8000-000000000022'),
+    ('Job History', 'Admin', 'emp.admin@ci.invalid', 'Admin', '00000000-0000-4000-8000-000000000023'),
+    ('Job History', 'Superadmin', 'emp.super@ci.invalid', 'Superadmin', '00000000-0000-4000-8000-000000000024')
 ) AS fixture(first_name, last_name, email, role_name, auth_user_id)
 JOIN public.role AS account_role
   ON account_role.name = fixture.role_name
@@ -86,7 +86,7 @@ SELECT set_config(
     'app.user_id',
     (SELECT id::TEXT
      FROM public.app_user
-     WHERE email = 'verify.employee.superadmin@example.invalid'),
+     WHERE email = 'emp.super@ci.invalid'),
     TRUE
 );
 INSERT INTO public.user_permission (user_id, right_id, granted_by)
@@ -105,8 +105,8 @@ JOIN public.module AS module
  AND module.code = 'HR'
  AND module.status = 'Active'
 JOIN public.app_user AS grantor
-  ON grantor.email = 'verify.employee.superadmin@example.invalid'
-WHERE target.email = 'verify.employee.user@example.invalid';
+  ON grantor.email = 'emp.super@ci.invalid'
+WHERE target.email = 'emp.user@ci.invalid';
 
 DO $fixture_guard$
 BEGIN
@@ -134,7 +134,7 @@ VALUES
     ('JH01', 'Verify Job One'),
     ('JH02', 'Verify Job Two'),
     ('JH03', 'Verify Job Three');
-SELECT set_config('app.username', 'verify.employee.superadmin@example.invalid', TRUE);
+SELECT set_config('app.username', 'emp.super@ci.invalid', TRUE);
 INSERT INTO public.jobhistory (
     empno, jobcode, effdate, salary, deptcode, status, is_deleted
 ) VALUES
@@ -357,7 +357,7 @@ BEGIN
        OR deleted_record.status IS DISTINCT FROM 'Inactive'
        OR deleted_record.deptcode IS DISTINCT FROM 'Z91'
        OR deleted_record.salary IS DISTINCT FROM 1250.00
-       OR deleted_record.stamp NOT LIKE 'DELETE verify.employee.user@example.invalid %' THEN
+       OR deleted_record.stamp NOT LIKE 'DELETE emp.user@ci.invalid %' THEN
         RAISE EXCEPTION
             'Delete did not retain the Job History record and stamp its actor';
     END IF;
@@ -427,7 +427,7 @@ BEGIN
        OR record_row.status IS DISTINCT FROM 'Active'
        OR record_row.deptcode IS DISTINCT FROM 'Z91'
        OR record_row.salary IS DISTINCT FROM 1250.00
-       OR record_row.stamp NOT LIKE 'RESTORE verify.employee.admin@example.invalid %' THEN
+       OR record_row.stamp NOT LIKE 'RESTORE emp.admin@ci.invalid %' THEN
         RAISE EXCEPTION
             'Restore did not preserve the Job History record or stamp its actor';
     END IF;
@@ -471,14 +471,14 @@ BEGIN
         WHERE table_name = 'jobhistory'
           AND action = 'DELETE'
           AND record_key = 'E901|JH02|2021-01-01'
-          AND action_by = 'verify.employee.user@example.invalid'
+          AND action_by = 'emp.user@ci.invalid'
     ) OR NOT EXISTS (
         SELECT 1
         FROM public.audit_log
         WHERE table_name = 'jobhistory'
           AND action = 'RESTORE'
           AND record_key = 'E901|JH02|2021-01-01'
-          AND action_by = 'verify.employee.admin@example.invalid'
+          AND action_by = 'emp.admin@ci.invalid'
     ) THEN
         RAISE EXCEPTION
             'Job History delete/restore audit rows did not record their actors';
@@ -494,7 +494,7 @@ BEGIN
           AND deptcode = 'Z91'
           AND status = 'Active'
           AND is_deleted = FALSE
-          AND stamp LIKE 'RESTORE verify.employee.superadmin@example.invalid %'
+          AND stamp LIKE 'RESTORE emp.super@ci.invalid %'
     ) THEN
         RAISE EXCEPTION
             'Superadmin restore did not preserve the record or stamp its actor';
