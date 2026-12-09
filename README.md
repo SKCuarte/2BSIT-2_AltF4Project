@@ -95,6 +95,7 @@ All feature branches must strictly follow this naming format:
 
 ### 2. Pull Request Rules
 - All PRs must link their primary issue using `Closes #<issue_number>` in the description.
+- PR titles must include the issue's task ID, and each PR must stay focused on one issue or independently reviewable responsibility; split unrelated changes.
 - Minimum **1 peer review approval** is required before merging into `main`.
 - Must pass Definition of Done (DoD) checks.
 

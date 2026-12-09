@@ -20,6 +20,14 @@ keeps `app_user.employee_id` optional with `ON DELETE SET NULL`, without weakeni
 using disposable fixtures that are rolled back. No new schema migration is needed
 because the existing forward migrations already enforce the required behavior.
 
+Migration `001_hope_base_structure.sql` also gives both `SALESDETAIL.sale_id` and
+`PAYMENT.sale_id` `ON DELETE RESTRICT` references to `SALES.sale_id`. Child status
+does not change those references: inactive detail and payment rows remain history and
+still block physical sale deletion. Setting the sale to `Inactive` preserves its linked
+rows. Run `db/verification/sales_child_delete_verification.sql` to verify these rules
+with rollback-only fixtures. No schema migration is needed because the current
+Development schema and migration chain already enforce them.
+
 Migration `003_user_management.sql` already defines `app_user.employee_id` as the
 canonical optional one-to-one employee link: it is nullable, references
 `public."EMPLOYEE"(employee_id)`, and is unique across `app_user` rows. Migration 004's
@@ -98,6 +106,14 @@ CI professor fixture uses `audit_id`, `action_by`, and `action_at`. The function
 explicitly maps each supported schema and fails on any other shape rather than treating
 the identifiers as interchangeable.
 
+The base migration chain does not create the approved Development `audit_log` table or
+its logging triggers. `db/verification/ci_professor_schema.sql` supplies a different,
+CI-only lowercase professor schema and audit fixture so migrations and verification can
+run in isolation; it is not a Development schema migration. A clean rebuild using that
+fixture verifies the tracked code against the fixture, not the live Development audit
+DDL or logging behavior. Track any missing audit schema/logging as a separate DBA review;
+do not add or alter audit objects in this query/rebuild task.
+
 The function accepts optional, parameterized start/end dates, table, action, and actor
 filters. Date bounds are inclusive calendar dates in `Asia/Kuala_Lumpur`; NULL means
 unbounded. Results are ordered by the actual timestamp descending, then the actual
@@ -144,7 +160,7 @@ baseline contains no such conflicts. `db/verification/jobhistory_active_effectiv
 checks duplicate rejection, different-employee allowance, inactive-date reuse, and the
 unchanged primary-key behavior inside a rolled-back transaction.
 
-Migration `046_jobhistory_management.sql` adds the guarded Job History management RPC
+Migration `047_jobhistory_management.sql` adds the guarded Job History management RPC
 for the lowercase professor `public.jobhistory` schema; it does not change the separate
 uppercase `public."JOBHISTORY"` implementation. It reuses the existing audit, stamp,
 and hard-delete triggers, keeps records through `is_deleted`, restricts restore to
@@ -155,7 +171,7 @@ triggers, permissions, and conflicting data before adding the index. The rollbac
 `db/verification/jobhistory_management_verification.sql` runs in the isolated CI database
 and verifies mutations, authorization, duplicate protection, actor stamps, and audit rows.
 
-Migration `047_lock_down_lowercase_hr_tables.sql` enables RLS and removes direct
+Migration `048_lock_down_lowercase_hr_tables.sql` enables RLS and removes direct
 `PUBLIC`, `anon`, and `authenticated` table privileges from the lowercase Employee,
 Department, Job, and Job History tables. It explicitly preserves `service_role` table
 access and adds no RLS policies. Application access continues through server-side APIs

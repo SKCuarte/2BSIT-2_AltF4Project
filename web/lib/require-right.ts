@@ -63,11 +63,8 @@ export async function requireEmployeeRight(
 }
 
 export async function requireJobHistoryRight(
-  action?:
-    | "VIEW_JOB_HISTORY"
-    | "ADD_JOB_HISTORY"
-    | "EDIT_JOB_HISTORY"
-    | "DELETE_JOB_HISTORY"
+  action: "VIEW_JOB_HISTORY" | "ADD_JOB_HISTORY" |
+    "EDIT_JOB_HISTORY" | "DELETE_JOB_HISTORY"
 ) {
   const access = await getDashboardAccess(true);
   if (access.status !== "ok") return access;
