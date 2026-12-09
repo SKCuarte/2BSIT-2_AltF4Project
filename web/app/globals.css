@@ -691,6 +691,48 @@ a:focus-visible {
   padding: 28px 4vw 8vh;
 }
 
+.route-loading-sidebar {
+  height: 180px;
+  margin: 16px 12px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 8%);
+}
+
+.route-loading-card {
+  min-height: 112px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background:
+    linear-gradient(
+      90deg,
+      var(--soft) 25%,
+      color-mix(in srgb, var(--soft) 55%, var(--surface)) 50%,
+      var(--soft) 75%
+    );
+  background-size: 200% 100%;
+  animation: route-loading-pulse 1.2s ease-in-out infinite;
+}
+
+.route-loading-wide {
+  min-height: 180px;
+  margin-bottom: 20px;
+}
+
+.route-loading-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@keyframes route-loading-pulse {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
 .um-dashboard-content {
   display: grid;
   align-content: start;
@@ -2219,6 +2261,10 @@ a.dashboard-tile:hover {
 }
 
 @media (max-width: 700px) {
+  .route-loading-grid {
+    grid-template-columns: 1fr;
+  }
+
   .dashboard-quick-actions {
     padding: 10px;
   }
