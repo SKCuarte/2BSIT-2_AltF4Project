@@ -215,6 +215,9 @@ if (!data.user || error) {
   }
 
   const requirement = routeRequirement(pathname, request.method);
+  const isSalesOptions =
+    pathname === "/api/sales/options" &&
+    (request.method === "GET" || request.method === "HEAD");
   const isInactiveCustomerList =
     pathname === "/api/customers" &&
     request.method === "GET" &&
@@ -286,7 +289,10 @@ if (!data.user || error) {
                   ? canAccessJobHistoryData(access, "ADD_JOB_HISTORY") ||
                     canAccessJobHistoryData(access, "EDIT_JOB_HISTORY")
                 : canAccessJobHistoryData(access, requirement.action)
-            : canAccessModuleData(access, requirement.module, requirement.action)
+            : isSalesOptions
+              ? canAccessModuleData(access, "SALES", "ADD_SALE") ||
+                canAccessModuleData(access, "SALES", "EDIT_SALE")
+              : canAccessModuleData(access, requirement.module, requirement.action)
           : isJobsPage
             ? hasJobModuleAccess(access)
             : hasRight(access, requirement.module, requirement.action)) :

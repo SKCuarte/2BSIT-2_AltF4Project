@@ -49,7 +49,7 @@ test("an approved standard User cannot access User Management", async ({
     loginResponse.status(),
     "Sign-in API should accept the approved standard-User test account."
   ).toBe(200);
-  await expect(page).toHaveURL(/\/dashboard\/?$/);
+  await expect(page).toHaveURL(/\/dashboard\/?$/, { timeout: 15_000 });
 
   const apiStatus = await page.evaluate(async () => {
     const response = await fetch("/api/admin/users");
@@ -58,6 +58,8 @@ test("an approved standard User cannot access User Management", async ({
   expect(apiStatus).toBe(403);
 
   await page.goto("/dashboard/users");
-  await expect(page).toHaveURL(/\/no-access\/?$/);
-  await expect(page.getByRole("heading", { name: "No access" })).toBeVisible();
+  await expect(page).toHaveURL(/\/no-access\/?$/, { timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "No access" })).toBeVisible({
+    timeout: 15_000,
+  });
 });

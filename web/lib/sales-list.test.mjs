@@ -33,6 +33,10 @@ const salesHelpers = loadTypeScript(
   fileURLToPath(new URL("./sales-list.ts", import.meta.url)),
   {}
 );
+const saleHeaderHelpers = loadTypeScript(
+  fileURLToPath(new URL("./sales-header.ts", import.meta.url)),
+  {}
+);
 
 function createQueryAdmin(dataByTable, rpcResult) {
   const calls = [];
@@ -54,6 +58,10 @@ function createQueryAdmin(dataByTable, rpcResult) {
           call.filters.push((row) => values.includes(row[column]));
           return query;
         },
+        eq(column, value) {
+          call.filters.push((row) => row[column] === value);
+          return query;
+        },
         lte(column, value) {
           call.filters.push((row) => row[column] <= value);
           return query;
@@ -61,6 +69,11 @@ function createQueryAdmin(dataByTable, rpcResult) {
         order(column, options) {
           call.orders.push([column, options]);
           return query;
+        },
+        maybeSingle() {
+          const rows = [...(dataByTable[table] ?? [])]
+            .filter((row) => call.filters.every((filter) => filter(row)));
+          return Promise.resolve({ data: rows[0] ?? null, error: null });
         },
         then(resolve, reject) {
           let rows = [...(dataByTable[table] ?? [])]
@@ -107,12 +120,55 @@ function loadSalesRoute({
             : { status: "ok", role, admin, authUserId },
     },
     "@/lib/sales-list": salesHelpers,
+    "@/lib/sales-header": saleHeaderHelpers,
   };
   const route = loadTypeScript(
     fileURLToPath(new URL("../app/api/sales/route.ts", import.meta.url)),
     imports
   );
   return { GET: route.GET, POST: route.POST, calls, rpcCalls };
+}
+
+function loadSaleHeaderRecordRoute({
+  role = "User",
+  status = "ok",
+  allowedActions = ["EDIT_SALE", "DELETE_SALE"],
+  rpcResult = { data: true, error: null },
+  dataByTable = {},
+} = {}) {
+  const { admin, calls, rpcCalls } = createQueryAdmin(dataByTable, rpcResult);
+  const imports = {
+    "next/server": {
+      NextResponse: { json: (body, init) => Response.json(body, init) },
+    },
+    "@/lib/require-right": {
+      requireRight: async (_module, action) =>
+        status !== "ok"
+          ? { status }
+          : action && !allowedActions.includes(action)
+            ? { status: "forbidden" }
+            : {
+                status: "ok",
+                role,
+                admin,
+                authUserId: "00000000-0000-4000-8000-000000000001",
+              },
+    },
+    "@/lib/sales-header": saleHeaderHelpers,
+    "@/lib/sales-header-api": loadTypeScript(
+      fileURLToPath(new URL("./sales-header-api.ts", import.meta.url)),
+      {
+        "next/server": {
+          NextResponse: { json: (body, init) => Response.json(body, init) },
+        },
+      }
+    ),
+  };
+  const route = loadTypeScript(
+    fileURLToPath(new URL("../app/api/sales/[transno]/route.ts", import.meta.url)),
+    imports
+  );
+  return { ...route, calls, rpcCalls };
 }
 
 function loadSalesOptionsRoute({
@@ -166,7 +222,7 @@ const salesFixtures = {
 test("Sales list columns and search use the required header fields", () => {
   assert.deepEqual(
     salesHelpers.SALES_LIST_COLUMNS.map((column) => column.label),
-    ["Trans No", "Sales Date", "Customer", "Employee", "Total", "Status", "Stamp", "Actions"]
+    ["Trans No", "Sales Date", "Customer", "Employee", "Total", "Actions"]
   );
 
   const sale = {
@@ -178,7 +234,6 @@ test("Sales list columns and search use the required header fields", () => {
     employee_name: "Sam Lee",
     total: "20.00",
     status: "Active",
-    stamp: "ADD operator",
   };
   assert.deepEqual(salesHelpers.filterSales([sale], "zenith"), [sale]);
   assert.deepEqual(salesHelpers.filterSales([sale], "TR000001"), [sale]);
@@ -196,6 +251,28 @@ test("Sales list columns and search use the required header fields", () => {
   assert.deepEqual(salesHelpers.filterSalesByStatus(sales, "all"), sales);
 });
 
+test("Sales list API omits Status and Stamp from ordinary User responses", async () => {
+  const route = loadSalesRoute({
+    dataByTable: {
+      ...salesFixtures,
+      sales_active: [{
+        ...salesFixtures.sales_active[0],
+        stamp: "ADD private audit stamp",
+      }],
+    },
+  });
+  const response = await route.GET();
+  const result = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(Object.hasOwn(result.sales[0], "status"), false);
+  assert.equal(Object.hasOwn(result.sales[0], "stamp"), false);
+  assert.equal(
+    route.calls.find((call) => call.table === "sales_active").columns.includes("stamp"),
+    false
+  );
+});
+
 test("Sales API returns permitted headers with totals from applicable historical prices", async () => {
   const route = loadSalesRoute({ dataByTable: salesFixtures });
   const response = await route.GET();
@@ -210,12 +287,15 @@ test("Sales API returns permitted headers with totals from applicable historical
     employee_id: "E-002",
     employee_name: "Sam Lee",
     total: "20.00",
-    status: "Active",
-    stamp: "ADD operator",
   }]);
+  assert.equal(Object.hasOwn(result.sales[0], "stamp"), false);
   assert.ok(route.calls.some((call) => call.table === "sales_active"));
   assert.ok(route.calls.some((call) => call.table === "salesdetail_active"));
-  assert.ok(route.calls.some((call) => call.table === "pricehist_active"));
+  const priceCall = route.calls.find((call) => call.table === "pricehist_active");
+  assert.ok(priceCall);
+  assert.ok(priceCall.filters.some((filter) =>
+    filter({ prodcode: "P-001", effdate: "2025-03-01" })
+  ));
   assert.ok(route.calls.some((call) => call.table === "customer_active"));
   assert.ok(route.calls.some((call) => call.table === "employee_active"));
 });
@@ -315,6 +395,109 @@ test("Sales API rejects manual creation without Add Sale permission", async () =
   assert.deepEqual(route.rpcCalls, []);
 });
 
+test("Sales header Edit and Delete require their matching rights and use the audited RPC", async () => {
+  const input = {
+    sales_date: "2026-12-09",
+    customer_id: "C-002",
+    employee_id: "E-003",
+  };
+  const editRoute = loadSaleHeaderRecordRoute();
+  const editResponse = await editRoute.PUT(
+    new Request("http://localhost/api/sales/TR000125", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    }),
+    { params: Promise.resolve({ transno: "TR000125" }) }
+  );
+  assert.equal(editResponse.status, 200);
+  assert.deepEqual(await editResponse.json(), { success: true });
+  assert.deepEqual(editRoute.rpcCalls, [{
+    name: "manage_sales_header",
+    args: {
+      p_action: "EDIT",
+      p_transno: "TR000125",
+      p_salesdate: input.sales_date,
+      p_custno: input.customer_id,
+      p_empno: input.employee_id,
+      p_actor_auth_user_id: "00000000-0000-4000-8000-000000000001",
+    },
+  }]);
+
+  const deleteRoute = loadSaleHeaderRecordRoute();
+  const deleteResponse = await deleteRoute.DELETE(
+    new Request("http://localhost/api/sales/TR000125", { method: "DELETE" }),
+    { params: Promise.resolve({ transno: "TR000125" }) }
+  );
+  assert.equal(deleteResponse.status, 200);
+  assert.deepEqual(await deleteResponse.json(), { success: true });
+  assert.deepEqual(deleteRoute.rpcCalls[0], {
+    name: "manage_sales_header",
+    args: {
+      p_action: "DELETE",
+      p_transno: "TR000125",
+      p_salesdate: null,
+      p_custno: null,
+      p_empno: null,
+      p_actor_auth_user_id: "00000000-0000-4000-8000-000000000001",
+    },
+  });
+
+  const denied = loadSaleHeaderRecordRoute({ allowedActions: [] });
+  const deniedResponse = await denied.PUT(
+    new Request("http://localhost/api/sales/TR000125", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    }),
+    { params: Promise.resolve({ transno: "TR000125" }) }
+  );
+  assert.equal(deniedResponse.status, 403);
+  assert.deepEqual(denied.rpcCalls, []);
+});
+
+test("Edit Sale GET returns only the permitted header fields", async () => {
+  const activeHeader = {
+    transno: "TR000125",
+    salesdate: "2026-12-09",
+    custno: "C-002",
+    empno: "E-003",
+    is_deleted: false,
+    stamp: "must not be selected",
+  };
+  const route = loadSaleHeaderRecordRoute({
+    allowedActions: ["EDIT_SALE"],
+    dataByTable: { sales_active: [activeHeader] },
+  });
+  const response = await route.GET(
+    new Request("http://localhost/api/sales/TR000125"),
+    { params: Promise.resolve({ transno: "TR000125" }) }
+  );
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    sale: {
+      trans_no: "TR000125",
+      sales_date: "2026-12-09",
+      customer_id: "C-002",
+      employee_id: "E-003",
+      status: "Active",
+    },
+  });
+  assert.deepEqual(route.calls.map(({ table, columns }) => ({ table, columns })), [{
+    table: "sales_active",
+    columns: "transno,salesdate,custno,empno,is_deleted",
+  }]);
+
+  const denied = loadSaleHeaderRecordRoute({ allowedActions: [] });
+  const deniedResponse = await denied.GET(
+    new Request("http://localhost/api/sales/TR000125"),
+    { params: Promise.resolve({ transno: "TR000125" }) }
+  );
+  assert.equal(deniedResponse.status, 403);
+  assert.deepEqual(denied.calls, []);
+});
+
 test("Sales API handles generated transaction number conflicts safely", async () => {
   const route = loadSalesRoute({
     rpcResult: { data: null, error: { code: "23505" } },
@@ -355,7 +538,6 @@ test("Admin and Superadmin retain visibility of inactive sales records", async (
     custno: null,
     empno: null,
     is_deleted: true,
-    stamp: "DELETE operator",
   };
   const dataByTable = {
     ...salesFixtures,
@@ -372,6 +554,7 @@ test("Admin and Superadmin retain visibility of inactive sales records", async (
     assert.equal(response.status, 200);
     assert.equal(result.sales.length, 2);
     assert.equal(result.sales[1].status, "Inactive");
+    assert.equal(Object.hasOwn(result.sales[1], "stamp"), false);
     assert.ok(route.calls.some((call) => call.table === "sales"));
     assert.ok(!route.calls.some((call) => call.table === "sales_active"));
   }
@@ -414,7 +597,24 @@ test("sale options require Add Sale permission before querying records", async (
   assert.deepEqual(route.calls, []);
 });
 
-test("New Sale form shows its four header fields and an enabled Save action", () => {
+test("Edit Sale permission also permits loading Customer and Employee options", async () => {
+  const route = loadSalesOptionsRoute({
+    allowedActions: ["EDIT_SALE"],
+    dataByTable: {
+      customer_active: [{ custno: "C-010", custname: "Zenith Co" }],
+      employee_active: [{ empno: "E-002", firstname: "Sam", lastname: "Lee" }],
+    },
+  });
+  const response = await route.GET();
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    customers: [{ customer_id: "C-010", customer_name: "Zenith Co" }],
+    employees: [{ employee_id: "E-002", employee_name: "Sam Lee" }],
+  });
+});
+
+test("New Sale and Edit navigate to separate pages while Sales filters remain", () => {
   const states = [
     [
       {
@@ -426,7 +626,6 @@ test("New Sale form shows its four header fields and an enabled Save action", ()
         employee_name: "Sam Lee",
         total: "20.00",
         status: "Active",
-        stamp: "ADD operator",
       },
       {
         trans_no: "TR000002",
@@ -437,27 +636,17 @@ test("New Sale form shows its four header fields and an enabled Save action", ()
         employee_name: "Sam Lee",
         total: null,
         status: "Inactive",
-        stamp: "DELETE operator",
       },
     ],
     false,
     "",
     "",
     "active",
-    false,
     0,
-    {
-      customers: [{ customer_id: "C-010", customer_name: "Zenith Co" }],
-      employees: [{ employee_id: "E-002", employee_name: "Sam Lee" }],
-    },
     false,
-    "",
-    "",
-    "",
-    false,
-    "",
     "",
   ];
+  const navigations = [];
   let stateIndex = 0;
   const component = loadTypeScript(
     fileURLToPath(new URL("../components/sales-list.tsx", import.meta.url)),
@@ -473,17 +662,26 @@ test("New Sale form shows its four header fields and an enabled Save action", ()
         },
       },
       "react/jsx-runtime": require("react/jsx-runtime"),
+      "next/navigation": {
+        useRouter: () => ({ push: (href) => navigations.push(href) }),
+      },
       "@/lib/sales-list": salesHelpers,
+      "@/components/sales-details": { SalesDetails: () => null },
       "@/lib/product-list": {
         formatProductPrice: (price) => price ?? "â€”",
-        getManilaBusinessDate: () => "2026-12-09",
       },
     },
     true
   );
   const render = () => {
     stateIndex = 0;
-    return component.SalesList({ role: "Admin", canAddSale: true });
+    return component.SalesList({
+      role: "Admin",
+      canAddSale: true,
+      canEditSale: true,
+      canDeleteSale: true,
+      canViewSaleDetail: true,
+    });
   };
   const findElement = (node, predicate) => {
     if (!node || typeof node !== "object") return null;
@@ -511,70 +709,22 @@ test("New Sale form shows its four header fields and an enabled Save action", ()
   );
   assert.ok(newSaleButton);
   newSaleButton.props.onClick();
-  tree = render();
-
-  const initialSaveButton = findElement(
+  assert.deepEqual(navigations, ["/dashboard/sales/new"]);
+  const editButton = findElement(
     tree,
-    (node) => node.type === "button" && textContent(node).trim() === "Save Sale"
+    (node) => node.type === "button" && textContent(node).trim() === "Edit"
   );
-  assert.ok(initialSaveButton);
-  assert.equal(initialSaveButton.props.disabled, true);
-
-  const customerSelect = findElement(
-    tree,
-    (node) => node.type === "select" && node.props["aria-label"] === "Customer"
-  );
-  const employeeSelect = findElement(
-    tree,
-    (node) =>
-      node.type === "select" &&
-      node.props["aria-label"] === "Employee (Salesperson)"
-  );
-  assert.ok(customerSelect);
-  assert.ok(employeeSelect);
-  customerSelect.props.onChange({ target: { value: "C-010" } });
-  employeeSelect.props.onChange({ target: { value: "E-002" } });
-  tree = render();
+  assert.ok(editButton);
+  editButton.props.onClick();
+  assert.deepEqual(navigations, [
+    "/dashboard/sales/new",
+    "/dashboard/sales/TR000001/edit",
+  ]);
   let html = ReactDOMServer.renderToStaticMarkup(tree);
-
-  assert.match(html, /New Sale/);
-  assert.match(html, /Employee \(Salesperson\)/);
-  assert.match(html, /C-010 — Zenith Co/);
-  assert.match(html, /E-002 — Sam Lee/);
+  assert.doesNotMatch(html, /Transaction No\.|Employee \(Salesperson\)/);
   assert.match(html, /Active \(1\)/);
   assert.match(html, /Inactive \(1\)/);
   assert.match(html, /All \(2\)/);
-  const saveButton = findElement(
-    tree,
-    (node) => node.type === "button" && textContent(node).trim() === "Save Sale"
-  );
-  assert.ok(saveButton);
-  assert.equal(saveButton.props.disabled, false);
-  assert.equal(typeof saveButton.props.onClick, "function");
-  assert.doesNotMatch(html, /disabled=""[^>]*>Save Sale/);
-  assert.doesNotMatch(html, /T-001 is an auto-generated sample preview only/);
-
-  const transactionField = findElement(
-    tree,
-    (node) => node.type === "input" && node.props["aria-label"] === "Transaction No."
-  );
-  const salesDateField = findElement(
-    tree,
-    (node) => node.type === "input" && node.props["aria-label"] === "Sales Date"
-  );
-
-  assert.ok(transactionField);
-  assert.equal(transactionField.props.value, "Auto-generated on save");
-  assert.equal(transactionField.props.readOnly, true);
-  assert.equal(transactionField.props.onChange, undefined);
-  assert.equal(transactionField.props.type, "text");
-  assert.equal(salesDateField.props.type, "date");
-  assert.equal(salesDateField.props.value, "2026-12-09");
-
-  const fieldLabels = ["Transaction No.", "Sales Date", "Customer", "Employee (Salesperson)"];
-  const labelPositions = fieldLabels.map((label) => html.indexOf(`<span>${label}</span>`));
-  assert.ok(labelPositions.every((position) => position >= 0));
-  assert.deepEqual(labelPositions, [...labelPositions].sort((left, right) => left - right));
 
   const inactiveFilter = findElement(
     tree,
@@ -598,12 +748,87 @@ test("New Sale form shows its four header fields and an enabled Save action", ()
   assert.match(html, /TR000001/);
   assert.match(html, /TR000002/);
 
+  const salesWithInactive = states[0];
   states[0] = [states[0][0]];
-  states[5] = false;
+  states[4] = "active";
   stateIndex = 0;
-  tree = component.SalesList({ role: "User", canAddSale: false });
+  tree = component.SalesList({
+    role: "User",
+    canAddSale: false,
+    canEditSale: true,
+    canDeleteSale: true,
+    canViewSaleDetail: true,
+    canAddSaleDetail: false,
+    canEditSaleDetail: false,
+    canDeleteSaleDetail: false,
+  });
   html = ReactDOMServer.renderToStaticMarkup(tree);
   assert.doesNotMatch(html, /Filter sales by status/);
   assert.match(html, /TR000001/);
   assert.doesNotMatch(html, /TR000002/);
+  assert.match(html, /aria-label="Search sales"/);
+  assert.doesNotMatch(html, /New Sale|Active \(1\)|Inactive \(1\)|All \(1\)/);
+  assert.doesNotMatch(html, /Stamp|<th[^>]*>Status<\/th>/);
+
+  const actionLabels = ["Details", "Edit", "Delete"].map((label) =>
+    findElement(
+      tree,
+      (node) => node.type === "button" && textContent(node).trim() === label
+    )
+  );
+  assert.ok(actionLabels.every(Boolean));
+  assert.ok(actionLabels[0].props.className.includes("um-action"));
+  assert.ok(actionLabels[1].props.className.includes("um-action"));
+  assert.ok(!actionLabels[0].props.className.includes("um-action-block"));
+  assert.ok(!actionLabels[1].props.className.includes("um-action-block"));
+  assert.ok(actionLabels[2].props.className.includes("um-action-block"));
+  assert.doesNotMatch(html, /Confirm Delete|Delete TR000001\?/);
+
+  const savedWindow = globalThis.window;
+  const savedFetch = globalThis.fetch;
+  const confirmations = [];
+  const deleteRequests = [];
+  try {
+    globalThis.window = {
+      confirm(message) {
+        confirmations.push(message);
+        return false;
+      },
+    };
+    globalThis.fetch = async (...args) => {
+      deleteRequests.push(args);
+      return { ok: true, json: async () => ({ success: true }) };
+    };
+    actionLabels[2].props.onClick();
+    assert.deepEqual(confirmations, [
+      "Mark this sale as inactive? Its line items will remain in history.",
+    ]);
+    assert.deepEqual(deleteRequests, []);
+  } finally {
+    if (savedWindow === undefined) delete globalThis.window;
+    else globalThis.window = savedWindow;
+    globalThis.fetch = savedFetch;
+  }
+
+  for (const role of ["Admin", "Superadmin"]) {
+    states[0] = salesWithInactive;
+    stateIndex = 0;
+    tree = component.SalesList({
+      role,
+      canAddSale: false,
+      canEditSale: true,
+      canDeleteSale: true,
+      canViewSaleDetail: true,
+      canAddSaleDetail: false,
+      canEditSaleDetail: false,
+      canDeleteSaleDetail: false,
+    });
+    html = ReactDOMServer.renderToStaticMarkup(tree);
+    assert.match(html, /Filter sales by status/);
+    assert.match(html, /Active \(1\)/);
+    assert.match(html, /Inactive \(1\)/);
+    assert.match(html, /All \(2\)/);
+    assert.doesNotMatch(html, /<th[^>]*>Stamp<\/th>/);
+    assert.doesNotMatch(html, /<th[^>]*>Status<\/th>/);
+  }
 });

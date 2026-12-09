@@ -424,7 +424,7 @@ test("every placeholder module has a description derived from its existing purpo
   assert.ok(MODULES.every((module) => typeof module.description === "string" && module.description.length > 0));
 });
 
-test("Admin module data access is implicit for Customer and Product", async () => {
+test("Admin module data access is implicit for Customer, Product, and Sales", async () => {
   const access = await loadDashboardAccess(mockAdmin({ role: "Admin" }), "auth-id");
   const customerAndProductAccess = {
     ...access,
@@ -436,18 +436,56 @@ test("Admin module data access is implicit for Customer and Product", async () =
       { id: "department-add", module: "DEPARTMENT", action: "ADD_DEPARTMENT", label: "Add Department" },
       { id: "department-edit", module: "DEPARTMENT", action: "EDIT_DEPARTMENT", label: "Edit Department" },
       { id: "department-delete", module: "DEPARTMENT", action: "DELETE_DEPARTMENT", label: "Delete Department" },
+      { id: "sales-add", module: "SALES", action: "ADD_SALE", label: "Add Sale" },
+      { id: "sales-edit", module: "SALES", action: "EDIT_SALE", label: "Edit Sale" },
+      { id: "sales-delete", module: "SALES", action: "DELETE_SALE", label: "Delete Sale" },
     ],
   };
 
   for (const entry of MODULES) {
-    const allowed = ["CUSTOMER", "PRODUCT", "DEPARTMENT"].includes(entry.code);
+    const allowed = ["CUSTOMER", "PRODUCT", "DEPARTMENT", "SALES"].includes(entry.code);
     assert.equal(canAccessModuleData(customerAndProductAccess, entry.code), allowed, entry.code);
     const actions = entry.code === "DEPARTMENT"
       ? ["ADD_DEPARTMENT", "EDIT_DEPARTMENT", "DELETE_DEPARTMENT"]
-      : ["ADD", "EDIT", "DELETE"];
+      : entry.code === "SALES"
+        ? ["ADD_SALE", "EDIT_SALE", "DELETE_SALE"]
+        : ["ADD", "EDIT", "DELETE"];
     for (const action of actions) {
       assert.equal(canAccessModuleData(customerAndProductAccess, entry.code, action), allowed, `${entry.code}.${action}`);
     }
+  }
+});
+
+test("Sales Detail data access follows existing Admin, Superadmin, and User rights", () => {
+  const catalogue = [
+    "VIEW_SALE_DETAIL",
+    "ADD_SALE_DETAIL",
+    "EDIT_SALE_DETAIL",
+    "DELETE_SALE_DETAIL",
+  ].map((action) => ({ id: action, module: "SALES", action }));
+  const adminAccess = {
+    role: "Admin",
+    catalogue,
+    grants: catalogue,
+  };
+  const superadminAccess = {
+    role: "Superadmin",
+    catalogue,
+    grants: [],
+  };
+  const userAccess = {
+    role: "User",
+    catalogue,
+    grants: [catalogue[0]],
+  };
+
+  for (const action of catalogue.map((right) => right.action)) {
+    assert.equal(canAccessModuleData(adminAccess, "SALES", action), true);
+    assert.equal(canAccessModuleData(superadminAccess, "SALES", action), true);
+    assert.equal(
+      canAccessModuleData(userAccess, "SALES", action),
+      action === "VIEW_SALE_DETAIL"
+    );
   }
 });
 
@@ -640,6 +678,14 @@ test("inactive, blocked, pending, and rejected accounts and failed lookups fail 
 
 test("Customer collection actions are mapped while nested and other writes remain guarded", () => {
   assert.deepEqual(
+    routeRequirement("/dashboard/sales/new", "GET"),
+    { module: "SALES", action: "ADD_SALE", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/dashboard/sales/TR000001/edit", "GET"),
+    { module: "SALES", action: "EDIT_SALE", unsupported: false }
+  );
+  assert.deepEqual(
     routeRequirement("/api/sales", "GET"),
     { module: "SALES", unsupported: false }
   );
@@ -658,6 +704,22 @@ test("Customer collection actions are mapped while nested and other writes remai
   assert.deepEqual(
     routeRequirement("/api/sales/options", "HEAD"),
     { module: "SALES", action: "ADD_SALE", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/TR000001", "GET"),
+    { module: "SALES", action: "EDIT_SALE", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/TR000001", "PUT"),
+    { module: "SALES", action: "EDIT_SALE", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/TR000001", "DELETE"),
+    { module: "SALES", action: "DELETE_SALE", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/TR000001/details", "GET"),
+    { module: "SALES", action: "VIEW_SALE_DETAIL", unsupported: false }
   );
 
   assert.deepEqual(

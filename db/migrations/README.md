@@ -1,4 +1,4 @@
-# Migrations
+﻿# Migrations
 
 Add forward-only PostgreSQL migrations here as `NNN_description.sql` (for example, `001_create_users.sql`).
 Files are applied in lexical filename order and each file plus its tracking row commits in one transaction.
@@ -512,3 +512,16 @@ stamp, and audit triggers. Only `service_role` can execute the function.
 The CI-only professor schema provides a test generator and sequence for this
 pre-existing transaction-number prerequisite; migration 049 does not create or
 replace those production objects.
+Migration `050_sales_detail_crud.sql` adds the actor-aware
+`public.manage_sales_detail` RPC for adding, editing, and soft-deleting Sales
+Details. It validates the matching existing Sales permission, active Sale and
+Product, positive quantity, and applicable Price History on or before the
+Sale date. Unit prices and totals are derived server-side. Existing stamp and
+audit triggers record the authenticated actor.
+
+Migration `051_sales_header_crud.sql` adds the actor-aware
+`public.manage_sales_header` RPC for editing and soft-deleting Sales headers.
+It validates the existing `EDIT_SALE` or `DELETE_SALE` permission and requires
+active Customer and Employee records for edits. Existing stamp and audit
+triggers are preserved. Only `service_role` can execute these functions.
+Do not execute these migrations against Supabase MAIN without explicit approval.
