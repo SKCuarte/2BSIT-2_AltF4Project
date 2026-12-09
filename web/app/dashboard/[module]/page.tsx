@@ -10,11 +10,15 @@ import {
   HRSubmoduleVisitTracker,
 } from "@/components/hr-submodule-navigation";
 import { ProductList } from "@/components/product-list";
+import { SalesList } from "@/components/sales-list";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
 import {
+  canAccessModuleData,
   getAccessibleHRSubmodules,
   getHRSubmodule,
   getEffectiveModuleRights,
+  hasEmployeeRight,
+  hasJobHistoryRight,
   hasJobRight,
   hasModuleAccess,
   MODULES,
@@ -26,6 +30,7 @@ export const instant = false;
 export default async function ModulePage({ params }: { params: Promise<{ module: string }> }) {
   await connection();
   const { module: slug } = await params;
+  if (slug === "job-history") redirect("/dashboard/employees");
   const entry = MODULES.find((item) => item.slug === slug);
   const hrSubmodule = getHRSubmodule(slug);
   const isHRParent = slug === "human-resources";
@@ -80,15 +85,54 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
   const canDeleteDepartment = permissions.some(
     (permission: { action: string }) => permission.action === "DELETE_DEPARTMENT"
   );
+  const canAddSale = permissions.some(
+    (permission: { action: string }) => permission.action === "ADD_SALE"
+  ) && canAccessModuleData(access, "SALES", "ADD_SALE");
+  const canEditSale = permissions.some(
+    (permission: { action: string }) => permission.action === "EDIT_SALE"
+  ) && canAccessModuleData(access, "SALES", "EDIT_SALE");
+  const canDeleteSale = permissions.some(
+    (permission: { action: string }) => permission.action === "DELETE_SALE"
+  ) && canAccessModuleData(access, "SALES", "DELETE_SALE");
+  const canViewSaleDetail = permissions.some(
+    (permission: { action: string }) => permission.action === "VIEW_SALE_DETAIL"
+  ) && canAccessModuleData(access, "SALES", "VIEW_SALE_DETAIL");
+  const canAddSaleDetail = permissions.some(
+    (permission: { action: string }) => permission.action === "ADD_SALE_DETAIL"
+  ) && canAccessModuleData(access, "SALES", "ADD_SALE_DETAIL");
+  const canEditSaleDetail = permissions.some(
+    (permission: { action: string }) => permission.action === "EDIT_SALE_DETAIL"
+  ) && canAccessModuleData(access, "SALES", "EDIT_SALE_DETAIL");
+  const canDeleteSaleDetail = permissions.some(
+    (permission: { action: string }) => permission.action === "DELETE_SALE_DETAIL"
+  ) && canAccessModuleData(access, "SALES", "DELETE_SALE_DETAIL");
   const canRestoreDepartment = access.status === "ok" &&
     (access.role === "Admin" || access.role === "Superadmin");
   const canAddJob = access.status === "ok" &&
     hasJobRight(access, "ADD_JOB");
   const canEditJob = access.status === "ok" &&
     hasJobRight(access, "EDIT_JOB");
+  const canAddEmployee = access.status === "ok" &&
+    hasEmployeeRight(access, "ADD_EMPLOYEE");
+  const canEditEmployee = access.status === "ok" &&
+    hasEmployeeRight(access, "EDIT_EMPLOYEE");
+  const canDeleteEmployee = access.status === "ok" &&
+    hasEmployeeRight(access, "DELETE_EMPLOYEE");
+  const canRestoreEmployee = access.status === "ok" &&
+    (access.role === "Admin" || access.role === "Superadmin");
   const canDeleteJob = access.status === "ok" &&
     hasJobRight(access, "DELETE_JOB");
   const canRestoreJob = access.status === "ok" &&
+    (access.role === "Admin" || access.role === "Superadmin");
+  const canViewJobHistory = access.status === "ok" &&
+    hasJobHistoryRight(access, "VIEW_JOB_HISTORY");
+  const canAddJobHistory = access.status === "ok" &&
+    hasJobHistoryRight(access, "ADD_JOB_HISTORY");
+  const canEditJobHistory = access.status === "ok" &&
+    hasJobHistoryRight(access, "EDIT_JOB_HISTORY");
+  const canDeleteJobHistory = access.status === "ok" &&
+    hasJobHistoryRight(access, "DELETE_JOB_HISTORY");
+  const canRestoreJobHistory = access.status === "ok" &&
     (access.role === "Admin" || access.role === "Superadmin");
   if (access.status === "unauthenticated") redirect("/login");
   if (access.status === "password") redirect("/login?error=setup_required");
@@ -122,7 +166,18 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
               authUserId={access.authUserId ?? ""}
               slug="employees"
             />
-            <EmployeeList role={access.role} />
+            <EmployeeList
+              role={access.role}
+              canAddEmployee={canAddEmployee}
+              canEditEmployee={canEditEmployee}
+              canDeleteEmployee={canDeleteEmployee}
+              canRestoreEmployee={canRestoreEmployee}
+              canViewJobHistory={canViewJobHistory}
+              canAddJobHistory={canAddJobHistory}
+              canEditJobHistory={canEditJobHistory}
+              canDeleteJobHistory={canDeleteJobHistory}
+              canRestoreJobHistory={canRestoreJobHistory}
+            />
           </>
         ) : hrSubmodule?.slug === "jobs" ? (
           <>
@@ -177,6 +232,17 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
                 canRestoreDepartment={canRestoreDepartment}
               />
             </>
+          ) : entry.code === "SALES" ? (
+            <SalesList
+              role={access.role}
+              canAddSale={canAddSale}
+              canEditSale={canEditSale}
+              canDeleteSale={canDeleteSale}
+              canViewSaleDetail={canViewSaleDetail}
+              canAddSaleDetail={canAddSaleDetail}
+              canEditSaleDetail={canEditSaleDetail}
+              canDeleteSaleDetail={canDeleteSaleDetail}
+            />
           ) : (
             <div className="dashboard-module-placeholder">
               <p>{entry.description}</p>

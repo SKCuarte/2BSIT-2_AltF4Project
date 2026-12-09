@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const { test } = require('node:test');
@@ -15,6 +16,56 @@ const hosted = {
   DB_ALLOWED_DEV_HOSTS: 'aws-0-test.pooler.supabase.com',
   DB_CONFIRM_DEV_PROJECT: 'aws-0-test.pooler.supabase.com/postgres/postgres.testdev',
 };
+
+test('applied migration 040 remains byte-for-byte identical to its immutable baseline', () => {
+  const migrationHash = spawnSync('git', [
+    'hash-object',
+    '--',
+    'db/migrations/040_stamp_identity_customer_product_employee_crud.sql',
+  ], {
+    cwd: path.join(__dirname, '..', '..'),
+    encoding: 'utf8',
+  });
+  assert.equal(migrationHash.status, 0, migrationHash.stderr);
+  assert.equal(
+    migrationHash.stdout.trim(),
+    '7f8d3a448710b1c1cf6817735e840474474f9d3b',
+  );
+});
+
+test('CI runs rollback-only Employee transition verification against its temporary database', () => {
+  const workflow = fs.readFileSync(path.join(
+    __dirname,
+    '..',
+    '..',
+    '.github',
+    'workflows',
+    'hope-migrations.yml',
+  ), 'utf8');
+  const verification = fs.readFileSync(path.join(
+    __dirname,
+    '..',
+    'verification',
+    'employee_soft_delete_restore_verification.sql',
+  ), 'utf8');
+
+  for (const [status, migration] of [
+    ['PENDING', '040_stamp_identity_customer_product_employee_crud.sql'],
+    ['APPLIED', '040_stamp_identity_customer_product_employee_crud.sql'],
+    ['PENDING', '041_customer_active_sales_soft_delete_guard.sql'],
+    ['APPLIED', '041_customer_active_sales_soft_delete_guard.sql'],
+    ['PENDING', '042_employee_soft_delete_restore.sql'],
+    ['APPLIED', '042_employee_soft_delete_restore.sql'],
+  ]) {
+    assert.ok(workflow.includes(`${status} ${migration}`));
+  }
+  assert.ok(workflow.includes(
+    '-d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/employee_soft_delete_restore_verification.sql',
+  ));
+  assert.match(verification, /current_database\(\) <> 'hope_test_development'/);
+  assert.match(verification, /SET LOCAL ROLE service_role/);
+  assert.match(verification, /ROLLBACK;/);
+});
 
 test('migration safety rejects invalid environments, names, and hosts', () => {
   for (const [changes, message] of [

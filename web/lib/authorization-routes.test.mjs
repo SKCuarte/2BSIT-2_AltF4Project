@@ -48,7 +48,7 @@ function fixture(options = {}) {
     blocked = false, mustChangePassword = false, moduleActive = true,
     grantStatus = "Active", hasGrant = true, statusColumnMissing = false,
     grantActions = ["ADD"], includeProduct = false, includeDepartment = false,
-    includeHR = false,
+    includeHR = false, includeSales = false,
     moduleGrants = [],
   } = options;
   const calls = [];
@@ -61,6 +61,7 @@ function fixture(options = {}) {
       ...(includeProduct ? [{ id: 2, code: "PRODUCT", status: "Active" }] : []),
       ...(includeDepartment ? [{ id: 3, code: "DEPARTMENT", status: "Active" }] : []),
       ...(includeHR ? [{ id: 4, code: "HR", status: "Active" }] : []),
+      ...(includeSales ? [{ id: 5, code: "SALES", status: "Active" }] : []),
     ],
     rights: [
       { id: 1, module_id: 1, action: "ADD", label: "Add Customer", sort_order: 1, status: "Active" },
@@ -87,6 +88,16 @@ function fixture(options = {}) {
         ? [
             { id: 13, module_id: 4, action: "ADD_JOB", label: "Add Job", sort_order: 1, status: "Active" },
             { id: 14, module_id: 4, action: "ADD_EMPLOYEE", label: "Add Employee", sort_order: 2, status: "Active" },
+            { id: 15, module_id: 4, action: "EDIT_EMPLOYEE", label: "Edit Employee", sort_order: 3, status: "Active" },
+            { id: 16, module_id: 4, action: "DELETE_EMPLOYEE", label: "Delete Employee", sort_order: 4, status: "Active" },
+          ]
+        : []),
+      ...(includeSales
+        ? [
+            { id: 17, module_id: 5, action: "ADD_SALE", label: "Add Sale", sort_order: 1, status: "Active" },
+            { id: 18, module_id: 5, action: "EDIT_SALE", label: "Edit Sale", sort_order: 2, status: "Active" },
+            { id: 19, module_id: 5, action: "DELETE_SALE", label: "Delete Sale", sort_order: 3, status: "Active" },
+            { id: 20, module_id: 5, action: "VIEW_SALE_DETAIL", label: "View Sale Details", sort_order: 4, status: "Active" },
           ]
         : []),
     ],
@@ -108,13 +119,25 @@ function fixture(options = {}) {
           DEPARTMENT_DELETE: 12,
           JOB_ADD: 13,
           EMPLOYEE_ADD: 14,
+          EMPLOYEE_EDIT: 15,
+          EMPLOYEE_DELETE: 16,
+          SALES_ADD: 17,
+          SALES_EDIT: 18,
+          SALES_DELETE: 19,
+          SALES_VIEW: 20,
         }[action],
         status: grantStatus,
       }))
       : [],
     user_module_access: moduleGrants.map((code) => ({
       user_id: 7,
-      module_id: { CUSTOMER: 1, PRODUCT: 2, DEPARTMENT: 3, HR: 4 }[code],
+      module_id: {
+        CUSTOMER: 1,
+        PRODUCT: 2,
+        DEPARTMENT: 3,
+        HR: 4,
+        SALES: 5,
+      }[code],
       status: "Active",
     })),
   };
@@ -246,7 +269,14 @@ test("module API proxy checks authenticated roles, grants, account state, and ma
     ["Admin without grant has implicit Customer access", { role: "Admin", hasGrant: false }, "/api/customers", "GET", 200],
     ["Admin with grant has Customer access", { role: "Admin", hasGrant: true }, "/api/customers", "GET", 200],
     ["Admin sees unavailable module", { role: "Admin", hasGrant: false }, "/dashboard/customers", "GET", 200],
+    ["Admin has implicit Sales list access", { role: "Admin", includeSales: true, hasGrant: false }, "/api/sales", "GET", 200],
+    ["Admin has implicit Sales header Edit access", { role: "Admin", includeSales: true, hasGrant: false }, "/api/sales/TR000001", "PUT", 200],
+    ["Admin has implicit Sales header Delete access", { role: "Admin", includeSales: true, hasGrant: false }, "/api/sales/TR000001", "DELETE", 200],
+    ["Admin has implicit Sale Detail Stamp access", { role: "Admin", includeSales: true, hasGrant: false }, "/api/sales/TR000001/details", "GET", 200],
     ["Superadmin", { role: "Superadmin", hasGrant: false }, "/api/customers", "GET", 200],
+    ["Superadmin has implicit Sales list access", { role: "Superadmin", includeSales: true, hasGrant: false }, "/api/sales", "GET", 200],
+    ["Superadmin has implicit Sales header Edit access", { role: "Superadmin", includeSales: true, hasGrant: false }, "/api/sales/TR000001", "PUT", 200],
+    ["Superadmin has implicit Sales header Delete access", { role: "Superadmin", includeSales: true, hasGrant: false }, "/api/sales/TR000001", "DELETE", 200],
     ["inactive account", { status: "Inactive" }, "/api/customers", "GET", 401],
     ["pending account", { approval: "Pending" }, "/api/customers", "GET", 403],
     ["rejected account", { approval: "Rejected" }, "/api/customers", "GET", 401],
@@ -281,10 +311,29 @@ test("module API proxy checks authenticated roles, grants, account state, and ma
     ["Department Superadmin can restore", { role: "Superadmin", hasGrant: false, includeDepartment: true }, "/api/departments/D01", "PATCH", 200],
     ["HR module access permits Employee list API", { includeHR: true, hasGrant: false, moduleGrants: ["HR"] }, "/api/employees", "GET", 200],
     ["HR module access does not permit Employee writes", { includeHR: true, hasGrant: false, moduleGrants: ["HR"] }, "/api/employees", "POST", 403],
+    ["Employee Add right permits create", { includeHR: true, grantActions: ["EMPLOYEE_ADD"] }, "/api/employees", "POST", 200],
+    ["Employee Edit right permits update", { includeHR: true, grantActions: ["EMPLOYEE_EDIT"] }, "/api/employees/E-001", "PUT", 200],
+    ["Employee Add right does not permit update", { includeHR: true, grantActions: ["EMPLOYEE_ADD"] }, "/api/employees/E-001", "PUT", 403],
+    ["Employee Edit right does not permit create", { includeHR: true, grantActions: ["EMPLOYEE_EDIT"] }, "/api/employees", "POST", 403],
+    ["Employee Delete right permits soft delete", { includeHR: true, grantActions: ["EMPLOYEE_DELETE"] }, "/api/employees/E-001", "DELETE", 200],
+    ["Employee Edit right does not permit soft delete", { includeHR: true, grantActions: ["EMPLOYEE_EDIT"] }, "/api/employees/E-001", "DELETE", 403],
+    ["Employee User cannot restore even with Delete right", { includeHR: true, grantActions: ["EMPLOYEE_DELETE"] }, "/api/employees/E-001", "PATCH", 403],
+    ["User with Edit Sale right can access Sales and its edit options", { includeSales: true, grantActions: ["SALES_EDIT"] }, "/api/sales/options", "GET", 200],
+    ["User with Edit Sale right can edit Sales headers", { includeSales: true, grantActions: ["SALES_EDIT"] }, "/api/sales/TR000001", "PUT", 200],
+    ["User with Edit Sale right cannot delete Sales headers", { includeSales: true, grantActions: ["SALES_EDIT"] }, "/api/sales/TR000001", "DELETE", 403],
+    ["User without View Sale Detail cannot read Stamp data", { includeSales: true, grantActions: ["SALES_EDIT"] }, "/api/sales/TR000001/details", "GET", 403],
     ["Users cannot request inactive Employees", { includeHR: true, hasGrant: false, moduleGrants: ["HR"] }, "/api/employees?deletion=inactive", "GET", 403],
     ["Users cannot request all Employees", { includeHR: true, hasGrant: false, moduleGrants: ["HR"] }, "/api/employees?deletion=all", "GET", 403],
     ["Admin retains Employee list access", { role: "Admin", includeHR: true, hasGrant: false }, "/api/employees", "GET", 200],
+    ["Admin can create Employees by default", { role: "Admin", includeHR: true, hasGrant: false }, "/api/employees", "POST", 200],
+    ["Admin can edit Employees by default", { role: "Admin", includeHR: true, hasGrant: false }, "/api/employees/E-001", "PUT", 200],
+    ["Admin can delete Employees by default", { role: "Admin", includeHR: true, hasGrant: false }, "/api/employees/E-001", "DELETE", 200],
+    ["Admin can restore Employees", { role: "Admin", includeHR: true, hasGrant: false }, "/api/employees/E-001", "PATCH", 200],
     ["Superadmin retains Employee list access", { role: "Superadmin", includeHR: true, hasGrant: false }, "/api/employees", "GET", 200],
+    ["Superadmin can create Employees by default", { role: "Superadmin", includeHR: true, hasGrant: false }, "/api/employees", "POST", 200],
+    ["Superadmin can edit Employees by default", { role: "Superadmin", includeHR: true, hasGrant: false }, "/api/employees/E-001", "PUT", 200],
+    ["Superadmin can delete Employees by default", { role: "Superadmin", includeHR: true, hasGrant: false }, "/api/employees/E-001", "DELETE", 200],
+    ["Superadmin can restore Employees", { role: "Superadmin", includeHR: true, hasGrant: false }, "/api/employees/E-001", "PATCH", 200],
   ];
   for (const [label, options, path, method, expected] of cases) {
     await t.test(label, async () => {
@@ -824,7 +873,7 @@ test("Department handlers authorize independent writes and call the audited RPC"
     options,
     operation,
     rpcResponse = { data: true, error: null },
-    departmentCode = "D-001"
+    departmentCode = "D01"
   ) {
     const { imports } = fixture({
       includeDepartment: true,
@@ -883,7 +932,7 @@ test("Department handlers authorize independent writes and call the audited RPC"
       if (allowed) {
         assert.equal(rpcCalls[0].name, "manage_department");
         assert.equal(rpcCalls[0].args.p_action, operation.action);
-        assert.equal(rpcCalls[0].args.p_deptcode, "D-001");
+        assert.equal(rpcCalls[0].args.p_deptcode, "D01");
         assert.equal(rpcCalls[0].args.p_actor_auth_user_id, "auth-id");
       }
     }
@@ -897,7 +946,7 @@ test("Department handlers authorize independent writes and call the audited RPC"
       { role: "Admin", hasGrant: false },
       operation,
       undefined,
-      "D-0001"
+      "D001"
     );
     assert.equal(response.status, 400, `${operation.action} rejects overlong codes`);
     assert.equal(rpcCalls.length, 0);
@@ -1247,6 +1296,29 @@ test("Dashboard module page maps role grants to Customer, Product, and Price His
         "Employee Management"
       ),
   };
+  imports["@/components/sales-list"] = {
+    SalesList: ({
+      role,
+      canAddSale,
+      canViewSaleDetail,
+      canAddSaleDetail,
+      canEditSaleDetail,
+      canDeleteSaleDetail,
+    }) =>
+      React.createElement(
+        "section",
+        {
+          "data-sales-list": "true",
+          "data-role": role,
+          "data-can-add": String(canAddSale),
+          "data-can-view-detail": String(canViewSaleDetail),
+          "data-can-add-detail": String(canAddSaleDetail),
+          "data-can-edit-detail": String(canEditSaleDetail),
+          "data-can-delete-detail": String(canDeleteSaleDetail),
+        },
+        "Sales Management"
+      ),
+  };
   imports["@/components/job-list"] = {
     JobList: ({
       role,
@@ -1265,6 +1337,29 @@ test("Dashboard module page maps role grants to Customer, Product, and Price His
           "data-can-restore": String(canRestoreJob),
         },
         "Job Management"
+      ),
+  };
+  imports["@/components/job-history-list"] = {
+    JobHistoryList: ({
+      role,
+      canViewJobHistory,
+      canAddJobHistory,
+      canEditJobHistory,
+      canDeleteJobHistory,
+      canRestoreJobHistory,
+    }) =>
+      React.createElement(
+        "section",
+        {
+          "data-job-history-list": "true",
+          "data-role": role,
+          "data-view": String(canViewJobHistory),
+          "data-add": String(canAddJobHistory),
+          "data-edit": String(canEditJobHistory),
+          "data-delete": String(canDeleteJobHistory),
+          "data-restore": String(canRestoreJobHistory),
+        },
+        "Job History Management"
       ),
   };
   imports["@/components/hr-submodule-navigation"] = {
@@ -1322,6 +1417,18 @@ test("Dashboard module page maps role grants to Customer, Product, and Price His
     }
     if (entry.code === "HR") {
       assert.match(html, /Opening Human Resources/);
+      assert.doesNotMatch(html, /Module operations and reports are not implemented yet/);
+      continue;
+    }
+    if (entry.code === "SALES") {
+      assert.match(html, /data-sales-list="true"/);
+      assert.match(html, /data-role="Admin"/);
+      assert.match(html, /data-can-add="false"/);
+      assert.match(html, /data-can-view-detail="false"/);
+      assert.match(html, /data-can-add-detail="false"/);
+      assert.match(html, /data-can-edit-detail="false"/);
+      assert.match(html, /data-can-delete-detail="false"/);
+      assert.match(html, /Sales Management/);
       assert.doesNotMatch(html, /Module operations and reports are not implemented yet/);
       continue;
     }

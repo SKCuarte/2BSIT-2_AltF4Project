@@ -87,7 +87,11 @@ jobs:
               ('00000000-0000-4000-8000-000000000017', 'view.inactiveuser@example.invalid', CURRENT_TIMESTAMP),
               ('00000000-0000-4000-8000-000000000018', 'view.blockeduser@example.invalid', CURRENT_TIMESTAMP),
               ('00000000-0000-4000-8000-000000000019', 'view.pendinguser@example.invalid', CURRENT_TIMESTAMP),
-              ('00000000-0000-4000-8000-000000000020', 'view.rejecteduser@example.invalid', CURRENT_TIMESTAMP);
+              ('00000000-0000-4000-8000-000000000020', 'view.rejecteduser@example.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000021', 'emp.user@ci.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000022', 'emp.noright@ci.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000023', 'emp.admin@ci.invalid', CURRENT_TIMESTAMP),
+              ('00000000-0000-4000-8000-000000000024', 'emp.super@ci.invalid', CURRENT_TIMESTAMP);
           SQL
       - name: Prepare professor lowercase schema for CI
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/ci_professor_schema.sql
@@ -140,6 +144,16 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 037_department_crud_rpc.sql'
           echo "$status" | grep -Fx 'PENDING 038_jobhistory_active_effective_date.sql'
           echo "$status" | grep -Fx 'PENDING 039_job_crud_rpc.sql'
+          echo "$status" | grep -Fx 'PENDING 040_stamp_identity_customer_product_employee_crud.sql'
+          echo "$status" | grep -Fx 'PENDING 041_customer_active_sales_soft_delete_guard.sql'
+          echo "$status" | grep -Fx 'PENDING 042_employee_soft_delete_restore.sql'
+          echo "$status" | grep -Fx 'PENDING 043_sales_line_amounts.sql'
+          echo "$status" | grep -Fx 'PENDING 044_sale_payment_balances.sql'
+          echo "$status" | grep -Fx 'PENDING 045_report_queries.sql'
+          echo "$status" | grep -Fx 'PENDING 046_audit_log_query.sql'
+          echo "$status" | grep -Fx 'PENDING 047_jobhistory_management.sql'
+          echo "$status" | grep -Fx 'PENDING 048_lock_down_lowercase_hr_tables.sql'
+          echo "$status" | grep -Fx 'PENDING 049_sales_header_create.sql'
       - name: Apply migrations
         run: npm run db:migrate
       - name: Confirm applied migration status
@@ -185,16 +199,42 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 037_department_crud_rpc.sql'
           echo "$status" | grep -Fx 'APPLIED 038_jobhistory_active_effective_date.sql'
           echo "$status" | grep -Fx 'APPLIED 039_job_crud_rpc.sql'
+          echo "$status" | grep -Fx 'APPLIED 040_stamp_identity_customer_product_employee_crud.sql'
+          echo "$status" | grep -Fx 'APPLIED 041_customer_active_sales_soft_delete_guard.sql'
+          echo "$status" | grep -Fx 'APPLIED 042_employee_soft_delete_restore.sql'
+          echo "$status" | grep -Fx 'APPLIED 043_sales_line_amounts.sql'
+          echo "$status" | grep -Fx 'APPLIED 044_sale_payment_balances.sql'
+          echo "$status" | grep -Fx 'APPLIED 045_report_queries.sql'
+          echo "$status" | grep -Fx 'APPLIED 046_audit_log_query.sql'
+          echo "$status" | grep -Fx 'APPLIED 047_jobhistory_management.sql'
+          echo "$status" | grep -Fx 'APPLIED 048_lock_down_lowercase_hr_tables.sql'
+          echo "$status" | grep -Fx 'APPLIED 049_sales_header_create.sql'
       - name: Verify HOPE fixtures and constraints
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
+      - name: Verify Employee field constraints and separation-date status independence
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/employee_validation_verification.sql
       - name: Verify active JOBHISTORY effective-date uniqueness
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/jobhistory_active_effective_date_verification.sql
+      - name: Verify price as of date
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/price_as_of_verification.sql
+      - name: Verify sales line amounts and totals
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/sales_line_amounts_verification.sql
+      - name: Verify sale payment balances
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/sale_payment_balances_verification.sql
+      - name: Verify sales delete rules with details and payments
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/sales_child_delete_verification.sql
       - name: Verify employee current job as of date
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/employee_current_job_verification.sql
       - name: Verify customer and product child delete checks
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/child_delete_checks_verification.sql
       - name: Verify employee, department, and job delete checks
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/employee_department_job_delete_verification.sql
+      - name: Verify Employee soft delete and restore
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/employee_soft_delete_restore_verification.sql
+      - name: Verify Job History management
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/jobhistory_management_verification.sql
+      - name: Verify lowercase HR RLS and service-role access
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/lowercase_hr_rls_verification.sql
       - name: Verify lowercase Customer and Product soft-delete guards
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/customer_product_soft_delete_guard_verification.sql
       - name: Verify active customer and product views

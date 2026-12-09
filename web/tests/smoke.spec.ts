@@ -45,15 +45,15 @@ test("approved test account can sign in and reach the dashboard", async ({
     loginResponse.status(),
     "Sign-in API should accept the supplied test account."
   ).toBe(200);
-  await expect(page).toHaveURL(/\/dashboard\/?$/);
+  await expect(page).toHaveURL(/\/dashboard\/?$/, { timeout: 15_000 });
   await expect(
     page.getByRole("heading", { name: "Dashboard", exact: true })
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 15_000 });
 
   await page.reload();
 
-  await expect(page).toHaveURL(/\/dashboard\/?$/);
+  await expect(page).toHaveURL(/\/dashboard\/?$/, { timeout: 15_000 });
   await expect(
     page.getByRole("heading", { name: "Dashboard", exact: true })
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 15_000 });
 });

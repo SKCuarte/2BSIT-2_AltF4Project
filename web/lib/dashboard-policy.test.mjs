@@ -7,9 +7,13 @@ import {
   canAccessModuleData,
   getAccessibleHRSubmodules,
   getEffectiveModuleRights,
+  canAccessEmployeeData,
   canAccessJobData,
+  hasEmployeeRight,
+  hasJobHistoryRight,
   hasJobModuleAccess,
   hasJobRight,
+  canAccessJobHistoryData,
   HR_SUBMODULES,
   hasModuleAccess,
   hasRight,
@@ -353,6 +357,47 @@ test("Job authorization remains independent and grants Admin and Superadmin impl
   assert.equal(canAccessJobData(noGrants), false);
 });
 
+test("Employee Add, Edit, and Delete rights are role-aware and independent", () => {
+  const catalogue = [
+    { id: "14", module: "HR", action: "ADD_EMPLOYEE", label: "Add Employee" },
+    { id: "15", module: "HR", action: "EDIT_EMPLOYEE", label: "Edit Employee" },
+    { id: "16", module: "HR", action: "DELETE_EMPLOYEE", label: "Delete Employee" },
+  ];
+
+  for (const role of ["Admin", "Superadmin"]) {
+    const access = {
+      status: "ok",
+      role,
+      catalogue,
+      grants: [],
+      moduleGrants: [],
+    };
+    assert.equal(canAccessEmployeeData(access, "ADD_EMPLOYEE"), true);
+    assert.equal(canAccessEmployeeData(access, "EDIT_EMPLOYEE"), true);
+    assert.equal(canAccessEmployeeData(access, "DELETE_EMPLOYEE"), true);
+  }
+
+  const addOnly = {
+    status: "ok",
+    role: "User",
+    catalogue,
+    grants: [catalogue[0]],
+    moduleGrants: [],
+  };
+  assert.equal(hasEmployeeRight(addOnly, "ADD_EMPLOYEE"), true);
+  assert.equal(canAccessEmployeeData(addOnly, "ADD_EMPLOYEE"), true);
+  assert.equal(hasEmployeeRight(addOnly, "EDIT_EMPLOYEE"), false);
+  assert.equal(canAccessEmployeeData(addOnly, "EDIT_EMPLOYEE"), false);
+  assert.equal(canAccessEmployeeData(addOnly, "DELETE_EMPLOYEE"), false);
+  const deleteOnly = {
+    ...addOnly,
+    grants: [catalogue[2]],
+  };
+  assert.equal(canAccessEmployeeData(deleteOnly, "DELETE_EMPLOYEE"), true);
+  assert.equal(canAccessEmployeeData(deleteOnly, "ADD_EMPLOYEE"), false);
+  assert.equal(canAccessEmployeeData(deleteOnly, "EDIT_EMPLOYEE"), false);
+});
+
 test("module permissions display active user assignments and implicit role rights dynamically", async () => {
   const userAccess = await loadDashboardAccess(mockAdmin({
     permissions: [{ right_id: 1 }, { right_id: 100 }],
@@ -379,7 +424,7 @@ test("every placeholder module has a description derived from its existing purpo
   assert.ok(MODULES.every((module) => typeof module.description === "string" && module.description.length > 0));
 });
 
-test("Admin module data access is implicit for Customer and Product", async () => {
+test("Admin module data access is implicit for Customer, Product, and Sales", async () => {
   const access = await loadDashboardAccess(mockAdmin({ role: "Admin" }), "auth-id");
   const customerAndProductAccess = {
     ...access,
@@ -391,18 +436,56 @@ test("Admin module data access is implicit for Customer and Product", async () =
       { id: "department-add", module: "DEPARTMENT", action: "ADD_DEPARTMENT", label: "Add Department" },
       { id: "department-edit", module: "DEPARTMENT", action: "EDIT_DEPARTMENT", label: "Edit Department" },
       { id: "department-delete", module: "DEPARTMENT", action: "DELETE_DEPARTMENT", label: "Delete Department" },
+      { id: "sales-add", module: "SALES", action: "ADD_SALE", label: "Add Sale" },
+      { id: "sales-edit", module: "SALES", action: "EDIT_SALE", label: "Edit Sale" },
+      { id: "sales-delete", module: "SALES", action: "DELETE_SALE", label: "Delete Sale" },
     ],
   };
 
   for (const entry of MODULES) {
-    const allowed = ["CUSTOMER", "PRODUCT", "DEPARTMENT"].includes(entry.code);
+    const allowed = ["CUSTOMER", "PRODUCT", "DEPARTMENT", "SALES"].includes(entry.code);
     assert.equal(canAccessModuleData(customerAndProductAccess, entry.code), allowed, entry.code);
     const actions = entry.code === "DEPARTMENT"
       ? ["ADD_DEPARTMENT", "EDIT_DEPARTMENT", "DELETE_DEPARTMENT"]
-      : ["ADD", "EDIT", "DELETE"];
+      : entry.code === "SALES"
+        ? ["ADD_SALE", "EDIT_SALE", "DELETE_SALE"]
+        : ["ADD", "EDIT", "DELETE"];
     for (const action of actions) {
       assert.equal(canAccessModuleData(customerAndProductAccess, entry.code, action), allowed, `${entry.code}.${action}`);
     }
+  }
+});
+
+test("Sales Detail data access follows existing Admin, Superadmin, and User rights", () => {
+  const catalogue = [
+    "VIEW_SALE_DETAIL",
+    "ADD_SALE_DETAIL",
+    "EDIT_SALE_DETAIL",
+    "DELETE_SALE_DETAIL",
+  ].map((action) => ({ id: action, module: "SALES", action }));
+  const adminAccess = {
+    role: "Admin",
+    catalogue,
+    grants: catalogue,
+  };
+  const superadminAccess = {
+    role: "Superadmin",
+    catalogue,
+    grants: [],
+  };
+  const userAccess = {
+    role: "User",
+    catalogue,
+    grants: [catalogue[0]],
+  };
+
+  for (const action of catalogue.map((right) => right.action)) {
+    assert.equal(canAccessModuleData(adminAccess, "SALES", action), true);
+    assert.equal(canAccessModuleData(superadminAccess, "SALES", action), true);
+    assert.equal(
+      canAccessModuleData(userAccess, "SALES", action),
+      action === "VIEW_SALE_DETAIL"
+    );
   }
 });
 
@@ -503,7 +586,9 @@ test("HR submodules use independent HR and Department module access", () => {
   const hrOnly = {
     role: "User",
     catalogue,
-    grants: [],
+    grants: [
+      { module: "HR", action: "VIEW_JOB_HISTORY" },
+    ],
     moduleGrants: ["HR"],
   };
   const departmentOnly = {
@@ -515,6 +600,12 @@ test("HR submodules use independent HR and Department module access", () => {
 
   assert.deepEqual(
     getAccessibleHRSubmodules(hrOnly).map((submodule) => submodule.slug),
+    ["employees", "jobs"]
+  );
+  assert.deepEqual(
+    getAccessibleHRSubmodules({ ...hrOnly, grants: [] }).map(
+      (submodule) => submodule.slug
+    ),
     ["employees", "jobs"]
   );
   assert.equal(hasModuleAccess(hrOnly, "DEPARTMENT"), false);
@@ -586,6 +677,51 @@ test("inactive, blocked, pending, and rejected accounts and failed lookups fail 
 });
 
 test("Customer collection actions are mapped while nested and other writes remain guarded", () => {
+  assert.deepEqual(
+    routeRequirement("/dashboard/sales/new", "GET"),
+    { module: "SALES", action: "ADD_SALE", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/dashboard/sales/TR000001/edit", "GET"),
+    { module: "SALES", action: "EDIT_SALE", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales", "GET"),
+    { module: "SALES", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales", "POST"),
+    { module: "SALES", action: "ADD_SALE", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/options", "GET"),
+    { module: "SALES", action: "ADD_SALE", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/options", "POST"),
+    { module: "SALES", unsupported: true }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/options", "HEAD"),
+    { module: "SALES", action: "ADD_SALE", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/TR000001", "GET"),
+    { module: "SALES", action: "EDIT_SALE", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/TR000001", "PUT"),
+    { module: "SALES", action: "EDIT_SALE", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/TR000001", "DELETE"),
+    { module: "SALES", action: "DELETE_SALE", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/TR000001/details", "GET"),
+    { module: "SALES", action: "VIEW_SALE_DETAIL", unsupported: false }
+  );
+
   assert.deepEqual(
     routeRequirement("/dashboard/customers", "GET"),
     { module: "CUSTOMER", unsupported: false }
@@ -729,7 +865,24 @@ test("HR parent and submodule page routes require their independent module acces
   );
   assert.deepEqual(
     routeRequirement("/api/employees", "POST"),
-    { module: "HR", unsupported: true }
+    { module: "HR", action: "ADD_EMPLOYEE", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/employees/E-001", "PUT"),
+    { module: "HR", action: "EDIT_EMPLOYEE", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/employees/E-001", "DELETE"),
+    { module: "HR", action: "DELETE_EMPLOYEE", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/employees/E-001", "PATCH"),
+    {
+      module: "HR",
+      action: "DELETE_EMPLOYEE",
+      adminOnly: true,
+      unsupported: false,
+    }
   );
   assert.deepEqual(
     routeRequirement("/dashboard/departments", "GET"),
@@ -742,6 +895,71 @@ test("HR parent and submodule page routes require their independent module acces
   assert.deepEqual(
     routeRequirement("/dashboard/human-resources", "POST"),
     { module: "HR", unsupported: true }
+  );
+});
+
+test("Job History rights are independent for Users and implicit for administrators", () => {
+  const user = {
+    role: "User",
+    grants: [
+      { module: "HR", action: "VIEW_JOB_HISTORY" },
+      { module: "HR", action: "ADD_JOB_HISTORY" },
+    ],
+  };
+  for (const action of [
+    "VIEW_JOB_HISTORY",
+    "ADD_JOB_HISTORY",
+    "EDIT_JOB_HISTORY",
+    "DELETE_JOB_HISTORY",
+  ]) {
+    assert.equal(
+      hasJobHistoryRight(user, action),
+      action === "VIEW_JOB_HISTORY" || action === "ADD_JOB_HISTORY"
+    );
+    assert.equal(
+      canAccessJobHistoryData(user, action),
+      action === "VIEW_JOB_HISTORY" || action === "ADD_JOB_HISTORY"
+    );
+    assert.equal(hasJobHistoryRight({ role: "Admin", grants: [] }, action), true);
+    assert.equal(
+      hasJobHistoryRight({ role: "Superadmin", grants: [] }, action),
+      true
+    );
+  }
+  assert.equal(hasJobHistoryRight(user), true);
+  assert.equal(hasJobHistoryRight({ role: "User", grants: [] }), false);
+  assert.equal(hasJobHistoryRight({ role: "User", grants: [] }, "UNKNOWN"), false);
+});
+
+test("Job History routes map each mutation to its existing right and guard restore", () => {
+  assert.deepEqual(
+    routeRequirement("/api/job-history/options", "GET"),
+    { module: "HR", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/job-history", "GET"),
+    { module: "HR", action: "VIEW_JOB_HISTORY", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/job-history", "POST"),
+    { module: "HR", action: "ADD_JOB_HISTORY", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/job-history/E001/J001/2024-01-01", "PUT"),
+    { module: "HR", action: "EDIT_JOB_HISTORY", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/job-history/E001/J001/2024-01-01", "DELETE"),
+    { module: "HR", action: "DELETE_JOB_HISTORY", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/job-history/E001/J001/2024-01-01", "PATCH"),
+    {
+      module: "HR",
+      action: "DELETE_JOB_HISTORY",
+      adminOnly: true,
+      unsupported: false,
+    }
   );
 });
 

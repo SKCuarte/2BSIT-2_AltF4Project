@@ -100,11 +100,16 @@ test("successful login navigates to the dashboard after the response completes",
   });
   globalThis.fetch = async () => ({
     ok: true,
-    json: async () => {
-      events.push("response-complete");
-      return { redirect: "/dashboard" };
+    json: () => {
+      events.push("response-body-read");
+      return new Promise(() => {});
     },
   });
+  globalThis.window = {
+    location: {
+      replace: (path) => navigationCalls.push(["replace", path]),
+    },
+  };
 
   try {
     hookIndex = 0;

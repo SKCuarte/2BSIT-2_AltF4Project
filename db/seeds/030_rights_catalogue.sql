@@ -1,5 +1,7 @@
 INSERT INTO public.module (code, name, sort_order)
-VALUES ('DEPARTMENT', 'Departments', 6)
+VALUES
+    ('DEPARTMENT', 'Departments', 6),
+    ('AUDIT', 'Audit Log', 7)
 ON CONFLICT (code) DO NOTHING;
 
 INSERT INTO public.rights (code, module_id, action, label, sort_order)
@@ -40,7 +42,8 @@ FROM (VALUES
     ('REPORT_ACTIVE_EMPLOYEES', 'REPORTS', 'ACTIVE_EMPLOYEES', 'Active Employees', 4),
     ('REPORT_ALL_EMPLOYEES', 'REPORTS', 'ALL_EMPLOYEES', 'All Employees', 5),
     ('REPORT_EMPLOYEE_JOB_HISTORY', 'REPORTS', 'EMPLOYEE_JOB_HISTORY', 'Employee Job History', 6),
-    ('REPORT_TOP_SALES', 'REPORTS', 'TOP_SALES', 'Top Sales', 7)
+    ('REPORT_TOP_SALES', 'REPORTS', 'TOP_SALES', 'Top Sales', 7),
+    ('AUDIT_LOG_VIEW', 'AUDIT', 'VIEW', 'View Audit Log', 1)
 ) AS seed(code, module_code, action, label, sort_order)
 JOIN public.module module ON module.code = seed.module_code
 ON CONFLICT (code) DO NOTHING;
@@ -50,9 +53,9 @@ DECLARE
     mismatch TEXT;
 BEGIN
     IF (SELECT COUNT(*) FROM public.role) <> 3
-        OR (SELECT COUNT(*) FROM public.module) <> 6
-        OR (SELECT COUNT(*) FROM public.rights) <> 36 THEN
-        RAISE EXCEPTION 'Seed catalogue must contain exactly 3 roles, 6 modules, and 36 rights';
+        OR (SELECT COUNT(*) FROM public.module) <> 7
+        OR (SELECT COUNT(*) FROM public.rights) <> 37 THEN
+        RAISE EXCEPTION 'Seed catalogue must contain exactly 3 roles, 7 modules, and 37 rights';
     END IF;
 
     SELECT string_agg(module_code || '=' || rights_count, ', ')
@@ -60,7 +63,7 @@ BEGIN
     FROM public.v_rights_count_by_module
     WHERE (module_code, rights_count) NOT IN (
         ('CUSTOMER', 3), ('PRODUCT', 6), ('HR', 10), ('DEPARTMENT', 3),
-        ('SALES', 7), ('REPORTS', 7)
+        ('SALES', 7), ('REPORTS', 7), ('AUDIT', 1)
     );
     IF mismatch IS NOT NULL THEN
         RAISE EXCEPTION 'Rights per module do not match the guide: %', mismatch;

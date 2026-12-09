@@ -1,7 +1,8 @@
--- CI-only lowercase professor schema prerequisite for migrations 028-032.
+-- CI-only lowercase professor schema prerequisite for migrations 028-051.
 -- The Price History audit/status functions match verified MAIN definitions.
 -- Sample data and destructive table drops are intentionally excluded.
 -- app_user and role come from migrations.
+-- Sales numbering is a CI fixture prerequisite for migration 049.
 
 BEGIN;
 
@@ -12,7 +13,9 @@ CREATE TABLE public.employee (
     gender CHAR(1) CONSTRAINT gender_ck CHECK (gender IN ('M', 'F')),
     birthdate DATE,
     hiredate DATE,
-    sepdate DATE
+    sepdate DATE,
+    status VARCHAR(8) NOT NULL DEFAULT 'Active'
+        CHECK (status IN ('Active', 'Inactive'))
 );
 
 CREATE TABLE public.department (
@@ -34,6 +37,8 @@ CREATE TABLE public.jobhistory (
     effdate DATE NOT NULL,
     salary DECIMAL(10, 2) CONSTRAINT salary_ck CHECK (salary >= 0.0),
     deptcode VARCHAR(4),
+    status VARCHAR(8) NOT NULL DEFAULT 'Active'
+        CHECK (status IN ('Active', 'Inactive')),
     PRIMARY KEY (empno, jobcode, effdate),
     FOREIGN KEY (deptcode) REFERENCES public.department
 );
@@ -43,7 +48,9 @@ CREATE TABLE public.customer (
     custname VARCHAR(20),
     address VARCHAR(50),
     payterm VARCHAR(3) CONSTRAINT pay_ck
-        CHECK (payterm IN ('COD', '30D', '45D'))
+        CHECK (payterm IN ('COD', '30D', '45D')),
+    status VARCHAR(8) NOT NULL DEFAULT 'Active'
+        CHECK (status IN ('Active', 'Inactive'))
 );
 
 CREATE TABLE public.sales (
@@ -54,6 +61,30 @@ CREATE TABLE public.sales (
     FOREIGN KEY (custno) REFERENCES public.customer,
     FOREIGN KEY (empno) REFERENCES public.employee
 );
+
+CREATE SEQUENCE public.sales_transno_seq
+    AS INTEGER
+    MINVALUE 1
+    MAXVALUE 999999
+    START WITH 1
+    NO CYCLE;
+
+CREATE FUNCTION public.next_sales_transno()
+RETURNS VARCHAR(8)
+LANGUAGE SQL
+VOLATILE
+AS $function$
+    SELECT (
+        'TR' || pg_catalog.lpad(
+            pg_catalog.nextval('public.sales_transno_seq'::pg_catalog.regclass)::TEXT,
+            6,
+            '0'
+        )
+    )::VARCHAR(8)
+$function$;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.next_sales_transno()
+    FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE TABLE public.product (
     prodcode VARCHAR(6) NOT NULL PRIMARY KEY,
@@ -390,6 +421,10 @@ CREATE TRIGGER pricehist_biu_sync_status
 
 CREATE TRIGGER job_biu_sync_status
     BEFORE INSERT OR UPDATE ON public.job
+    FOR EACH ROW EXECUTE FUNCTION public.trg_sync_hopedb_status();
+
+CREATE TRIGGER jobhistory_biu_sync_status
+    BEFORE INSERT OR UPDATE ON public.jobhistory
     FOR EACH ROW EXECUTE FUNCTION public.trg_sync_hopedb_status();
 
 CREATE TRIGGER audit_log_protect_row

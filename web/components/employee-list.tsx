@@ -1,6 +1,8 @@
+
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { JobHistoryList } from "@/components/job-history-list";
 
 type EmployeeRole = "User" | "Admin" | "Superadmin";
 type StatusFilter = "active" | "inactive" | "all";
@@ -14,8 +16,22 @@ type Employee = {
   sep_date: string;
   status?: "Active" | "Inactive";
   stamp?: string;
+  is_deleted?: boolean;
 };
 type EmployeeCounts = { active: number; inactive: number; all: number };
+type EmployeeForm = {
+  mode: "create" | "edit";
+  original_employee_number: string | null;
+  employee_number: string;
+  first_name: string;
+  last_name: string;
+  gender: string;
+  birthdate: string;
+  hire_date: string;
+  sep_date: string;
+};
+type EmployeeFormField = Exclude<keyof EmployeeForm, "mode" | "original_employee_number">;
+type EmployeeFieldErrors = Partial<Record<EmployeeFormField, string>>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -38,8 +54,11 @@ function isEmployeeResponse(
       typeof employee.sep_date === "string" &&
       (includeAdministrativeFields
         ? (employee.status === "Active" || employee.status === "Inactive") &&
-          typeof employee.stamp === "string"
-        : !("status" in employee) && !("stamp" in employee))
+          typeof employee.stamp === "string" &&
+          typeof employee.is_deleted === "boolean"
+        : !("status" in employee) &&
+          !("stamp" in employee) &&
+          !("is_deleted" in employee))
     ) &&
     (includeAdministrativeFields
       ? isRecord(value.counts) &&
@@ -53,7 +72,44 @@ function isErrorResponse(value: unknown): value is { error: string } {
   return isRecord(value) && typeof value.error === "string";
 }
 
-export function EmployeeList({ role }: { role: EmployeeRole }) {
+function isFieldErrorResponse(
+  value: unknown
+): value is { fieldErrors: EmployeeFieldErrors } {
+  return isRecord(value) && isRecord(value.fieldErrors) &&
+    Object.values(value.fieldErrors).every(
+      (error) => typeof error === "string"
+    );
+}
+
+function isEmployeeMutationResponse(
+  value: unknown
+): value is { employee_number: string } {
+  return isRecord(value) && typeof value.employee_number === "string";
+}
+
+export function EmployeeList({
+  role,
+  canAddEmployee,
+  canEditEmployee,
+  canDeleteEmployee,
+  canRestoreEmployee,
+  canViewJobHistory = false,
+  canAddJobHistory = false,
+  canEditJobHistory = false,
+  canDeleteJobHistory = false,
+  canRestoreJobHistory = false,
+}: {
+  role: EmployeeRole;
+  canAddEmployee: boolean;
+  canEditEmployee: boolean;
+  canDeleteEmployee: boolean;
+  canRestoreEmployee: boolean;
+  canViewJobHistory?: boolean;
+  canAddJobHistory?: boolean;
+  canEditJobHistory?: boolean;
+  canDeleteJobHistory?: boolean;
+  canRestoreJobHistory?: boolean;
+}) {
   const canViewAdministrativeFields =
     role === "Admin" || role === "Superadmin";
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -66,6 +122,16 @@ export function EmployeeList({ role }: { role: EmployeeRole }) {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
+  const [form, setForm] = useState<EmployeeForm | null>(null);
+  const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<EmployeeFieldErrors>({});
+  const [saving, setSaving] = useState(false);
+  const [successMessage, setSuccessMessage] = useState("");
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [actionError, setActionError] = useState("");
+  const [transitioningEmployeeNumber, setTransitioningEmployeeNumber] =
+    useState<string | null>(null);
+  const [historyEmployee, setHistoryEmployee] = useState<Employee | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -129,7 +195,175 @@ export function EmployeeList({ role }: { role: EmployeeRole }) {
       active = false;
       controller.abort();
     };
-  }, [canViewAdministrativeFields, search, statusFilter]);
+  }, [canViewAdministrativeFields, refreshVersion, search, statusFilter]);
+
+  function openCreateForm() {
+    setForm({
+      mode: "create",
+      original_employee_number: null,
+      employee_number: "",
+      first_name: "",
+      last_name: "",
+      gender: "",
+      birthdate: "",
+      hire_date: "",
+      sep_date: "",
+    });
+    setFieldErrors({});
+    setFormError("");
+    setActionError("");
+    setSuccessMessage("");
+  }
+
+  function openEditForm(employee: Employee) {
+    setForm({
+      mode: "edit",
+      original_employee_number: employee.employee_number,
+      employee_number: employee.employee_number,
+      first_name: employee.first_name,
+      last_name: employee.last_name,
+      gender: employee.gender,
+      birthdate: employee.birthdate,
+      hire_date: employee.hire_date,
+      sep_date: employee.sep_date,
+    });
+    setFieldErrors({});
+    setFormError("");
+    setActionError("");
+    setSuccessMessage("");
+  }
+
+  function closeForm() {
+    setForm(null);
+    setFieldErrors({});
+    setFormError("");
+  }
+
+  async function saveEmployee(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!form || saving) return;
+
+    setSaving(true);
+    setFieldErrors({});
+    setFormError("");
+    setSuccessMessage("");
+    try {
+      const response = await fetch(
+        form.mode === "create"
+          ? "/api/employees"
+          : `/api/employees/${encodeURIComponent(
+              form.original_employee_number ?? ""
+            )}`,
+        {
+          method: form.mode === "create" ? "POST" : "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            employee_number: form.employee_number,
+            first_name: form.first_name,
+            last_name: form.last_name,
+            gender: form.gender,
+            birthdate: form.birthdate,
+            hire_date: form.hire_date,
+            sep_date: form.sep_date,
+          }),
+        }
+      );
+      const result: unknown = await response.json();
+      if (!response.ok) {
+        setFieldErrors(isFieldErrorResponse(result) ? result.fieldErrors : {});
+        setFormError(
+          isErrorResponse(result)
+            ? result.error
+            : "Unable to save this employee. Please try again."
+        );
+        return;
+      }
+      if (
+        !isEmployeeMutationResponse(result) ||
+        result.employee_number !== form.employee_number.trim()
+      ) {
+        setFormError(
+          "The saved employee response was invalid. Refresh the list and try again."
+        );
+        return;
+      }
+
+      setForm(null);
+      setFieldErrors({});
+      setSuccessMessage(
+        form.mode === "create" ? "Employee added." : "Employee changes saved."
+      );
+      if (form.mode === "create") setStatusFilter("active");
+      setRefreshVersion((current) => current + 1);
+    } catch {
+      setFormError(
+        "Unable to save this employee. Please check your connection and try again."
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function transitionEmployee(
+    employee: Employee,
+    action: "delete" | "restore"
+  ) {
+    if (transitioningEmployeeNumber || form || saving) return;
+    if (!window.confirm(
+      action === "delete"
+        ? `Delete ${employee.first_name} ${employee.last_name}? Active Job History or Sales records may prevent this change.`
+        : `Restore ${employee.first_name} ${employee.last_name} to the active employee list?`
+    )) {
+      return;
+    }
+
+    setTransitioningEmployeeNumber(employee.employee_number);
+    setActionError("");
+    setSuccessMessage("");
+    try {
+      const response = await fetch(
+        `/api/employees/${encodeURIComponent(employee.employee_number)}`,
+        {
+          method: action === "delete" ? "DELETE" : "PATCH",
+          ...(action === "restore"
+            ? {
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ is_deleted: false }),
+              }
+            : {}),
+        }
+      );
+      const result: unknown = await response.json();
+      if (!response.ok) {
+        setActionError(
+          isErrorResponse(result)
+            ? result.error
+            : `Unable to ${action} this employee. Please try again.`
+        );
+        return;
+      }
+      if (
+        !isEmployeeMutationResponse(result) ||
+        result.employee_number !== employee.employee_number
+      ) {
+        setActionError(
+          "The employee response was invalid. Refresh the list and try again."
+        );
+        return;
+      }
+
+      setSuccessMessage(
+        action === "delete" ? "Employee deleted." : "Employee restored."
+      );
+      setRefreshVersion((current) => current + 1);
+    } catch {
+      setActionError(
+        `Unable to ${action} this employee. Please check your connection and try again.`
+      );
+    } finally {
+      setTransitioningEmployeeNumber(null);
+    }
+  }
 
   function clearFilters() {
     setSearch("");
@@ -139,8 +373,205 @@ export function EmployeeList({ role }: { role: EmployeeRole }) {
   const hasActiveFilters = search.trim().length > 0 ||
     (canViewAdministrativeFields && statusFilter !== "active");
 
+  if (historyEmployee) {
+    return (
+      <section>
+        <button
+          className="um-customer-back"
+          onClick={() => setHistoryEmployee(null)}
+          type="button"
+        >
+          <span aria-hidden="true">←</span>
+          Back to Employees
+        </button>
+        <JobHistoryList
+          key={historyEmployee.employee_number}
+          employee={historyEmployee}
+          role={role}
+          canViewJobHistory={canViewJobHistory}
+          canAddJobHistory={canAddJobHistory}
+          canEditJobHistory={canEditJobHistory}
+          canDeleteJobHistory={canDeleteJobHistory}
+          canRestoreJobHistory={canRestoreJobHistory}
+        />
+      </section>
+    );
+  }
+
   return (
-    <section aria-labelledby="employee-list-heading" className="customer-list">
+    <section
+      aria-labelledby={form ? "employee-form-heading" : "employee-list-heading"}
+      className={`customer-list${form ? " customer-list-form-open" : ""}`}
+    >
+      {form && (
+        <>
+          <button className="um-customer-back" onClick={closeForm} type="button">
+            <span aria-hidden="true">←</span>
+            Back to employee list
+          </button>
+          <form
+            aria-labelledby="employee-form-heading"
+            className="um-customer-form-panel"
+            onSubmit={saveEmployee}
+          >
+            <div className="um-customer-form-heading">
+              <h3 id="employee-form-heading">
+                {form.mode === "create" ? "Add Employee" : "Edit Employee"}
+              </h3>
+            </div>
+            {formError && (
+              <p className="um-customer-form-error" role="alert">
+                {formError}
+              </p>
+            )}
+            <div className="um-customer-form-grid">
+              <label className="um-customer-form-field">
+                <span>Employee Number <span aria-hidden="true">*</span></span>
+                <input
+                  autoFocus={form.mode === "create"}
+                  aria-invalid={Boolean(fieldErrors.employee_number)}
+                  maxLength={5}
+                  readOnly={form.mode === "edit"}
+                  onChange={(event) =>
+                    setForm({ ...form, employee_number: event.target.value })
+                  }
+                  placeholder="Employee Number"
+                  required
+                  value={form.employee_number}
+                />
+                {fieldErrors.employee_number && (
+                  <span className="um-customer-field-error">
+                    {fieldErrors.employee_number}
+                  </span>
+                )}
+              </label>
+              <label className="um-customer-form-field">
+                <span>First Name</span>
+                <input
+                  aria-invalid={Boolean(fieldErrors.first_name)}
+                  maxLength={15}
+                  onChange={(event) =>
+                    setForm({ ...form, first_name: event.target.value })
+                  }
+                  placeholder="First Name"
+                  value={form.first_name}
+                />
+                {fieldErrors.first_name && (
+                  <span className="um-customer-field-error">
+                    {fieldErrors.first_name}
+                  </span>
+                )}
+              </label>
+              <label className="um-customer-form-field">
+                <span>Last Name</span>
+                <input
+                  aria-invalid={Boolean(fieldErrors.last_name)}
+                  maxLength={15}
+                  onChange={(event) =>
+                    setForm({ ...form, last_name: event.target.value })
+                  }
+                  placeholder="Last Name"
+                  value={form.last_name}
+                />
+                {fieldErrors.last_name && (
+                  <span className="um-customer-field-error">
+                    {fieldErrors.last_name}
+                  </span>
+                )}
+              </label>
+              <label className="um-customer-form-field">
+                <span>Gender</span>
+                <select
+                  aria-invalid={Boolean(fieldErrors.gender)}
+                  onChange={(event) =>
+                    setForm({ ...form, gender: event.target.value })
+                  }
+                  value={form.gender}
+                >
+                  <option value="">Select gender</option>
+                  <option value="F">Female</option>
+                  <option value="M">Male</option>
+                </select>
+                {fieldErrors.gender && (
+                  <span className="um-customer-field-error">
+                    {fieldErrors.gender}
+                  </span>
+                )}
+              </label>
+              <label className="um-customer-form-field">
+                <span>Birth Date</span>
+                <input
+                  aria-invalid={Boolean(fieldErrors.birthdate)}
+                  onChange={(event) =>
+                    setForm({ ...form, birthdate: event.target.value })
+                  }
+                  type="date"
+                  value={form.birthdate}
+                />
+                {fieldErrors.birthdate && (
+                  <span className="um-customer-field-error">
+                    {fieldErrors.birthdate}
+                  </span>
+                )}
+              </label>
+              <label className="um-customer-form-field">
+                <span>Hire Date <span aria-hidden="true">*</span></span>
+                <input
+                  aria-invalid={Boolean(fieldErrors.hire_date)}
+                  onChange={(event) =>
+                    setForm({ ...form, hire_date: event.target.value })
+                  }
+                  required
+                  type="date"
+                  value={form.hire_date}
+                />
+                {fieldErrors.hire_date && (
+                  <span className="um-customer-field-error">
+                    {fieldErrors.hire_date}
+                  </span>
+                )}
+              </label>
+              <label className="um-customer-form-field">
+                <span>Separation Date</span>
+                <input
+                  aria-invalid={Boolean(fieldErrors.sep_date)}
+                  onChange={(event) =>
+                    setForm({ ...form, sep_date: event.target.value })
+                  }
+                  type="date"
+                  value={form.sep_date}
+                />
+                {fieldErrors.sep_date && (
+                  <span className="um-customer-field-error">
+                    {fieldErrors.sep_date}
+                  </span>
+                )}
+              </label>
+            </div>
+            <div className="um-customer-form-footer">
+              <button
+                className="um-customer-form-submit"
+                disabled={saving}
+                type="submit"
+              >
+                {saving
+                  ? "Saving..."
+                  : form.mode === "create"
+                    ? "Save"
+                    : "Save Changes"}
+              </button>
+              <button
+                className="um-customer-form-cancel"
+                disabled={saving}
+                onClick={closeForm}
+                type="button"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </>
+      )}
       <div className="um-directory-heading">
         <h2 id="employee-list-heading">Employee Management</h2>
         <div className="um-customer-filter-actions">
@@ -180,9 +611,25 @@ export function EmployeeList({ role }: { role: EmployeeRole }) {
               value={search}
             />
           </label>
+          {canAddEmployee && (
+            <button
+              className="um-customer-add"
+              onClick={openCreateForm}
+              type="button"
+            >
+              <span aria-hidden="true" className="um-customer-add-icon">+</span>
+              Add Employee
+            </button>
+          )}
         </div>
       </div>
 
+      {successMessage && (
+        <p className="um-customer-success" role="status">{successMessage}</p>
+      )}
+      {actionError && (
+        <p className="um-customer-form-error" role="alert">{actionError}</p>
+      )}
       {errorMessage && <p className="msg" role="alert">{errorMessage}</p>}
 
       {loading ? (
@@ -258,7 +705,80 @@ export function EmployeeList({ role }: { role: EmployeeRole }) {
                       <td>{employee.stamp || "—"}</td>
                     </>
                   )}
-                  <td />
+                  <td>
+                    <div className="um-actions">
+                      {(canViewJobHistory || canAddJobHistory) && (
+                        <button
+                          className="um-action um-action-edit"
+                          disabled={
+                            form !== null ||
+                            saving ||
+                            transitioningEmployeeNumber !== null
+                          }
+                          onClick={() => setHistoryEmployee(employee)}
+                          type="button"
+                        >
+                          History
+                        </button>
+                      )}
+                      {canEditEmployee &&
+                        (!canViewAdministrativeFields ||
+                          employee.status === "Active") &&
+                        transitioningEmployeeNumber !==
+                          employee.employee_number && (
+                          <button
+                            className="um-action um-action-edit"
+                            onClick={() => openEditForm(employee)}
+                            type="button"
+                          >
+                            Edit
+                          </button>
+                        )}
+                      {canDeleteEmployee &&
+                        (!canViewAdministrativeFields ||
+                          employee.status === "Active") && (
+                          <button
+                            className="um-action um-action-delete"
+                            disabled={
+                              transitioningEmployeeNumber !== null ||
+                              form !== null ||
+                              saving
+                            }
+                            onClick={() =>
+                              void transitionEmployee(employee, "delete")
+                            }
+                            type="button"
+                          >
+                            {transitioningEmployeeNumber ===
+                            employee.employee_number
+                              ? "Deleting..."
+                              : "Delete"}
+                          </button>
+                        )}
+                      {canRestoreEmployee &&
+                        canViewAdministrativeFields &&
+                        employee.status === "Inactive" &&
+                        employee.is_deleted === true && (
+                          <button
+                            className="um-action um-action-restore"
+                            disabled={
+                              transitioningEmployeeNumber !== null ||
+                              form !== null ||
+                              saving
+                            }
+                            onClick={() =>
+                              void transitionEmployee(employee, "restore")
+                            }
+                            type="button"
+                          >
+                            {transitioningEmployeeNumber ===
+                            employee.employee_number
+                              ? "Restoring..."
+                              : "Restore"}
+                          </button>
+                        )}
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>

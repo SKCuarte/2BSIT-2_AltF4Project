@@ -4,6 +4,8 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { loadDashboardAccess } from "@/lib/dashboard-access.mjs";
 import {
+  canAccessEmployeeData,
+  canAccessJobHistoryData,
   canAccessJobData,
   canAccessModuleData,
   hasJobModuleAccess,
@@ -46,6 +48,36 @@ export async function requireJobRight(action?: "ADD_JOB" | "EDIT_JOB" | "DELETE_
   const access = await getDashboardAccess(true);
   if (access.status !== "ok") return access;
   return canAccessJobData(access, action)
+    ? access
+    : { status: "forbidden" as const };
+}
+
+export async function requireEmployeeRight(
+  action?: "ADD_EMPLOYEE" | "EDIT_EMPLOYEE" | "DELETE_EMPLOYEE"
+) {
+  const access = await getDashboardAccess(true);
+  if (access.status !== "ok") return access;
+  return canAccessEmployeeData(access, action)
+    ? access
+    : { status: "forbidden" as const };
+}
+
+export async function requireJobHistoryRight(
+  action: "VIEW_JOB_HISTORY" | "ADD_JOB_HISTORY" |
+    "EDIT_JOB_HISTORY" | "DELETE_JOB_HISTORY"
+) {
+  const access = await getDashboardAccess(true);
+  if (access.status !== "ok") return access;
+  return canAccessJobHistoryData(access, action)
+    ? access
+    : { status: "forbidden" as const };
+}
+
+export async function requireJobHistoryOptionsRight() {
+  const access = await getDashboardAccess(true);
+  if (access.status !== "ok") return access;
+  return canAccessJobHistoryData(access, "ADD_JOB_HISTORY") ||
+    canAccessJobHistoryData(access, "EDIT_JOB_HISTORY")
     ? access
     : { status: "forbidden" as const };
 }

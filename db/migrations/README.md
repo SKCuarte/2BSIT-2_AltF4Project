@@ -1,4 +1,4 @@
-# Migrations
+﻿# Migrations
 
 Add forward-only PostgreSQL migrations here as `NNN_description.sql` (for example, `001_create_users.sql`).
 Files are applied in lexical filename order and each file plus its tracking row commits in one transaction.
@@ -19,6 +19,14 @@ keeps `app_user.employee_id` optional with `ON DELETE SET NULL`, without weakeni
 `db/verification/employee_department_job_delete_verification.sql` to verify these rules
 using disposable fixtures that are rolled back. No new schema migration is needed
 because the existing forward migrations already enforce the required behavior.
+
+Migration `001_hope_base_structure.sql` also gives both `SALESDETAIL.sale_id` and
+`PAYMENT.sale_id` `ON DELETE RESTRICT` references to `SALES.sale_id`. Child status
+does not change those references: inactive detail and payment rows remain history and
+still block physical sale deletion. Setting the sale to `Inactive` preserves its linked
+rows. Run `db/verification/sales_child_delete_verification.sql` to verify these rules
+with rollback-only fixtures. No schema migration is needed because the current
+Development schema and migration chain already enforce them.
 
 Migration `003_user_management.sql` already defines `app_user.employee_id` as the
 canonical optional one-to-one employee link: it is nullable, references
@@ -53,6 +61,77 @@ The function is security-invoker and executable only by `service_role`. Run
 `db/verification/employee_current_job_verification.sql` to verify date boundaries, future
 and inactive history, inactive catalog entries, the no-history result, and access.
 
+Migration `043_sales_line_amounts.sql` updates `public.get_product_price_as_of` so
+historical prices remain resolvable for currently inactive products, then creates the
+`public.sales_line_amounts` view. The `SECURITY DEFINER` helper is executable only by
+`service_role` because it can read inactive price history. The view returns each line
+with its effective price, derived amount, sale total, and sale/line/product/price-history
+statuses. It returns all
+lines for report-level visibility rules, but `sale_total` includes only Active sales-detail
+rows; it is NULL when any Active line lacks a resolved price and zero when there are no
+Active lines. `unresolved_price_line_count` counts only unresolved Active lines. Run
+`db/verification/sales_line_amounts_verification.sql` to verify historical and inactive
+prices, multiple sale lines, and missing applicable prices.
+
+Migration `044_sale_payment_balances.sql` creates the server-only
+`public.sale_payment_balances` view. It returns one row per sale, rounds the derived
+sale total, active payments, and balance to two decimals, preserves overpayments as
+negative balances, and includes each linked payment's status in `linked_payments`.
+The view returns NULL for a balance when sale pricing or an Active payment amount is
+unresolved. Sales with no lines have a zero sale total. It excludes payments with a
+NULL `sale_id`; consumers can identify unapplied payments with:
+`SELECT payment_id, payment_date, payment_amount, status FROM public."PAYMENT" WHERE sale_id IS NULL;`
+Run `db/verification/sale_payment_balances_verification.sql` to verify unpaid,
+partially paid, fully paid, overpaid, inactive, and unlinked payment cases and access.
+
+Migration `045_report_queries.sql` adds the authorized read-only report functions:
+`report_employee_master_list`, `report_active_employees`, `report_all_employees`,
+`report_employee_job_history`, `report_top_customers`, `report_top_products`, and
+`report_top_sales`. Every function accepts the authenticated account's `app_user.id`
+and checks its matching `REPORT_*` right server-side; only `service_role` can execute
+them. The master list and all-employees report require `REPORT_ALL_EMPLOYEES`. Current
+job/department fields use `employee_current_job` as of the requested date. Top-report
+dates are inclusive and N must be positive; ties are broken by stable IDs. Top Customer
+and Top Sales calls fail if an included Active detail has no applicable price, rather
+than ranking an incomplete total. Run
+`db/verification/report_queries_verification.sql` to verify report access, employee
+history, date boundaries, Top N, ties, statuses, and employees without history.
+
+Migration `046_audit_log_query.sql` adds the read-only
+`public.audit_log_query` server function and the `AUDIT_LOG_VIEW` right. It requires an
+already-provisioned `public.audit_log`; it does not create or alter audit objects or
+logging triggers. The migration verifies the actual single-column BIGINT primary key.
+The approved Development schema uses `id`, `app_user`, and `occurred_at`; the separate
+CI professor fixture uses `audit_id`, `action_by`, and `action_at`. The function
+explicitly maps each supported schema and fails on any other shape rather than treating
+the identifiers as interchangeable.
+
+The base migration chain does not create the approved Development `audit_log` table or
+its logging triggers. `db/verification/ci_professor_schema.sql` supplies a different,
+CI-only lowercase professor schema and audit fixture so migrations and verification can
+run in isolation; it is not a Development schema migration. A clean rebuild using that
+fixture verifies the tracked code against the fixture, not the live Development audit
+DDL or logging behavior. Track any missing audit schema/logging as a separate DBA review;
+do not add or alter audit objects in this query/rebuild task.
+
+The function accepts optional, parameterized start/end dates, table, action, and actor
+filters. Date bounds are inclusive calendar dates in `Asia/Kuala_Lumpur`; NULL means
+unbounded. Results are ordered by the actual timestamp descending, then the actual
+primary key descending. It returns only the audit identifier, timestamp, entity,
+action, actor, and record key; before/after JSON is intentionally omitted because it
+may contain sensitive values. Development actions are `CREATED`, `EDITED`, `DELETED`,
+and `RESTORED`; the CI professor fixture has its separate `ADD`, `EDIT`, `DELETE`, and
+`RESTORE` action values. Only `service_role` can execute the function, and the function
+checks the supplied authenticated `app_user.id` against `v_user_effective_rights`.
+Direct table access is revoked from API roles, including `service_role`; the migration
+does not create user permission or module-access grants. Eligible Admins and
+Superadmins receive the active right implicitly under the existing effective-rights
+policy; Users require an explicit grant. The permission RPC's selection bound now
+tracks the active catalogue size so a complete rights selection remains valid.
+Run `db/verification/audit_log_query_verification.sql` to verify both supported
+identifier mappings, each filter, combinations, empty results, inclusive date
+boundaries, deterministic ordering, authorization, and rollback of disposable fixtures.
+
 Migration `038_jobhistory_active_effective_date.sql` adds the partial unique index
 `uq_jobhistory_active_employee_effective_date`, enforcing at most one Active
 `JOBHISTORY` row per employee and effective date. It does not change the existing primary
@@ -80,6 +159,26 @@ query and apply the migration only after no conflicting Active groups remain. Th
 baseline contains no such conflicts. `db/verification/jobhistory_active_effective_date_verification.sql`
 checks duplicate rejection, different-employee allowance, inactive-date reuse, and the
 unchanged primary-key behavior inside a rolled-back transaction.
+
+Migration `047_jobhistory_management.sql` adds the guarded Job History management RPC
+for the lowercase professor `public.jobhistory` schema; it does not change the separate
+uppercase `public."JOBHISTORY"` implementation. It reuses the existing audit, stamp,
+and hard-delete triggers, keeps records through `is_deleted`, restricts restore to
+Admin/Superadmin, and requires the existing HR rights for ordinary Users. A partial
+unique index prevents two active rows for one employee and effective date while
+preserving historical rows. The migration preflights the existing schema, foreign keys,
+triggers, permissions, and conflicting data before adding the index. The rollback-only
+`db/verification/jobhistory_management_verification.sql` runs in the isolated CI database
+and verifies mutations, authorization, duplicate protection, actor stamps, and audit rows.
+
+Migration `048_lock_down_lowercase_hr_tables.sql` enables RLS and removes direct
+`PUBLIC`, `anon`, and `authenticated` table privileges from the lowercase Employee,
+Department, Job, and Job History tables. It explicitly preserves `service_role` table
+access and adds no RLS policies. Application access continues through server-side APIs
+using the service-role client. The rollback-only
+`db/verification/lowercase_hr_rls_verification.sql` checks RLS, table privileges, and
+existing HR function execute grants in the isolated CI database; existing Employee,
+Department, Job, and Job History verification scripts exercise their RPC operations.
 
 The effective-rights migrations originally proposed in #107 are present on main. Migration `021` grants
 eligible Admins implicit active rights, so `032_active_view_role_permissions.sql` uses the current
@@ -405,3 +504,24 @@ until run against a representative database.
 Migrations are forward-only. If an applied migration needs correction, use a
 reviewed follow-up migration; recreating a disposable test database is the
 development recovery option, not a production rollback procedure.
+
+Migration `049_sales_header_create.sql` adds the server-only Sales header RPC. It
+validates the authenticated account and `SALES_ADD` permission, rechecks that the
+selected Customer and Employee are active, then uses the existing transaction-number,
+stamp, and audit triggers. Only `service_role` can execute the function.
+The CI-only professor schema provides a test generator and sequence for this
+pre-existing transaction-number prerequisite; migration 049 does not create or
+replace those production objects.
+Migration `050_sales_detail_crud.sql` adds the actor-aware
+`public.manage_sales_detail` RPC for adding, editing, and soft-deleting Sales
+Details. It validates the matching existing Sales permission, active Sale and
+Product, positive quantity, and applicable Price History on or before the
+Sale date. Unit prices and totals are derived server-side. Existing stamp and
+audit triggers record the authenticated actor.
+
+Migration `051_sales_header_crud.sql` adds the actor-aware
+`public.manage_sales_header` RPC for editing and soft-deleting Sales headers.
+It validates the existing `EDIT_SALE` or `DELETE_SALE` permission and requires
+active Customer and Employee records for edits. Existing stamp and audit
+triggers are preserved. Only `service_role` can execute these functions.
+Do not execute these migrations against Supabase MAIN without explicit approval.

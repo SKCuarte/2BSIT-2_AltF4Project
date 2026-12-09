@@ -73,9 +73,9 @@ export function LoginForm({ onRegister, onForgotPassword }: {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
-      const result = await response.json().catch(() => null);
 
       if (!response.ok) {
+        const result = await response.json().catch(() => null);
         setMessage(result?.error ?? "Sign-in could not be completed.");
         return;
       }

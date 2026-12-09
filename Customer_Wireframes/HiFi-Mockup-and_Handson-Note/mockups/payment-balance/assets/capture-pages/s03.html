@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customer Balance Detail · Hope, Inc.</title><link rel="stylesheet" href="../../payment-balance.css"></head>
+<body><div class="app-shell"><aside class="sidebar" aria-label="Hope, Inc. wireframe navigation"><a class="brand" href="#" aria-label="Hope, Inc. design reference"><span class="brand-mark">H</span><span>HOPE, INC.<small>ERP WIREFRAMES</small></span></a><div class="side-label">PAYMENTS &amp; BALANCES</div><nav class="primary-nav" aria-label="Wireframe screens"><a href="#"><span class="nav-number">01</span>Payment overview</a><a href="#"><span class="nav-number">02</span>Customer balances</a><a href="#"><span class="nav-number">03</span>Customer detail</a><a href="#"><span class="nav-number">04</span>Payment entry</a><a href="#"><span class="nav-number">05</span>Sale selected</a><a href="#"><span class="nav-number">06</span>Validation states</a><a href="#"><span class="nav-number">07</span>Payment history</a><a href="#"><span class="nav-number">08</span>Transaction detail</a><a href="#"><span class="nav-number">09</span>Customer summary</a><a href="#"><span class="nav-number">10</span>Payment states</a><a href="#"><span class="nav-number">11</span>Unresolved scenarios</a></nav><div class="sidebar-note"><span class="status-dot"></span>Static design reference<small>Illustrative records only</small></div></aside><div class="app-main">
+<header class="topbar"><div class="topbar-context"><span class="mobile-brand">HOPE, INC.</span><span class="crumb">Sprint 4</span><span class="crumb-sep">/</span><strong>Payment &amp; balance wireframes</strong></div><span class="user-chip"><span class="avatar">D</span><span>Design reference</span></span></header>
+<main class="prototype"><section class="screen-frame" id="s03" aria-labelledby="title-03">
+        <div class="frame-caption"><div><span class="screen-number">SCREEN 03</span><h2 id="title-03">Customer Balance Detail</h2><p>Show the customer summary and the individual transactions that make up the outstanding balance.</p></div><span class="sample-tag">READ-ONLY DETAIL</span></div>
+        <div class="workbench">
+          <div class="page-heading"><div><p class="eyebrow">Sales <span>/</span> Customer balances <span>/</span> C-002</p><h3>Globex Industries</h3><p class="muted">Customer ID C-002 · linked sales and payment history</p></div><span class="status-tag status-active">Active customer</span></div>
+          <section class="panel">
+            <div class="panel-heading"><div><h4>Customer information</h4><p>Identity and status come from the Customer record.</p></div><span class="read-only-label">Read-only</span></div>
+            <div class="detail-grid">
+              <div class="detail-item"><span>Customer ID</span><strong>C-002</strong></div>
+              <div class="detail-item"><span>Customer Name</span><strong>Globex Industries</strong></div>
+              <div class="detail-item"><span>Customer Status</span><strong><span class="status-tag status-active">Active</span></strong></div>
+            </div>
+          </section>
+          <div class="summary-grid three">
+            <article class="metric-card metric-highlight"><span>Overall outstanding balance</span><strong>$95.00</strong><small>Sum of the transaction balance shown below</small></article>
+            <article class="metric-card"><span>Total sales amount</span><strong>$140.00</strong><small>Illustrative sale total · see price-rule note</small></article>
+            <article class="metric-card"><span>Total payments applied</span><strong>$45.00</strong><small>Active linked payment proposal</small></article>
+          </div>
+          <section class="panel">
+            <div class="panel-heading"><div><h4>Transaction history</h4><p>Transaction balances are calculated per sale; the customer total is their sum.</p></div><a class="text-button" href="#s07">Payment history</a></div>
+            <div class="table-scroll"><table class="data-table stack-table">
+              <thead><tr><th>Sale ID</th><th>Sale date</th><th class="numeric">Original sale amount</th><th class="numeric">Payments applied</th><th class="numeric">Outstanding balance</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody><tr><td data-label="Sale ID" class="id">T-002</td><td data-label="Sale date">2026-10-05</td><td data-label="Original sale amount" class="numeric">$140.00</td><td data-label="Payments applied" class="numeric">$45.00</td><td data-label="Outstanding balance" class="numeric amount">$95.00</td><td data-label="Status"><span class="status-tag status-partial">Partially paid</span></td><td data-label="Action"><a class="text-button" href="#s08">View transaction</a></td></tr></tbody>
+            </table></div>
+            <div class="formula-strip"><span>Customer balance</span><span class="formula">T-002 balance $95.00</span><strong>= $95.00</strong></div>
+          </section>
+          <div class="proposal-note"><span class="flag flag-proposed">PROPOSED — NOT APPROVED</span><span>The summary uses Active sales and Active payments as described by open task #159. Confirm inactive-record treatment and the historical sale total rule before implementation.</span></div>
+        </div>
+      </section></main></div></div></body></html>

@@ -232,7 +232,7 @@ BEGIN
     BEGIN
         DELETE FROM public."EMPLOYEE" WHERE employee_id = 'E-137';
     EXCEPTION
-        WHEN foreign_key_violation THEN
+        WHEN foreign_key_violation OR restrict_violation THEN
             delete_blocked := TRUE;
     END;
     IF NOT delete_blocked THEN
@@ -243,7 +243,7 @@ BEGIN
     BEGIN
         DELETE FROM public."EMPLOYEE" WHERE employee_id = 'E-138';
     EXCEPTION
-        WHEN foreign_key_violation THEN
+        WHEN foreign_key_violation OR restrict_violation THEN
             delete_blocked := TRUE;
     END;
     IF NOT delete_blocked THEN
@@ -254,7 +254,7 @@ BEGIN
     BEGIN
         DELETE FROM public."DEPARTMENT" WHERE department_id = 'D-137';
     EXCEPTION
-        WHEN foreign_key_violation THEN
+        WHEN foreign_key_violation OR restrict_violation THEN
             delete_blocked := TRUE;
     END;
     IF NOT delete_blocked THEN
@@ -265,7 +265,7 @@ BEGIN
     BEGIN
         DELETE FROM public."JOB" WHERE job_id = 'J-137';
     EXCEPTION
-        WHEN foreign_key_violation THEN
+        WHEN foreign_key_violation OR restrict_violation THEN
             delete_blocked := TRUE;
     END;
     IF NOT delete_blocked THEN

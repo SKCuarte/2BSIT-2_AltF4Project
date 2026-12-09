@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { requireHRModuleAccess } from "@/lib/require-right";
+import {
+  requireEmployeeRight,
+  requireHRModuleAccess,
+} from "@/lib/require-right";
+import { parseEmployeeMutation } from "@/lib/employee-mutation";
 
 const MAX_SEARCH_LENGTH = 100;
 const EMPLOYEE_COLUMNS =
@@ -16,6 +20,7 @@ type EmployeeRow = {
   sep_date: string;
   status?: "Active" | "Inactive";
   stamp?: string;
+  is_deleted?: boolean;
 };
 
 type EmployeeQueryResult = {
@@ -66,8 +71,9 @@ function projectEmployee(
     return null;
   }
 
-  employee.status = value.is_deleted ? "Inactive" : value.status;
+  employee.status = value.status;
   employee.stamp = value.stamp ?? "";
+  employee.is_deleted = value.is_deleted;
   return employee;
 }
 
@@ -100,6 +106,89 @@ function authorizationError(
             : "Employee access is temporarily unavailable.",
     },
     { status }
+  );
+}
+
+function mutationAuthorizationError(
+  authorization: Exclude<
+    Awaited<ReturnType<typeof requireEmployeeRight>>,
+    { status: "ok" }
+  >
+) {
+  const status =
+    authorization.status === "unauthenticated"
+      ? 401
+      : authorization.status === "unavailable"
+        ? 503
+        : 403;
+  return NextResponse.json(
+    {
+      error:
+        status === 401
+          ? "Sign in to add employees."
+          : status === 403
+            ? "You do not have permission to add employees."
+            : "Employee access is temporarily unavailable.",
+    },
+    { status }
+  );
+}
+
+async function readEmployeeMutationBody(request: Request) {
+  try {
+    return { body: await request.json(), error: null };
+  } catch (error) {
+    if (error instanceof SyntaxError || error instanceof TypeError) {
+      return { body: null, error: "Submit valid employee data." };
+    }
+    throw error;
+  }
+}
+
+function employeeMutationDatabaseError(
+  operation: "add" | "edit",
+  error: unknown
+) {
+  const code = databaseErrorCode(error);
+  if (code === "23505") {
+    return NextResponse.json(
+      {
+        error: "An employee with this number already exists.",
+        fieldErrors: {
+          employee_number: "This Employee Number is already in use.",
+        },
+      },
+      { status: 409 }
+    );
+  }
+  if (code === "23514" || code === "22001" || code === "23502") {
+    return NextResponse.json(
+      { error: "Check the employee fields and try again." },
+      { status: 400 }
+    );
+  }
+  if (code === "42501") {
+    return NextResponse.json(
+      { error: "You do not have permission to change employees." },
+      { status: 403 }
+    );
+  }
+  if (operation === "edit" && code === "23503") {
+    return NextResponse.json(
+      {
+        error:
+          "Employee Number cannot be changed while related records reference this employee.",
+      },
+      { status: 409 }
+    );
+  }
+
+  console.error(`Employee ${operation} query failed:`, { code });
+  return NextResponse.json(
+    {
+      error: `Unable to ${operation === "add" ? "add" : "save"} this employee. Please try again.`,
+    },
+    { status: 503 }
   );
 }
 
@@ -266,4 +355,89 @@ export async function GET(request: Request) {
   }
 
   return NextResponse.json(payload);
+}
+
+export async function POST(request: Request) {
+  const authorization = await requireEmployeeRight("ADD_EMPLOYEE");
+  if (authorization.status !== "ok") {
+    return mutationAuthorizationError(authorization);
+  }
+
+  const parsedBody = await readEmployeeMutationBody(request);
+  if (parsedBody.error) {
+    return NextResponse.json({ error: parsedBody.error }, { status: 400 });
+  }
+  const parsed = parseEmployeeMutation(parsedBody.body);
+  if (!parsed.input) {
+    return NextResponse.json(
+      {
+        error: parsed.invalidRequest
+          ? "Submit only supported employee fields."
+          : "Check the employee fields and try again.",
+        fieldErrors: parsed.fieldErrors,
+      },
+      { status: 400 }
+    );
+  }
+
+  const { admin, authUserId } = authorization;
+  let duplicate;
+  try {
+    duplicate = await admin
+      .from("employee")
+      .select("empno")
+      .eq("empno", parsed.input.employee_number)
+      .maybeSingle();
+  } catch (error) {
+    return employeeMutationDatabaseError("add", error);
+  }
+  if (duplicate.error) {
+    return employeeMutationDatabaseError("add", duplicate.error);
+  }
+  if (duplicate.data) {
+    return NextResponse.json(
+      {
+        error: "An employee with this number already exists.",
+        fieldErrors: {
+          employee_number: "This Employee Number is already in use.",
+        },
+      },
+      { status: 409 }
+    );
+  }
+
+  let result;
+  try {
+    result = await admin.rpc("manage_employee", {
+      p_action: "ADD",
+      p_empno: parsed.input.employee_number,
+      p_firstname: parsed.input.first_name,
+      p_lastname: parsed.input.last_name,
+      p_gender: parsed.input.gender,
+      p_birthdate: parsed.input.birthdate,
+      p_hiredate: parsed.input.hire_date,
+      p_sepdate: parsed.input.sep_date,
+      p_actor_auth_user_id: authUserId,
+    });
+  } catch (error) {
+    return employeeMutationDatabaseError("add", error);
+  }
+  if (result.error) {
+    return employeeMutationDatabaseError("add", result.error);
+  }
+  if (
+    !isRecord(result.data) ||
+    result.data.empno !== parsed.input.employee_number
+  ) {
+    console.error("Employee add query returned an invalid result.");
+    return NextResponse.json(
+      { error: "Unable to add this employee. Please try again." },
+      { status: 503 }
+    );
+  }
+
+  return NextResponse.json(
+    { employee_number: result.data.empno },
+    { status: 201 }
+  );
 }

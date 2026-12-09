@@ -34,8 +34,8 @@ BEGIN
     END IF;
 
     resolved_price := public.get_product_price_as_of('P-004', '2026-12-31');
-    IF resolved_price IS NOT NULL THEN
-        RAISE EXCEPTION 'Inactive P-004 must be excluded even with history: got %', resolved_price;
+    IF resolved_price IS DISTINCT FROM 9.75::NUMERIC(10,2) THEN
+        RAISE EXCEPTION 'Inactive P-004 historical price should remain resolvable: got %', resolved_price;
     END IF;
 
     resolved_price := public.get_product_price_as_of('UNKNOWN', '2026-12-31');
@@ -62,23 +62,54 @@ $$;
 RESET ROLE;
 
 SET ROLE authenticated;
-SELECT public.get_product_price_as_of('P-003', '2026-11-01') AS authenticated_price;
+DO $$
+DECLARE denied BOOLEAN := FALSE;
+BEGIN
+    BEGIN
+        PERFORM public.get_product_price_as_of('P-004', '2026-12-31');
+    EXCEPTION WHEN insufficient_privilege THEN
+        denied := TRUE;
+    END;
+    IF NOT denied THEN
+        RAISE EXCEPTION 'authenticated unexpectedly read inactive product price history';
+    END IF;
+END;
+$$;
 RESET ROLE;
 
 SET ROLE service_role;
-SELECT public.get_product_price_as_of('P-003', '2026-11-01') AS service_role_price;
+DO $$
+DECLARE resolved_price NUMERIC(10,2);
+BEGIN
+    resolved_price := public.get_product_price_as_of('P-004', '2026-12-31');
+    IF resolved_price IS DISTINCT FROM 9.75::NUMERIC(10,2) THEN
+        RAISE EXCEPTION 'service_role failed to resolve inactive product price history: %',
+            resolved_price;
+    END IF;
+END;
+$$;
 RESET ROLE;
 
 DO $$
 BEGIN
-    IF has_function_privilege(
+    IF NOT has_function_privilege(
+           'service_role',
+           'public.get_product_price_as_of(character varying,date)',
+           'EXECUTE'
+       )
+       OR has_function_privilege(
            'anon',
+           'public.get_product_price_as_of(character varying,date)',
+           'EXECUTE'
+       )
+       OR has_function_privilege(
+           'authenticated',
            'public.get_product_price_as_of(character varying,date)',
            'EXECUTE'
        )
        OR has_table_privilege('anon', 'public."PRICEHIST"', 'SELECT')
        OR has_table_privilege('authenticated', 'public."PRICEHIST"', 'SELECT') THEN
-        RAISE EXCEPTION 'anon must not execute the price function and client roles must not read PRICEHIST directly';
+        RAISE EXCEPTION 'client roles must not execute the price function or read PRICEHIST directly';
     END IF;
 END;
 $$;
