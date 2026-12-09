@@ -2569,6 +2569,14 @@ test("Admin sidebar shows all module entries without explicit grants", () => {
   assert.match(nav, /<summary class="um-side-link um-side-group-summary">Report<\/summary>/);
   assert.match(nav, /href="\/dashboard\/human-resources"[^>]*>Overview<\/a>/);
   assert.match(nav, /href="\/dashboard\/reports"[^>]*>Overview<\/a>/);
+  const reportGroupStart = nav.indexOf(
+    '<summary class="um-side-link um-side-group-summary">Report</summary>'
+  );
+  const reportOverview = nav.indexOf('href="/dashboard/reports"', reportGroupStart);
+  const reportSubnav = nav.indexOf('class="um-side-subnav"', reportGroupStart);
+  assert.ok(reportOverview > reportGroupStart);
+  assert.ok(reportSubnav > reportOverview);
+  assert.match(nav.slice(reportOverview, reportSubnav), />Overview<\/a>/);
 
   const openGroups = (active) => {
     const activeNav = renderSidebar(active).match(/<nav[^>]*>([\s\S]*?)<\/nav>/)?.[1];
