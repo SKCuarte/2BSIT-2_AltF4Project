@@ -6,6 +6,33 @@ import * as dashboardPolicy from "./dashboard-policy.mjs";
 const require = createRequire(import.meta.url);
 const React = require("react");
 
+function loadModuleOverview() {
+  const moduleUrl = new URL("../components/module-overview.tsx", import.meta.url);
+  const source = require("node:fs").readFileSync(moduleUrl, "utf8");
+  const ts = require("typescript");
+  const js = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      jsx: ts.JsxEmit.ReactJSX,
+    },
+    fileName: moduleUrl.pathname,
+  }).outputText;
+  const imports = {
+    "next/link": {
+      default: ({ href, children, ...props }) =>
+        React.createElement("a", { href, ...props }, children),
+    },
+  };
+  const loaded = { exports: {} };
+  new Function("require", "module", "exports", js)(
+    (name) => Object.hasOwn(imports, name) ? imports[name] : require(name),
+    loaded,
+    loaded.exports
+  );
+  return loaded.exports.ModuleOverview;
+}
+
 function renderModulePage(access, slug = "sales") {
   const imports = {
     "next/link": {
@@ -105,18 +132,16 @@ function renderModulePage(access, slug = "sales") {
           "Job History list"
         ),
     },
-    "@/components/hr-submodule-navigation": {
-      HRSubmoduleRedirect: ({ authUserId, accessibleSubmodules }) =>
+    "@/components/module-overview": {
+      ModuleOverview: ({ title, titleId, items }) =>
         React.createElement(
           "section",
-          {
-            "data-auth-user-id": authUserId,
-            "data-accessible-submodules": accessibleSubmodules.join(","),
-          },
-          "Opening Human Resources"
+          { "data-overview-title": title, "aria-labelledby": titleId },
+          React.createElement("h2", { id: titleId }, title),
+          ...items.map((item) =>
+            React.createElement("a", { href: item.href, key: item.href }, item.label)
+          )
         ),
-      HRSubmoduleVisitTracker: ({ slug }) =>
-        React.createElement("span", { "data-hr-visit": slug }),
     },
     "@/lib/dashboard-policy.mjs": dashboardPolicy,
     "@/lib/require-right": { getDashboardAccess: async () => access },
@@ -140,6 +165,25 @@ function renderModulePage(access, slug = "sales") {
   );
   return loaded.exports.default({ params: Promise.resolve({ module: slug }) });
 }
+
+test("module overview renders accessible links in the shared card grid", () => {
+  const ModuleOverview = loadModuleOverview();
+  const html = require("react-dom/server").renderToStaticMarkup(
+    React.createElement(ModuleOverview, {
+      title: "Human Resources",
+      titleId: "human-resources-overview-title",
+      items: [
+        { href: "/dashboard/employees", label: "Employees" },
+        { href: "/dashboard/jobs", label: "Jobs" },
+      ],
+    })
+  );
+
+  assert.match(html, /class="module-overview" aria-labelledby="human-resources-overview-title"/);
+  assert.match(html, /class="module-overview-grid"/);
+  assert.match(html, /href="\/dashboard\/employees" class="module-overview-card">Employees<\/a>/);
+  assert.match(html, /href="\/dashboard\/jobs" class="module-overview-card">Jobs<\/a>/);
+});
 
 test("Sales module hides the New Sale action without an assigned Add Sale right", async () => {
   const page = await renderModulePage({
@@ -276,7 +320,6 @@ test("Employee list and Jobs implementation require HR module access", async () 
   }, "employees");
   const employeeHtml = require("react-dom/server").renderToStaticMarkup(employeePage);
   assert.match(employeeHtml, /Employee list for User/);
-  assert.match(employeeHtml, /data-hr-visit="employees"/);
   assert.doesNotMatch(employeeHtml, /Employees functionality is not implemented yet\./);
 
   const jobsPage = await renderModulePage({
@@ -293,7 +336,6 @@ test("Employee list and Jobs implementation require HR module access", async () 
   assert.match(jobsHtml, /data-can-edit="false"/);
   assert.match(jobsHtml, /data-can-delete="false"/);
   assert.match(jobsHtml, /data-can-restore="false"/);
-  assert.match(jobsHtml, /data-hr-visit="jobs"/);
 });
 
 test("HR and Department module access cannot authorize each other’s submodules", async () => {
@@ -324,7 +366,7 @@ test("HR and Department module access cannot authorize each other’s submodules
   );
 });
 
-test("Human Resources parent renders a resolver limited to current submodule access", async () => {
+test("Human Resources overview links only to accessible sections without redirecting", async () => {
   const catalogue = [
     { id: "job", module: "HR", action: "ADD_JOB", label: "Add Job" },
     { id: "department", module: "DEPARTMENT", action: "ADD_DEPARTMENT", label: "Add Department" },
@@ -340,8 +382,27 @@ test("Human Resources parent renders a resolver limited to current submodule acc
 
   const html = require("react-dom/server").renderToStaticMarkup(page);
 
-  assert.match(html, /data-auth-user-id="auth-user"/);
-  assert.match(html, /data-accessible-submodules="employees,jobs"/);
+  assert.match(html, /data-overview-title="Human Resources"/);
+  assert.match(html, /href="\/dashboard\/employees">Employees<\/a>/);
+  assert.match(html, /href="\/dashboard\/jobs">Jobs<\/a>/);
+  assert.doesNotMatch(html, /href="\/dashboard\/departments"/);
+  assert.doesNotMatch(html, /Opening Human Resources/);
+});
+
+test("Human Resources overview includes Departments only with department access", async () => {
+  const page = await renderModulePage({
+    status: "ok",
+    role: "User",
+    catalogue: [
+      { id: "job", module: "HR", action: "ADD_JOB", label: "Add Job" },
+      { id: "department", module: "DEPARTMENT", action: "ADD_DEPARTMENT", label: "Add Department" },
+    ],
+    grants: [],
+    moduleGrants: ["HR", "DEPARTMENT"],
+  }, "human-resources");
+  const html = require("react-dom/server").renderToStaticMarkup(page);
+
+  assert.match(html, /href="\/dashboard\/departments">Departments<\/a>/);
 });
 
 test("Department-only access cannot enter the Human Resources parent", async () => {

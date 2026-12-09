@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
+import { ModuleOverview } from "@/components/module-overview";
 import { getAccessibleReports } from "@/lib/dashboard-policy.mjs";
 import { getDashboardAccess } from "@/lib/require-right";
 
@@ -36,20 +36,14 @@ export default async function ReportsPage() {
           </span>
         </header>
         <div className="um-content">
-          <section className="report-index" aria-labelledby="reports-title">
-            <h2 id="reports-title">Reports</h2>
-            <div className="report-index-links">
-              {reports.map((report) => (
-                <Link
-                  className="report-index-link"
-                  href={`/dashboard/reports/${report.slug}`}
-                  key={report.slug}
-                >
-                  {report.name}
-                </Link>
-              ))}
-            </div>
-          </section>
+          <ModuleOverview
+            title="Reports"
+            titleId="reports-title"
+            items={reports.map((report) => ({
+              href: `/dashboard/reports/${report.slug}`,
+              label: report.name,
+            }))}
+          />
         </div>
       </div>
     </main>
