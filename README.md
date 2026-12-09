@@ -1,113 +1,130 @@
-# Hope, Inc. ERP — Sprint 1
+# Hope, Inc. ERP
 
-Welcome to the **Hope, Inc. ERP** project repository! This repository houses the codebase, database scripts, governance documentation, and project tracking for Sprint 1.
+Hope, Inc. ERP is a web-based management system for organizing customer,
+product, employee, and business data. This repository contains the Next.js
+website, PostgreSQL schema and tooling, verification scripts, and project
+documentation.
 
----
+## Website overview
 
-## 🚀 Repository Setup & Quick Start
+The website provides:
 
-### Prerequisites
-- **Git** (latest release)
-- **Node.js** (v18 or higher recommended)
-- **Supabase** (PostgreSQL cloud database platform, configured in `.env`)
+- Account registration, sign-in, password recovery, and account approval.
+- Role- and permission-based access for Users, Admins, and Superadmins.
+- Customer management.
+- Product management and price history.
+- Human Resources management for employees, jobs, and departments.
+- User Management for eligible administrators, including account and rights
+  administration.
+- Protected dashboard areas for Sales and Reports.
 
-### Local Installation
-1. **Clone the repository:**
-   ```bash
+The PostgreSQL schema and migrations also cover sales, sale details, payments,
+balances, reports, audit logging, and historical records. Not every database
+capability currently has a corresponding website screen or API; consult the
+application and database documentation for current implementation details.
+
+## Technology
+
+- **Web:** Next.js, React, TypeScript, and Node.js.
+- **Authentication and data platform:** Supabase Auth and PostgreSQL.
+- **Database:** Numbered, forward-only SQL migrations, seeds, and verification
+  scripts.
+
+## Run the website locally
+
+Prerequisites: Git, Node.js 22 or newer, and a Supabase project configured for
+development.
+
+1. Clone the repository and enter the web application:
+
+   ```sh
    git clone https://github.com/SKCuarte/2BSIT-2_AltF4Project.git
-   cd 2BSIT-2_AltF4Project
+   cd 2BSIT-2_AltF4Project/web
    ```
-   
----
 
-## Web Registration Setup
+2. Install dependencies and create a local environment file:
 
-The registration API stores account profiles in Supabase's `public.app_user` table. Use the database team's current migrations for the project schema; do not apply ad-hoc schema changes from this application repository. Configure `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and the server-only `SUPABASE_SERVICE_ROLE_KEY` in `web/.env.local`. Never use the service-role key in client-side code or expose it through a `NEXT_PUBLIC_` variable.
+   ```sh
+   npm ci
+   ```
 
-For Google registration, enable the Google provider in Supabase Authentication settings and configure its OAuth credentials. Add the app callback URL (for example, `http://localhost:3000/auth/callback?intent=register`) to Supabase's allowed redirect URLs. In Google Cloud, set the Supabase OAuth callback (`https://<project-ref>.supabase.co/auth/v1/callback`) as an authorized redirect URI.
+   In PowerShell, create `.env.local` with:
 
-Manual registration collects first name, last name, and Gmail, sends a Supabase Auth invitation, and creates a Pending `app_user` profile. New and existing emails receive the same neutral response; an existing account does not receive a new invitation through this form. The applicant must verify the invitation email before the registration appears in the Superadmin approval queue. After approval, an approval notification provides a one-time password setup link; successful setup redirects the user to Login. The app accepts either the existing invitation access-token fragment or the documented `token_hash` fragment and validates it through Supabase Auth. Configure CAPTCHA/rate limits before exposing public registration.
+   ```powershell
+   Copy-Item .env.example .env.local
+   ```
 
-The registration page also supports Google OAuth as an optional verified alternative. Add `http://localhost:3000/auth/callback?intent=register` (and the deployed callback URL) to Supabase Authentication's allowed redirect URLs. In Google Cloud, set the Supabase OAuth callback (`https://<project-ref>.supabase.co/auth/v1/callback`) as an authorized redirect URI. The Google provider must be enabled in Supabase and configured with its OAuth credentials. New Google profiles remain `Pending`; after approval, they may continue signing in with Google without setting an application password. The approval setup link can optionally add an application-password sign-in method. The dashboard remains inaccessible until approval and all other account eligibility checks pass. Manual registration invitations are sent through Supabase Auth's configured email delivery; approval notifications use a separate application SMTP transport. Configure and test these email systems independently; neither guarantees unlimited delivery.
+   On macOS or Linux, use `cp .env.example .env.local`.
 
-## Login and session setup
+3. Configure the Supabase URL and public anon/publishable key, plus the
+   server-only Supabase secret key. Add the application URL, approval-token
+   secret, and SMTP settings when using approval notifications. See
+   [`web/.env.example`](web/.env.example) for the variable names and
+   [`web/README.md`](web/README.md) for authentication and authorization
+   configuration.
 
-The login flow uses Supabase Auth and cookie-backed `@supabase/ssr` sessions. Blocked, pending, rejected, or unlinked accounts are denied. Accounts marked for first-time setup must use their approval email link before signing in; a registration claim or ordinary session cannot authorize setup. A successful setup clears the first-login marker and directs the user to `/login`. Supabase Auth handles password hashing and its configured failed-attempt rate limits.
+4. Start the development server:
 
-For S1-DEV-03, the authentication routes use the schema from `db/migrations/003_user_management.sql` and `004_supabase_auth_profiles.sql`: `app_user` has a BIGINT `id`, a UUID `auth_user_id`, and a BIGINT `role_id` foreign key to `public.role(id)`, alongside `status`, `is_blocked`, and `approval_status`. Resolve role names through the `public.role` table; `app_user` does not have a text `role` column. Do not apply alternate schemas or migrations without an approved reconciliation and backfill plan.
+   ```sh
+   npm run dev
+   ```
 
-The active database migrations remove `must_set_password` from `public.app_user`; they do not define `profiles.must_change_password`. User Management lets approved, active Admins and Superadmins create regular Users with `approval_status = 'Pending'` and `app_metadata.must_change_password: true` using the server-side Supabase Auth Admin API. Manual public registration creates a Pending Auth user and sends a Supabase Auth invitation for email verification. The server issues a signed HTTP-only registration claim only after the invitation is verified and the matching Pending profile is updated. Only verified Pending registrations can be approved; after approval, the approval notification provides a one-time password setup link. Never set the first-login flag from browser code or expose the service-role key.
+   Open `http://localhost:3000`.
 
-## Password recovery setup (S1-DEV-04)
+## Database setup
 
-The Forgot Password page requests a Supabase Auth recovery email. Supabase Auth owns the expiring recovery link and password update; no password or reset token is stored in the application database. The callback verifies the recovery link, then the reset form requires that recovery session, an 8–128 character password, and a matching confirmation. The proxy continues to enforce account approval and blocked-user restrictions.
+The root `package.json` contains PostgreSQL tooling; the website has its own
+`web/package.json`. Follow [`db/README.md`](db/README.md) for database setup,
+migrations, seeds, and verification.
 
-Recovery uses the PKCE confirmation link, opened in the same browser and origin
-that requested it. The reset endpoint verifies Supabase-signed recovery claims;
-implicit-token and token-hash callback links are not accepted. The application
-attempts to revoke the recovery session after a successful update. If revocation
-fails, the user must sign out; an issued access token may remain valid until it
-expires. This check protects the application's reset endpoint, not direct calls
-to Supabase Auth, which permits authenticated users to update their passwords.
+Treat `db/migrations/` as the executable schema source of truth. Migrations are
+forward-only; compare an existing database with the migrations before applying
+them. Use a disposable local or development database for migration and reset
+testing. Never run reset commands against a shared or production database
+without confirming the target is disposable and explicitly approved.
 
-In Supabase Dashboard, set the **Site URL** to the deployed app origin and add the recovery callback to **Authentication → URL Configuration → Redirect URLs**:
+`HopeDB_audit.sql.txt` is a legacy reference, not a migration or setup script.
+Do not execute it.
 
-- Local: `http://localhost:3000/auth/recovery-callback`
-- Preview: `https://<exact-preview-host>/auth/recovery-callback`
-- Deployed: `https://<your-app-domain>/auth/recovery-callback`
+## Tests and checks
 
-Replace `<exact-preview-host>` with the hostname of the Preview site, then add the full callback URL under **Authentication → URL Configuration → Redirect URLs**. The app builds the callback from the current site origin, so local and Preview requests return to the same environment that requested the email.
+Run web commands from `web/`:
 
-Keep the Supabase Auth email provider enabled. The password recovery email template must retain Supabase's confirmation link (the default `{{ .ConfirmationURL }}` works); Supabase sends the link to the callback above. Ensure recovery links have an expiration configured. Supabase's built-in SMTP is restricted to pre-authorized project-team email addresses and is limited to 2 emails per hour. Use a custom SMTP provider in **Authentication → SMTP Settings** for other recipients or regular testing/production delivery. This Supabase Auth SMTP setting does not configure application approval emails; configure the application's `SMTP_*` settings separately. Both providers enforce their own sending limits and cooldowns. Email branding and a shorter expiry are optional recommendations.
+```sh
+npm test
+npm run lint
+npx tsc --noEmit
+npm run build
+```
 
-## User Management (S1-DEV-05)
+End-to-end tests use Playwright:
 
-Approved, active Admins and Superadmins can open **User Management**; regular Users cannot. Superadmins can view all roles and Pending users, edit account names, block or unblock Users, promote or demote eligible User and Admin accounts, and manage rights for eligible Users and Admins. Admins can view non-Pending Admin and User accounts but manage only Users; Admin rows have no actions. Only Superadmins have implicit module rights; Admins and Users need explicit grants.
+```sh
+npm run test:e2e
+```
 
-The page and each API operation verify the signed-in administrator and target role on the server. Admin listings exclude Superadmin and Pending accounts before counting or pagination. Rights writes and role changes require migrations 019 and 020; without 020, they fail closed. Role changes revoke active grants transactionally while retaining inactive history. Both migrations require database review and authorization before deployment.
+They require the dedicated, non-production smoke-test credentials described in
+`web/.env.example`. Do not use real user accounts for testing.
 
-## Superadmin approvals and role management (S1-DEV-06)
+## Deployment
 
-Only an approved, active Superadmin can review pending User registrations, approve or reject them, and promote or demote approved, active, unblocked accounts between User and Admin. Approval sets `approval_status` to `Approved` and account `status` to `Active`; rejection sets `approval_status` to `Rejected`. Server routes re-verify the caller's role for every operation. Superadmin names can be edited, but Superadmins cannot be blocked or demoted through User Management.
+The Next.js application can be deployed through Vercel by importing this
+repository and setting the project root directory to `web`. Configure the
+required environment variables in the hosting provider; never commit
+`.env.local`, database passwords, service-role/secret keys, SMTP credentials,
+or approval-token secrets. Use separate Supabase projects and credentials for
+production and preview/testing deployments.
 
-Migration `008_protect_last_superadmin.sql` adds database triggers that prevent deleting, truncating, or making the last active, unblocked, approved Superadmin ineligible by changing its role, `status`, `is_blocked`, or `approval_status` (or by deactivating/renaming the Superadmin role). Checks are serialized with an advisory transaction lock and also apply to `service_role`, which bypasses RLS. The guard only reads `role_id`; a legacy text `role` column, if present in a database, must be kept in sync separately. Superusers can still bypass triggers with `session_replication_role`.
+Configure the deployed origin and authentication callback URLs in Supabase
+Auth. See [`web/README.md`](web/README.md) for the detailed deployment,
+registration, recovery, email, and authorization requirements.
 
----
+## Project documentation
 
-## 👥 Team Roles & Responsibilities
-
-| Role | Lead / Assignees | Key Scope |
-| :--- | :--- | :--- |
-| **Scrum Master** | Shanelle Kyan Cuarte (`SKCuarte`) | Governance, Branch Protection, Issue Templates, Board Management |
-| **DB Admin** | John Elijah Pangilinan (`elijahpangilinan200...`) | Schema Migrations, Base Tables, Seed Data (`audit_log`, `app_user`) |
-| **Developer** | Shan Michael De Leon (`shandeleon09-dot`) | App Scaffolding, User Reg/Auth API, Session & Rights Dialog Screens |
-| **Tester** | Joshua Morning Lazaro (`morninglazaro644-art`) | Test Plans, Permission Matrix Tests, User Mgmt Test Cases |
-| **UI/UX Designer** | Marl Gem Barozo (`usr-Chr0nos`) | Module Layouts, Main Page Sidebar, User Interface Mocks |
-
----
-
-## 📋 Git & Workflow Guidelines
-
-### 1. Branch Naming Convention
-All feature branches must strictly follow this naming format:
-`feature/<TASK_ID>-<short_description>`
-> *Example:* `feature/S1-SM-01-repo_setup` or `feature/S1-DBA-01-db_setup`
-
-### 2. Pull Request Rules
-- All PRs must link their primary issue using `Closes #<issue_number>` in the description.
-- Minimum **1 peer review approval** is required before merging into `main`.
-- Must pass Definition of Done (DoD) checks.
-
-### 3. Commit Message Format
-Use standard conventional commits:
-- `docs(SM): ...`
-- `feat(DEV): ...`
-- `fix(DBA): ...`
-- `test(TST): ...`
-
----
-
-## 📚 Documentation Links
-
-- [Project Board Documentation](.github/docs/BOARD_SETUP.md)
-- [Issue & PR Templates](.github/ISSUE_TEMPLATE/)
+- [`web/README.md`](web/README.md) — website behavior, configuration, and
+  authorization.
+- [`db/README.md`](db/README.md) — PostgreSQL development and migration
+  workflow.
+- [`docs/Product-Baseline.md`](docs/Product-Baseline.md) — product/domain
+  baseline and implementation caveats.
+- [`docs/QA-Test-Plan.md`](docs/QA-Test-Plan.md) — quality assurance plan.
