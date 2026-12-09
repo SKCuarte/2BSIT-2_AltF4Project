@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireRight } from "@/lib/require-right";
 
 const MAX_SEARCH_LENGTH = 100;
-const MAX_DEPARTMENT_CODE_LENGTH = 3;
+const MAX_DEPARTMENT_CODE_LENGTH = 5;
 const MAX_DEPARTMENT_NAME_LENGTH = 20;
 
 type DepartmentRow = {

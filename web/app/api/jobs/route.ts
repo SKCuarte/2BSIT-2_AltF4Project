@@ -385,6 +385,12 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
+  if (!jobDescription) {
+    return NextResponse.json(
+      { error: "Enter a Job Description." },
+      { status: 400 }
+    );
+  }
 
   const failure = await performJobAction(
     authorization,
@@ -432,9 +438,22 @@ export async function PUT(request: Request) {
       : "";
   if (
     !jobCode ||
-    characterLength(jobCode) > 5 ||
-    /[\u0000-\u001f\u007f]/.test(jobCode) ||
-    characterLength(jobDescription) > 20 ||
+    characterLength(jobCode) > MAX_JOB_CODE_LENGTH ||
+    /[\u0000-\u001f\u007f]/.test(jobCode)
+  ) {
+    return NextResponse.json(
+      { error: "Correct the Job Code and Job Description." },
+      { status: 400 }
+    );
+  }
+  if (!jobDescription) {
+    return NextResponse.json(
+      { error: "Enter a Job Description." },
+      { status: 400 }
+    );
+  }
+  if (
+    characterLength(jobDescription) > MAX_JOB_DESCRIPTION_LENGTH ||
     /[\u0000-\u001f\u007f]/.test(jobDescription)
   ) {
     return NextResponse.json(

@@ -56,7 +56,7 @@ function findToggle(node, inputId) {
   return null;
 }
 
-test("successful login replaces the browser URL without waiting for the response body", async () => {
+test("successful login navigates to the dashboard after the response completes", async () => {
   const navigationCalls = [];
   const events = [];
   let hookIndex = 0;
@@ -94,34 +94,46 @@ test("successful login replaces the browser URL without waiting for the response
   );
   const originalFetch = globalThis.fetch;
   const originalWindow = globalThis.window;
-  globalThis.fetch = async () => ({
-    ok: true,
-    json: () => {
-      events.push("response-body-read");
-      return new Promise(() => {});
-    },
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { location: { assign: (path) => navigationCalls.push(["assign", path]) } },
   });
-  globalThis.window = {
-    location: {
-      replace: (path) => navigationCalls.push(["replace", path]),
-    },
-  };
+  let finishResponse;
+  globalThis.fetch = () => new Promise((resolve) => {
+    finishResponse = () => {
+      events.push("response-complete");
+      resolve({
+        ok: true,
+        json: () => {
+          events.push("response-body-read");
+          return new Promise(() => {});
+        },
+      });
+    };
+  });
 
   try {
     hookIndex = 0;
     const form = findForm(loaded.exports.LoginForm({}));
-    await form.props.onSubmit({ preventDefault() {} });
+    const submission = form.props.onSubmit({ preventDefault() {} });
+    assert.deepEqual(events, []);
+    assert.deepEqual(navigationCalls, []);
+    finishResponse();
+    await submission;
   } finally {
     globalThis.fetch = originalFetch;
     if (originalWindow === undefined) {
       delete globalThis.window;
     } else {
-      globalThis.window = originalWindow;
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: originalWindow,
+      });
     }
   }
 
-  assert.deepEqual(events, []);
-  assert.deepEqual(navigationCalls, [["replace", "/dashboard"]]);
+  assert.deepEqual(events, ["response-complete"]);
+  assert.deepEqual(navigationCalls, [["assign", "/dashboard"]]);
 });
 
 test("login form exposes the Google sign-in action", async () => {
@@ -138,7 +150,6 @@ test("login form exposes the Google sign-in action", async () => {
     },
     "next/link": { default: () => null },
     "next/navigation": {
-      useRouter: () => ({ replace() {}, refresh() {} }),
       useSearchParams: () => new URLSearchParams(),
     },
     "@/lib/google-auth": {
@@ -182,7 +193,6 @@ test("login password visibility preserves the entered value", () => {
     },
     "next/link": { default: () => null },
     "next/navigation": {
-      useRouter: () => ({ replace() {}, refresh() {} }),
       useSearchParams: () => new URLSearchParams(),
     },
     "@/lib/google-auth": { startGoogleAuth: async () => {} },

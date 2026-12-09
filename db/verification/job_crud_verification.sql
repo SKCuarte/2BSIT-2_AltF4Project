@@ -82,6 +82,8 @@ BEGIN
     FOR expected_trigger IN
         SELECT *
         FROM (VALUES
+            ('job_bi_require_title', 'public.trg_require_job_title()'),
+            ('job_bu_require_title', 'public.trg_require_job_title()'),
             ('job_bu_check', 'public.trg_check_children()'),
             ('job_biu_stamp', 'public.trg_set_stamp()'),
             ('job_biu_sync_status', 'public.trg_sync_hopedb_status()'),
@@ -112,5 +114,42 @@ BEGIN
     END LOOP;
 END;
 $verification$;
+
+DO $required_title$
+DECLARE
+    rejected_blank_title BOOLEAN := FALSE;
+BEGIN
+    BEGIN
+        INSERT INTO public.job (jobcode, jobdesc)
+        VALUES ('QA001', '   ');
+    EXCEPTION
+        WHEN SQLSTATE '23514' THEN
+            rejected_blank_title := TRUE;
+    END;
+
+    IF NOT rejected_blank_title THEN
+        RAISE EXCEPTION
+            'The Job table must reject blank titles on insert';
+    END IF;
+
+    INSERT INTO public.job (jobcode, jobdesc)
+    VALUES ('QA001', 'QA Job');
+
+    rejected_blank_title := FALSE;
+    BEGIN
+        UPDATE public.job
+        SET jobdesc = '   '
+        WHERE jobcode = 'QA001';
+    EXCEPTION
+        WHEN SQLSTATE '23514' THEN
+            rejected_blank_title := TRUE;
+    END;
+
+    IF NOT rejected_blank_title THEN
+        RAISE EXCEPTION
+            'The Job table must reject blank titles on update';
+    END IF;
+END;
+$required_title$;
 
 ROLLBACK;

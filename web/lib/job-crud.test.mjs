@@ -43,7 +43,7 @@ function request(path, method, body) {
   });
 }
 
-test("Job API validates fields and calls the authenticated RPC", async () => {
+test("Job API requires a title and calls the authenticated RPC", async () => {
   const rpcCalls = [];
   const admin = {
     rpc: async (name, args) => {
@@ -74,17 +74,35 @@ test("Job API validates fields and calls the authenticated RPC", async () => {
   assert.equal(tooLong.status, 400);
   assert.equal(rpcCalls.length, 0);
 
-  const created = await route.POST(
+  const missingTitle = await route.POST(
     request("/api/jobs", "POST", {
       job_code: "J-001",
       job_description: "   ",
+    })
+  );
+  assert.equal(missingTitle.status, 400);
+  assert.equal(rpcCalls.length, 0);
+
+  const missingEditedTitle = await route.PUT(
+    request("/api/jobs", "PUT", {
+      job_code: "J-001",
+      job_description: "   ",
+    })
+  );
+  assert.equal(missingEditedTitle.status, 400);
+  assert.equal(rpcCalls.length, 0);
+
+  const created = await route.POST(
+    request("/api/jobs", "POST", {
+      job_code: "J-001",
+      job_description: "Engineer",
     })
   );
   assert.equal(created.status, 201);
   assert.equal(rpcCalls[0].name, "manage_job");
   assert.equal(rpcCalls[0].args.p_action, "ADD");
   assert.equal(rpcCalls[0].args.p_jobcode, "J-001");
-  assert.equal(rpcCalls[0].args.p_jobdesc, null);
+  assert.equal(rpcCalls[0].args.p_jobdesc, "Engineer");
   assert.equal(rpcCalls[0].args.p_actor_auth_user_id, "auth-id");
 });
 
@@ -117,7 +135,8 @@ test("Job UI uses read-only immutable code and five/20-character limits", () => 
   assert.match(source, /maxLength=\{20\}/);
   assert.match(source, /readOnly=\{form\.mode === "edit"\}/);
   assert.match(source, /Job Code/);
-  assert.match(source, /Job Description/);
+  assert.match(source, /Job Description <span aria-hidden="true">\*<\/span>/);
+  assert.match(source, /placeholder="Job Description"[\s\S]*?required/);
   assert.doesNotMatch(source, /Status.*select|Stamp.*input/i);
 });
 
@@ -142,6 +161,13 @@ test("Job migration preserves lowercase schema, triggers, and soft-delete behavi
   assert.match(migration, /SET is_deleted = TRUE/);
   assert.match(migration, /SET is_deleted = FALSE/);
   assert.doesNotMatch(migration, /DROP TABLE|DROP COLUMN|TRUNCATE|DELETE FROM public\.job/i);
+
+  const requiredTitleMigration = readFileSync(
+    new URL("../../db/migrations/052_job_title_required.sql", import.meta.url),
+    "utf8"
+  );
+  assert.match(requiredTitleMigration, /CREATE TRIGGER job_bi_require_title/);
+  assert.match(requiredTitleMigration, /CREATE TRIGGER job_bu_require_title/);
 
   assert.match(fixture, /jobcode VARCHAR\(5\) NOT NULL PRIMARY KEY/i);
   assert.match(fixture, /jobcode VARCHAR\(5\) NOT NULL REFERENCES public\.job/i);

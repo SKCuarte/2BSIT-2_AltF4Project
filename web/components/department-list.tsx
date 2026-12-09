@@ -308,7 +308,7 @@ export function DepartmentList({
                 <span>Department code <span aria-hidden="true">*</span></span>
                 <input
                   autoFocus={form.mode === "create"}
-                  maxLength={3}
+                  maxLength={5}
                   onChange={(event) =>
                     setForm({ ...form, department_code: event.target.value })
                   }

@@ -320,13 +320,14 @@ export function JobList({
                 />
               </label>
               <label className="um-customer-form-field">
-                <span>Job Description</span>
+                <span>Job Description <span aria-hidden="true">*</span></span>
                 <input
                   maxLength={20}
                   onChange={(event) =>
                     setForm({ ...form, job_description: event.target.value })
                   }
                   placeholder="Job Description"
+                  required
                   value={form.job_description}
                 />
               </label>

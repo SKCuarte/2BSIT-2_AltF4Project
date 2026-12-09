@@ -81,7 +81,9 @@ export function LoginForm({ onRegister, onForgotPassword }: {
       }
 
       setPassword("");
-      window.location.replace("/dashboard");
+      // Reload middleware with the session cookies set by the login response.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign("/dashboard");
     } catch {
       setMessage("Sign-in service is unavailable. Please try again.");
     } finally {

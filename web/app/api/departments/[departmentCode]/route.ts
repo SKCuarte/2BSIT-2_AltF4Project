@@ -5,6 +5,8 @@ type DepartmentRouteContext = {
   params: Promise<{ departmentCode: string }>;
 };
 
+const MAX_DEPARTMENT_CODE_LENGTH = 5;
+
 function authorizationError(
   authorization: Exclude<
     Awaited<ReturnType<typeof requireRight>>,
@@ -34,7 +36,7 @@ async function getDepartmentCode(context: DepartmentRouteContext) {
   const code = (await context.params).departmentCode.trim();
   if (
     !code ||
-    Array.from(code).length > 3 ||
+    Array.from(code).length > MAX_DEPARTMENT_CODE_LENGTH ||
     /[\u0000-\u001f\u007f]/.test(code)
   ) {
     return null;
