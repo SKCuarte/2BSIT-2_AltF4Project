@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
 import { ModuleOverview } from "@/components/module-overview";
 import { getAccessibleReports } from "@/lib/dashboard-policy.mjs";
@@ -7,6 +8,7 @@ import { getDashboardAccess } from "@/lib/require-right";
 export const instant = false;
 
 export default async function ReportsPage() {
+  await connection();
   const access = await getDashboardAccess();
   if (access.status === "unauthenticated") redirect("/login");
   if (access.status === "password") redirect("/login?error=setup_required");

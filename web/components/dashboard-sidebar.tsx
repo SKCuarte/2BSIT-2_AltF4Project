@@ -158,20 +158,20 @@ export function DashboardSidebar({
               >
                 {link.name}
               </summary>
+              <Link
+                href={link.href}
+                className={`um-side-link um-side-sub-link${
+                  active === link.href ? " um-side-link-active" : ""
+                }`}
+                aria-current={active === link.href ? "page" : undefined}
+              >
+                Overview
+              </Link>
               <div
                 role="group"
                 aria-label="Reports"
                 className="um-side-subnav"
               >
-                <Link
-                  href={link.href}
-                  className={`um-side-link um-side-sub-link${
-                    active === link.href ? " um-side-link-active" : ""
-                  }`}
-                  aria-current={active === link.href ? "page" : undefined}
-                >
-                  Overview
-                </Link>
                 {reports.map((report) => {
                   const href = `/dashboard/reports/${report.slug}`;
                   return (
