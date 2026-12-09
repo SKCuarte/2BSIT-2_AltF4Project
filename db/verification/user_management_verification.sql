@@ -3,7 +3,7 @@
 -- directly into a shared or production Supabase Auth schema.
 -- Supports BIGINT or UUID app_user IDs with the required role_id-based schema.
 -- This does not establish compatibility with any particular live schema.
--- Expected catalogue: 3 roles, 6 modules, 36 rights, and the module counts below.
+-- Expected catalogue: 3 roles, 7 modules, 37 rights, and the module counts below.
 -- The transaction rolls back its temporary user and permission fixtures.
 -- Identity-sequence increments are not rolled back; never use a shared database.
 BEGIN;
@@ -64,9 +64,9 @@ SELECT 'role' AS catalogue, 3 AS expected_count, COUNT(*) AS actual_count,
        COUNT(*) = 3 AS passed
 FROM public.role
 UNION ALL
-SELECT 'module', 6, COUNT(*), COUNT(*) = 6 FROM public.module
+SELECT 'module', 7, COUNT(*), COUNT(*) = 7 FROM public.module
 UNION ALL
-SELECT 'rights', 36, COUNT(*), COUNT(*) = 36 FROM public.rights;
+SELECT 'rights', 37, COUNT(*), COUNT(*) = 37 FROM public.rights;
 
 SELECT expected.module_name, actual.rights_count AS actual_count, expected.expected_count,
        actual.rights_count IS NOT DISTINCT FROM expected.expected_count AS passed
@@ -76,7 +76,8 @@ FROM (VALUES
     ('Human Resources', 10),
     ('Departments', 3),
     ('Sales', 7),
-    ('Reports', 7)
+    ('Reports', 7),
+    ('Audit Log', 1)
 ) AS expected(module_name, expected_count)
 LEFT JOIN public.v_rights_count_by_module actual USING (module_name)
 ORDER BY expected.module_name;
@@ -133,11 +134,11 @@ BEGIN
     IF (SELECT COUNT(*) FROM public.role) <> 3 THEN
         RAISE EXCEPTION 'Expected 3 roles';
     END IF;
-    IF (SELECT COUNT(*) FROM public.module) <> 6 THEN
-        RAISE EXCEPTION 'Expected 6 modules';
+    IF (SELECT COUNT(*) FROM public.module) <> 7 THEN
+        RAISE EXCEPTION 'Expected 7 modules';
     END IF;
-    IF (SELECT COUNT(*) FROM public.rights) <> 36 THEN
-        RAISE EXCEPTION 'Expected 36 rights';
+    IF (SELECT COUNT(*) FROM public.rights) <> 37 THEN
+        RAISE EXCEPTION 'Expected 37 rights';
     END IF;
     IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.app_user'::regclass)
         OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.user_permission'::regclass) THEN
@@ -288,16 +289,16 @@ BEGIN
     SELECT COUNT(*) INTO effective_count
     FROM public.v_user_effective_rights
     WHERE user_id = test_admin_id AND granted;
-    IF effective_count <> 36 OR EXISTS (
+    IF effective_count <> 37 OR EXISTS (
         SELECT 1 FROM public.user_permission WHERE user_id = test_admin_id
     ) THEN
-        RAISE EXCEPTION 'Approved Admin must receive all 36 rights implicitly without grants';
+        RAISE EXCEPTION 'Approved Admin must receive all 37 rights implicitly without grants';
     END IF;
 
     UPDATE public.app_user SET approval_status = 'Pending' WHERE id = test_admin_id;
     SELECT COUNT(*) INTO effective_count
     FROM public.v_user_effective_rights WHERE user_id = test_admin_id;
-    IF effective_count <> 36 OR EXISTS (
+    IF effective_count <> 37 OR EXISTS (
         SELECT 1 FROM public.v_user_effective_rights WHERE user_id = test_admin_id AND granted
     ) THEN
         RAISE EXCEPTION 'Pending Admin must not receive effective rights';
@@ -309,7 +310,7 @@ BEGIN
     UPDATE public.app_user SET approval_status = 'Pending' WHERE id = test_admin_id;
     SELECT COUNT(*) INTO effective_count
     FROM public.v_user_effective_rights WHERE user_id = test_admin_id;
-    IF effective_count <> 36 OR EXISTS (
+    IF effective_count <> 37 OR EXISTS (
         SELECT 1 FROM public.v_user_effective_rights WHERE user_id = test_admin_id AND granted
     ) THEN
         RAISE EXCEPTION 'Pending Superadmin must not receive effective rights';
@@ -368,14 +369,14 @@ BEGIN
     );
     SELECT COUNT(*) INTO effective_count
     FROM public.v_user_effective_rights WHERE user_id = test_admin_id AND granted;
-    IF effective_count <> 36 THEN
+    IF effective_count <> 37 THEN
         RAISE EXCEPTION 'Admin must retain implicit rights after an explicit grant';
     END IF;
     PERFORM public.manage_user_permissions_managed_roles(
         test_superadmin_id, test_admin_id, ARRAY[]::BIGINT[]
     );
     IF (SELECT COUNT(*) FROM public.v_user_effective_rights
-        WHERE user_id = test_admin_id AND granted) <> 36
+        WHERE user_id = test_admin_id AND granted) <> 37
         OR NOT EXISTS (
             SELECT 1 FROM public.user_permission
             WHERE user_id = test_admin_id AND right_id = test_right_id AND status = 'Inactive'
@@ -661,7 +662,7 @@ BEGIN
           AND permission.granted_at = original_granted_at
           AND permission.stamp LIKE 'DELETED verify.superadmin@example.invalid %'
     ) OR (SELECT COUNT(*) FROM public.v_user_effective_rights
-          WHERE user_id = test_user_id AND granted) <> 36
+          WHERE user_id = test_user_id AND granted) <> 37
       OR NOT EXISTS (
         SELECT 1 FROM public.user_permission
         WHERE user_id = test_user_id AND right_id = second_right_id
@@ -709,7 +710,7 @@ BEGIN
         SELECT 1 FROM public.user_permission
         WHERE user_id = test_user_id AND status = 'Active'
     ) OR (SELECT COUNT(*) FROM public.v_user_effective_rights
-          WHERE user_id = test_user_id AND granted) <> 36 THEN
+          WHERE user_id = test_user_id AND granted) <> 37 THEN
         RAISE EXCEPTION 'Superadmin promotion must revoke explicit grants and grant implicit rights';
     END IF;
     IF NOT public.change_managed_user_role(test_superadmin_id, test_user_id, 'Superadmin', 'User') THEN
@@ -756,8 +757,8 @@ BEGIN
     SELECT COUNT(*) INTO effective_count
     FROM public.v_user_effective_rights
     WHERE user_id = test_superadmin_id AND granted;
-    IF effective_count <> 36 THEN
-        RAISE EXCEPTION 'Superadmin should receive all 36 rights implicitly';
+    IF effective_count <> 37 THEN
+        RAISE EXCEPTION 'Superadmin should receive all 37 rights implicitly';
     END IF;
     IF EXISTS (
         SELECT 1 FROM public.user_permission
