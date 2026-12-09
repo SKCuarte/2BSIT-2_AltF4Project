@@ -10,27 +10,27 @@ Admins and Superadmins also receive a User Management shortcut; the management
 interface and Pending Approvals remain on `/dashboard/users`.
 System Settings remains restricted to Superadmins.
 
-The Customers, Products, Human Resources, Sales, and Reports pages are protected
-placeholders. They display the module description and permission labels from
-the active rights catalogue, filtered to the current user's effective rights.
-Users see only their active assignments; Admin and Superadmin permissions
-follow their existing implicit catalogue grants. Accounts without effective
-rights for a module are redirected to `/no-access`. These pages do not perform
-CRUD, sales, reporting, or other business operations. User Management remains
-the only functional business module in this sprint.
+Dashboard module pages are protected by the active role and rights catalogue.
+Permission labels are filtered to each user's effective rights. Users see
+only their active assignments; Admin and Superadmin permissions follow their
+existing implicit catalogue grants. Accounts without effective rights for a
+module are redirected to `/no-access`.
 
-Next.js Proxy checks registered dashboard and API module paths, redirecting
-denied page requests to `/no-access` and returning HTTP 403 for denied API
-requests. It fails closed for unmapped nested routes and mutations. Before
-adding business data access, apply database migration
+Dashboard pages and Sales API handlers perform their own server-side access
+checks before rendering protected content or reading/changing data. These
+routes are excluded from duplicate Proxy authorization to avoid repeating the
+same remote checks during a page transition. Other registered module API
+routes are checked by Next.js Proxy, which fails closed for unmapped nested
+routes and mutations. Before adding business data access, apply database
+migration
 `009_protect_dashboard_module_data.sql` to prevent bypassing server checks
-through Supabase's direct API. When adding an operation, explicitly map its
-route and action in `routeRequirement` and call `requireRight(module, action)`
-in the server page, route handler, or server action before reading or changing
-data. Actions are the exact active `rights.action` values; omitting the action
-checks module access only. Handle unavailable and unauthenticated results
-separately from forbidden results. Existing administrator APIs retain their own
-stricter authorization checks.
+through Supabase's direct API. For Proxy-protected operations, explicitly map
+the route and action in `routeRequirement`. Every server page, route handler,
+or server action must call `requireRight(module, action)` before reading or
+changing data. Actions are the exact active `rights.action` values; omitting
+the action checks module access only. Handle unavailable and unauthenticated
+results separately from forbidden results. Existing administrator APIs retain
+their own stricter authorization checks.
 Protected administrator APIs also reject accounts that must set a new password;
 password setup remains available through the authentication endpoints.
 Sign-in, password setup and protected access require `app_user.status = 'Active'`.
