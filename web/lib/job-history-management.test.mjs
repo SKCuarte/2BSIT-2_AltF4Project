@@ -408,7 +408,7 @@ test("Job History UI preserves the required table order and role-gated actions",
 
 test("Job History migration and isolated CI verification cover auth, history, and audit", () => {
   const migration = readFileSync(
-    new URL("../../db/migrations/046_jobhistory_management.sql", import.meta.url),
+    new URL("../../db/migrations/047_jobhistory_management.sql", import.meta.url),
     "utf8"
   );
   const verification = readFileSync(
@@ -420,7 +420,7 @@ test("Job History migration and isolated CI verification cover auth, history, an
     "utf8"
   );
   const rlsMigration = readFileSync(
-    new URL("../../db/migrations/047_lock_down_lowercase_hr_tables.sql", import.meta.url),
+    new URL("../../db/migrations/048_lock_down_lowercase_hr_tables.sql", import.meta.url),
     "utf8"
   );
   const rlsVerification = readFileSync(
