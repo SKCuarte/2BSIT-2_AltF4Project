@@ -946,7 +946,7 @@ test("Department handlers authorize independent writes and call the audited RPC"
       { role: "Admin", hasGrant: false },
       operation,
       undefined,
-      "D001"
+      "D00001"
     );
     assert.equal(response.status, 400, `${operation.action} rejects overlong codes`);
     assert.equal(rpcCalls.length, 0);

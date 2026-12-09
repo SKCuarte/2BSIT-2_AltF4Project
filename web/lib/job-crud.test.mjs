@@ -163,7 +163,7 @@ test("Job migration preserves lowercase schema, triggers, and soft-delete behavi
   assert.doesNotMatch(migration, /DROP TABLE|DROP COLUMN|TRUNCATE|DELETE FROM public\.job/i);
 
   const requiredTitleMigration = readFileSync(
-    new URL("../../db/migrations/040_job_title_required.sql", import.meta.url),
+    new URL("../../db/migrations/052_job_title_required.sql", import.meta.url),
     "utf8"
   );
   assert.match(requiredTitleMigration, /CREATE TRIGGER job_bi_require_title/);

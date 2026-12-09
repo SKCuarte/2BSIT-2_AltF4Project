@@ -98,23 +98,28 @@ test("successful login navigates to the dashboard after the response completes",
     configurable: true,
     value: { location: { assign: (path) => navigationCalls.push(["assign", path]) } },
   });
-  globalThis.fetch = async () => ({
-    ok: true,
-    json: () => {
-      events.push("response-body-read");
-      return new Promise(() => {});
-    },
+  let finishResponse;
+  globalThis.fetch = () => new Promise((resolve) => {
+    finishResponse = () => {
+      events.push("response-complete");
+      resolve({
+        ok: true,
+        json: () => {
+          events.push("response-body-read");
+          return new Promise(() => {});
+        },
+      });
+    };
   });
-  globalThis.window = {
-    location: {
-      replace: (path) => navigationCalls.push(["replace", path]),
-    },
-  };
 
   try {
     hookIndex = 0;
     const form = findForm(loaded.exports.LoginForm({}));
-    await form.props.onSubmit({ preventDefault() {} });
+    const submission = form.props.onSubmit({ preventDefault() {} });
+    assert.deepEqual(events, []);
+    assert.deepEqual(navigationCalls, []);
+    finishResponse();
+    await submission;
   } finally {
     globalThis.fetch = originalFetch;
     if (originalWindow === undefined) {
