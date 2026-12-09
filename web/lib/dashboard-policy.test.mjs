@@ -640,6 +640,27 @@ test("inactive, blocked, pending, and rejected accounts and failed lookups fail 
 
 test("Customer collection actions are mapped while nested and other writes remain guarded", () => {
   assert.deepEqual(
+    routeRequirement("/api/sales", "GET"),
+    { module: "SALES", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales", "POST"),
+    { module: "SALES", action: "ADD_SALE", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/options", "GET"),
+    { module: "SALES", action: "ADD_SALE", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/options", "POST"),
+    { module: "SALES", unsupported: true }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/options", "HEAD"),
+    { module: "SALES", action: "ADD_SALE", unsupported: false }
+  );
+
+  assert.deepEqual(
     routeRequirement("/dashboard/customers", "GET"),
     { module: "CUSTOMER", unsupported: false }
   );

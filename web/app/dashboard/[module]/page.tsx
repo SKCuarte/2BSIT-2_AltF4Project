@@ -10,6 +10,7 @@ import {
   HRSubmoduleVisitTracker,
 } from "@/components/hr-submodule-navigation";
 import { ProductList } from "@/components/product-list";
+import { SalesList } from "@/components/sales-list";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
 import {
   getAccessibleHRSubmodules,
@@ -82,6 +83,9 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
   );
   const canDeleteDepartment = permissions.some(
     (permission: { action: string }) => permission.action === "DELETE_DEPARTMENT"
+  );
+  const canAddSale = permissions.some(
+    (permission: { action: string }) => permission.action === "ADD_SALE"
   );
   const canRestoreDepartment = access.status === "ok" &&
     (access.role === "Admin" || access.role === "Superadmin");
@@ -209,6 +213,8 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
                 canRestoreDepartment={canRestoreDepartment}
               />
             </>
+          ) : entry.code === "SALES" ? (
+            <SalesList role={access.role} canAddSale={canAddSale} />
           ) : (
             <div className="dashboard-module-placeholder">
               <p>{entry.description}</p>
