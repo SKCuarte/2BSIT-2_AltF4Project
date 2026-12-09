@@ -46,7 +46,7 @@ Status definitions: **Pass** means the stated test ran successfully; **Fail** me
 | --- | --- | --- | --- |
 | JOB-LIST-01 | Load Jobs; search by ID and title; filter Active/Inactive/All. | Matching rows and filters are correct; Users see active rows only; Admins/Superadmins can inspect inactive status/stamp. | Not run in a browser/live database. |
 | JOB-CREATE-01 | Create a unique Job with a 5-character ID and 20-character title; also try 6-character ID and 21-character title. | Maximum lengths are accepted; over-limit values are rejected. | **Partial pass — unit/static tests** cover overlong ID rejection and the UI's 5/20 limits. Exact boundaries not exercised against the database. |
-| JOB-CREATE-02 | Submit a valid ID with a blank/whitespace title through the UI and direct POST/PUT. | Required title is rejected; no RPC or row is created. | **Pass — mocked API tests after this branch's fix.** POST and PUT reject blank titles before the RPC; the UI marks the title required. Migration 052 adds database-level rejection; its PR CI verification is pending. |
+| JOB-CREATE-02 | Submit a valid ID with a blank/whitespace title through the UI and direct POST/PUT. | Required title is rejected; no RPC or row is created. | **Pass — mocked API tests after this branch's fix.** POST and PUT reject blank titles before the RPC; the UI marks the title required. Migration 052 adds database-level rejection and passed PR CI verification. |
 | JOB-CREATE-03 | Create using an existing Job ID. | Duplicate is rejected; existing Job remains unchanged. | Not run against a live database. |
 | JOB-EDIT-01 | Edit the title; attempt to change the Job ID in the UI and by direct API request. | Title is updated; ID remains immutable; stamp records actor/action/time. | Not run against a live database/browser. |
 | JOB-DELETE-01 | Soft-delete a Job with no active Job History, then restore it as Admin/Superadmin. | Status and stamp update; the row is hidden from active results and reappears after restore. | Not run through `manage_job` against a live database. CI confirms trigger/schema presence only. |
@@ -63,7 +63,8 @@ Status definitions: **Pass** means the stated test ran successfully; **Fail** me
 | `npm.cmd run build` in `web/` after the PR fixes | **Pass.** Production build and TypeScript validation completed. |
 | [HOPE migrations CI run #48067215952](https://github.com/SKCuarte/2BSIT-2_AltF4Project/actions/runs/48067215952) | Pass on `main` commit `b318d1d`. Department/Job schema and trigger checks, and related-record delete checks, passed. These checks do not execute the full browser CRUD matrix or verify each RPC's stamp values. |
 | [Web smoke CI run #48067216266](https://github.com/SKCuarte/2BSIT-2_AltF4Project/actions/runs/48067216266) | Pass (4 generic smoke tests). It does not cover Department/Job CRUD. |
-| PostgreSQL migration/trigger verification for migration 052 | Not run locally; PostgreSQL client/server tools are unavailable. PR CI checks migration status and runs the database-level blank-title verification. |
+| [PR smoke CI run #48374949591](https://github.com/SKCuarte/2BSIT-2_AltF4Project/actions/runs/48374949591) | **Pass** on commit `98a4a95` (4 generic smoke tests). It does not cover Department/Job CRUD. |
+| PostgreSQL migration/trigger verification for migration 052 | **Pass — [HOPE migrations CI run #48374949467](https://github.com/SKCuarte/2BSIT-2_AltF4Project/actions/runs/48374949467)** on commit `98a4a95`. This CI job applies the migration and runs the database-level blank-title verification. |
 | Browser CRUD with authorized/unauthorized accounts and a live database | Not run. The isolated worktree has no configured test environment; the root worktree's ignored environment was not reused because its target database and account credentials were not confirmed as safe for mutation testing. |
 
 ## Mismatches fixed in this branch
@@ -74,4 +75,4 @@ Status definitions: **Pass** means the stated test ran successfully; **Fail** me
 
 ## Result and exit criteria
 
-Department/Job requirements are **not fully verified**. The implementation mismatches are fixed on this branch and the focused tests pass. The full web suite still has one unrelated existing policy-test failure; migration CI for migration 052, live browser/database CRUD, audit/stamp behavior, and guide-specific policy confirmation remain outstanding. Keep #173 open until those exit criteria are met and the final results are reviewed.
+Department/Job requirements are **not fully verified**. The implementation mismatches are fixed on this branch, focused tests pass, and migration 052 passed CI. The full web suite still has one unrelated existing policy-test failure; live browser/database CRUD, audit/stamp behavior, and guide-specific policy confirmation remain outstanding. Keep #173 open until those exit criteria are met and the final results are reviewed.
