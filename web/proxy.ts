@@ -246,11 +246,11 @@ if (!data.user || error) {
   const isUsers = pathname === "/dashboard/users" || pathname.startsWith("/dashboard/users/");
   const isJobsPage = pathname === "/dashboard/jobs";
   const isJobsApi = pathname === "/api/jobs" || pathname.startsWith("/api/jobs/");
-  const isEmployeesApi =
-    pathname === "/api/employees" || pathname.startsWith("/api/employees/");
   const isJobHistoryApi =
     pathname === "/api/job-history" ||
     pathname.startsWith("/api/job-history/");
+  const isEmployeesApi =
+    pathname === "/api/employees" || pathname.startsWith("/api/employees/");
   const isJobHistoryOptions = pathname === "/api/job-history/options";
   const isSettings = ["/dashboard/system-settings", "/api/system-settings"].some(
     (base) => pathname === base || pathname.startsWith(`${base}/`)
@@ -321,6 +321,7 @@ export const config = {
     "/api/customers/:path*",
     "/api/departments/:path*",
     "/api/jobs/:path*",
+    "/api/job-history",
     "/api/job-history/:path*",
     "/api/products/:path*",
     "/api/human-resources/:path*",

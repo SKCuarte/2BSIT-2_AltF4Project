@@ -48,7 +48,7 @@ Before applying the baseline migrations to an existing Supabase project, compare
 
 ## Create a Development Database
 
-Use the PostgreSQL administrator account only for initial setup and the optional local reset command. Create a separate `hope_app` login for the runner. Connect from a terminal:
+Use the PostgreSQL administrator account for initial setup, guarded local resets, and the full schema-migration chain; migration 016 performs a role transition that requires administrator privileges. Create a separate `hope_app` login for normal application use, and never grant it administrator privileges. Connect from a terminal:
 
 ```text
 psql -U postgres -d postgres
@@ -116,29 +116,63 @@ Expected: psql reports `CREATE ROLE`, `CREATE DATABASE`, and `GRANT`; `\password
    distinguish projects. These settings are safeguards, not proof that a target
    is non-production; verify the DEV project independently before running the
    command. `db:reset` has different guards.
+   The full migration chain includes a role transition in migration 016. For a local
+   clean rebuild, connect the migration runner as the local PostgreSQL administrator
+   (the CI workflow uses `postgres`); do not grant administrator privileges to the
+   application role. Set the local admin login temporarily as `DB_USER` and its
+   password as `DB_PASSWORD` for `npm run db:migrate`, then restore the normal app
+   credentials for application use.
    Expected: every migration file in this checkout is reported as applied and recorded in `public.schema_migrations`, in filename order.
 4. Confirm migration status:
    ```text
    npm run db:status
    ```
-   Expected: every migration file in this checkout is `APPLIED`, including `031_active_customer_product_views.sql`, `032_active_view_role_permissions.sql`, `035_employee_current_job_as_of.sql`, `036_independent_module_access.sql`, `037_department_crud_rpc.sql`, and `038_jobhistory_active_effective_date.sql`.
-5. Run repeatable seed scripts:
+   Expected after migration: every tracked migration is `APPLIED` in filename order, including `046_audit_log_query.sql`, `047_jobhistory_management.sql`, and `048_lock_down_lowercase_hr_tables.sql`.
+5. Run migration and feature verification before inserting demo seed data:
+   ```text
+   psql -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
+   ```
+   Run the full SQL verification commands in the same order as the
+   [HOPE migrations workflow](../.github/workflows/hope-migrations.yml). It prepares
+   disposable Auth and professor-schema fixtures, then verifies each feature before
+   the repeatable demo seeds are added. `hope_verification.sql` checks baseline row
+   counts and must run before `db:seed`.
+6. Run repeatable seed scripts:
    ```text
    npm run db:seed
    npm run db:seed
    ```
    Expected: each seed file runs successfully in lexical order on both executions. The seed scripts use stable keys and conflict-safe inserts so rerunning them does not create duplicates or overwrite existing sample data.
-6. Verify the fictional HR demo data:
+7. Verify repeatable seed counts and fictional HR demo data:
+   ```text
+   psql -v ON_ERROR_STOP=1 -f db/verification/seed_verification.sql
+   ```
    ```text
    psql -v ON_ERROR_STOP=1 -f db/verification/hr_demo_data_verification.sql
    ```
-   Expected: all three demo employees have active history, the effective dates are distinct per employee, the inactive history fixture is present, and no HR relationship is orphaned.
+   Expected: seed checks pass after both runs; all three demo employees have active history, the effective dates are distinct per employee, the inactive history fixture is present, and no HR relationship is orphaned.
 
 All runner commands are npm scripts and use the same syntax on Windows, macOS, and Linux. Migration files are ordered lexically, SHA-256 checked against the exact applied file, and run in individual transactions. The seed runner replays every ordered SQL seed in its own transaction, so each seed must use stable keys and idempotent inserts such as `ON CONFLICT DO NOTHING` or a deliberate upsert.
 
+### Clean local rebuild prerequisites and known gap
+
+For a complete isolated rebuild, use a new disposable local database such as
+`hope_rebuild_145_dev`; never reset a shared or Production database. After the guarded
+`db:reset`, prepare the local Auth/role stand-ins described below and run
+`psql -v ON_ERROR_STOP=1 -f db/verification/ci_professor_schema.sql` before
+`npm run db:migrate`. This tracked fixture provides the lowercase professor tables,
+audit table, and trigger prerequisites used by the later HR migrations. It is test
+scaffolding, not an applied migration or a representation of the approved Development
+audit schema. The tracked migrations and seeds alone do not currently create the live
+Development audit schema or logging triggers; report that gap separately rather than
+relying on an undocumented database object or changing audit behavior here.
+For full workflow verification, also prepare the Auth roles, functions, and disposable
+identity rows from the workflow's `Prepare local Supabase Auth reference for CI` step;
+the smaller four-user stub below is not the complete feature-test fixture.
+
 ## Local Backups and Restore
 
-The `db:backup` and `db:restore` commands require PostgreSQL's `pg_dump` and `pg_restore` client tools on `PATH`. They use the `DB_HOST`, `DB_PORT`, `DB_USER`, and `DB_PASSWORD` values from the ignored `.env`; credentials are passed to PostgreSQL through the child process environment, not command-line arguments. Both commands require `DB_ENV=development`, a database name ending in `_dev` or `_development`, and a loopback host (`localhost`, `127.0.0.1`, or `::1`). They refuse hosted, shared-pooler, and Production targets, even if a remote host is allowlisted for other development commands.
+The `db:backup` and `db:restore` commands require PostgreSQL's `pg_dump` and `pg_restore` client tools on `PATH`. They use `DB_HOST`, `DB_PORT`, `DB_USER`, and `DB_PASSWORD`; credentials are passed to PostgreSQL through the child process environment, not command-line arguments. The selected role must be able to read or restore every schema and table. A least-privilege `hope_app` role may not have access to `auth.users`; use the local PostgreSQL administrator as a temporary `DB_USER`/`DB_PASSWORD` override when needed, without changing the app's runtime credentials. Both commands require `DB_ENV=development`, a database name ending in `_dev` or `_development`, and a loopback host (`localhost`, `127.0.0.1`, or `::1`). They refuse hosted, shared-pooler, and Production targets, even if a remote host is allowlisted for other development commands.
 
 Create a timestamped custom-format archive containing the database schema and data:
 
@@ -146,7 +180,7 @@ Create a timestamped custom-format archive containing the database schema and da
 npm run db:backup
 ```
 
-The output is written under `db/backups/`, which is gitignored. The archive omits role ownership and ACL metadata so it can be restored using the configured development user; it does not contain cluster-wide roles or other databases.
+The output is written under `db/backups/`, which is gitignored. The archive omits role ownership and ACL metadata so it can be restored using the configured local administrator or another role with sufficient object-creation privileges; it does not contain cluster-wide roles or other databases.
 
 Restore requires an existing local development target, an explicit backup path, and the exact destructive confirmation `RESTORE <target-database>`:
 
@@ -154,7 +188,7 @@ Restore requires an existing local development target, an explicit backup path, 
 npm run db:restore -- --file "db/backups/hope_dev-2026-12-08T01-02-03-004Z.dump" --target hope_restore_dev --confirm "RESTORE hope_restore_dev"
 ```
 
-The restore uses `pg_restore --clean` in a single transaction, replacing objects from the archive in the selected database. It does not create or drop the database; create a disposable empty target first when you need an exact copy, or restore over a development database only after confirming the target and retaining any backup you need. Never restore into hosted/shared or Production databases.
+The restore uses `pg_restore --clean` in a single transaction, replacing objects from the archive in the selected database. It does not create or drop the database. For an exact copy, first provision a new disposable target with the guarded reset script, using a distinct `DB_NAME` (for example `hope_restore_145_dev`) and confirming `RESET hope_restore_145_dev`; then restore to that target. Never use the source database as the restore target, and never restore into hosted/shared or Production databases.
 
 ## Index Review
 
@@ -170,7 +204,7 @@ The separate active employee/effective-date index work is tracked under #135 and
 
 ## Local Supabase Auth Stub
 
-Use this only with a disposable local `hope_dev` database when reproducing migrations and verification. It creates a minimal `auth.users` reference table and API-role stand-ins; it is not a Supabase Auth service. Never create these mock identities in a hosted or Production Supabase project.
+Use this only with a disposable local development database when reproducing migrations and verification. Replace `hope_dev` in the commands below with that disposable database's name. It creates a minimal `auth.users` reference table and API-role stand-ins; it is not a Supabase Auth service. Never create these mock identities in a hosted or Production Supabase project.
 
 Connect as the local PostgreSQL administrator:
 
@@ -216,8 +250,9 @@ After migration 011, `db/verification/user_management_verification.sql` requires
 the matching verified-email fixtures above. `ON CONFLICT DO NOTHING` will not
 repair existing fixture rows; use a clean disposable database. The separate
 `db/verification/registration_email_verification.sql` is prepared for the
-disposable stub and must be run as a local database administrator. Neither
-script has been verified against a database for this change.
+disposable stub and must be run as a local database administrator. The HOPE
+migrations workflow runs both verification scripts on its disposable PostgreSQL
+test database.
 
 Migration 024 supersedes the verified-email-before-approval rule for new manual
 registrations: registration sends no Auth invitation, and the approval setup
@@ -287,7 +322,13 @@ SELECT filename, checksum, applied_at FROM public.schema_migrations ORDER BY fil
 \quit
 ```
 
-After all twenty-seven migrations are applied, the final query returns twenty-seven rows. `npm run db:status` should show each migration as `APPLIED` or `PENDING`.
+This checkout contains 48 numbered migrations, from `001_hope_base_structure.sql` through `048_lock_down_lowercase_hr_tables.sql`. After a clean rebuild, the query returns 48 rows and `npm run db:status` reports each file as `APPLIED` in filename order. Before applying migrations on an existing database, confirm that its recorded migration filenames and checksums match this checkout.
+
+### Migration filename compatibility check
+
+On 2026-12-09, a read-only inventory of all local `hope%` databases found no records for the superseded filenames `046_jobhistory_management.sql` or `047_lock_down_lowercase_hr_tables.sql`. The existing Development source `hope_smoke_dev` and its restored copy `hope_restore_145_dev` each had 18 migration records, ending at `020_active_customer_product_views.sql`. The disposable rebuild/test databases `hope_rebuild_145_dev` and `hope_test_development` each had all 48 current migrations, including `046_audit_log_query.sql`, `047_jobhistory_management.sql`, and `048_lock_down_lowercase_hr_tables.sql`. The renamed migration SQL contents are unchanged.
+
+This confirms the rename does not affect the local Development databases inspected for this task; it does not attest to databases outside this local PostgreSQL instance. The existing source's `npm run db:status` check still cannot complete because its history includes `008_audit_user_and_log.sql`, which is absent from this checkout. Before upgrading any other existing database, inspect its migration history read-only. If either superseded filename is recorded, stop and obtain a DBA-reviewed reconciliation plan tested against a separate backup copy; do not edit migration SQL or rewrite the migration ledger blindly.
 
 ## Development Reset
 

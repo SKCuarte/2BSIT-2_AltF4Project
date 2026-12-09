@@ -512,7 +512,6 @@ stamp, and audit triggers. Only `service_role` can execute the function.
 The CI-only professor schema provides a test generator and sequence for this
 pre-existing transaction-number prerequisite; migration 049 does not create or
 replace those production objects.
-
 Migration `050_sales_detail_crud.sql` adds the actor-aware
 `public.manage_sales_detail` RPC for adding, editing, and soft-deleting Sales
 Details. It validates the matching existing Sales permission, active Sale and

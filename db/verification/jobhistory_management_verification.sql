@@ -204,6 +204,12 @@ $inconsistent_state_restore_rejected$;
 DO $authorized_add_and_edit$
 DECLARE
     duplicate_rejected BOOLEAN := FALSE;
+    invalid_employee_rejected BOOLEAN := FALSE;
+    invalid_job_rejected BOOLEAN := FALSE;
+    invalid_department_rejected BOOLEAN := FALSE;
+    negative_salary_rejected BOOLEAN := FALSE;
+    excessive_salary_rejected BOOLEAN := FALSE;
+    overprecision_salary_rejected BOOLEAN := FALSE;
 BEGIN
     IF NOT public.manage_jobhistory(
         'ADD', 'E901', NULL, NULL, 'JH01', 'Z91',
@@ -247,6 +253,95 @@ BEGIN
     ) THEN
         RAISE EXCEPTION
             'ADD or EDIT did not keep Job History status and is_deleted consistent';
+    END IF;
+
+    IF NOT public.manage_jobhistory(
+        'ADD', 'E901', NULL, NULL, 'JH03', 'Z91',
+        DATE '2021-02-01', 0,
+        UUID '00000000-0000-4000-8000-000000000021'
+    ) THEN
+        RAISE EXCEPTION 'A zero Job History salary was not accepted';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.jobhistory
+        WHERE empno = 'E901'
+          AND jobcode = 'JH03'
+          AND effdate = DATE '2021-02-01'
+          AND salary = 0.00
+          AND status = 'Active'
+          AND is_deleted = FALSE
+    ) THEN
+        RAISE EXCEPTION 'A zero Job History salary was not persisted as zero';
+    END IF;
+
+    BEGIN
+        PERFORM public.manage_jobhistory(
+            'ADD', 'E999', NULL, NULL, 'JH01', 'Z91',
+            DATE '2021-03-01', 1000.00,
+            UUID '00000000-0000-4000-8000-000000000021'
+        );
+    EXCEPTION WHEN foreign_key_violation THEN
+        invalid_employee_rejected := TRUE;
+    END;
+    BEGIN
+        PERFORM public.manage_jobhistory(
+            'ADD', 'E901', NULL, NULL, 'JH99', 'Z91',
+            DATE '2021-03-02', 1000.00,
+            UUID '00000000-0000-4000-8000-000000000021'
+        );
+    EXCEPTION WHEN foreign_key_violation THEN
+        invalid_job_rejected := TRUE;
+    END;
+    BEGIN
+        PERFORM public.manage_jobhistory(
+            'ADD', 'E901', NULL, NULL, 'JH01', 'Z99',
+            DATE '2021-03-03', 1000.00,
+            UUID '00000000-0000-4000-8000-000000000021'
+        );
+    EXCEPTION WHEN foreign_key_violation THEN
+        invalid_department_rejected := TRUE;
+    END;
+    IF NOT invalid_employee_rejected
+       OR NOT invalid_job_rejected
+       OR NOT invalid_department_rejected THEN
+        RAISE EXCEPTION
+            'Job History ADD must reject invalid Employee, Job, and Department references';
+    END IF;
+
+    BEGIN
+        PERFORM public.manage_jobhistory(
+            'ADD', 'E901', NULL, NULL, 'JH01', 'Z91',
+            DATE '2021-03-04', -0.01,
+            UUID '00000000-0000-4000-8000-000000000021'
+        );
+    EXCEPTION WHEN SQLSTATE '22023' THEN
+        negative_salary_rejected := TRUE;
+    END;
+    BEGIN
+        PERFORM public.manage_jobhistory(
+            'ADD', 'E901', NULL, NULL, 'JH01', 'Z91',
+            DATE '2021-03-05', 100000000.00,
+            UUID '00000000-0000-4000-8000-000000000021'
+        );
+    EXCEPTION WHEN SQLSTATE '22023' THEN
+        excessive_salary_rejected := TRUE;
+    END;
+    BEGIN
+        PERFORM public.manage_jobhistory(
+            'ADD', 'E901', NULL, NULL, 'JH01', 'Z91',
+            DATE '2021-03-06', 1.001,
+            UUID '00000000-0000-4000-8000-000000000021'
+        );
+    EXCEPTION WHEN SQLSTATE '22023' THEN
+        overprecision_salary_rejected := TRUE;
+    END;
+    IF NOT negative_salary_rejected
+       OR NOT excessive_salary_rejected
+       OR NOT overprecision_salary_rejected THEN
+        RAISE EXCEPTION
+            'Job History ADD must reject negative, out-of-range, and overprecision salaries';
     END IF;
 
     BEGIN
