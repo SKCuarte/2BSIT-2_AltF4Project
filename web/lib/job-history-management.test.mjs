@@ -94,7 +94,8 @@ function loadCollectionRoute(access) {
     "@/lib/job-history.mjs": { findCurrentJobHistory },
     "@/lib/job-history-validation": validation,
     "@/lib/require-right": {
-      requireJobHistoryRight: async () => access,
+      requireJobHistoryRight: async (action) =>
+        typeof access === "function" ? access(action) : access,
     },
   });
 }
@@ -163,6 +164,81 @@ test("active record edits call the actor-authorized EDIT RPC with strict fields"
   assert.equal(calls[0][1].p_original_effdate, "2024-01-01");
   assert.equal(calls[0][1].p_salary, "45000.00");
   assert.equal(calls[0][1].p_actor_auth_user_id, "authenticated-actor-id");
+});
+
+test("User mutations return identifiers only, never Job History salary or rows", async () => {
+  const calls = [];
+  const route = loadItemRoute(
+    transitionAccess("User", async (...args) => {
+      calls.push(args);
+      return { data: true, error: null };
+    })
+  );
+  const context = {
+    params: Promise.resolve({
+      employeeNumber: "E001",
+      jobCode: "J001",
+      effectiveDate: "2024-01-01",
+    }),
+  };
+
+  const edited = await route.PUT(
+    request("/api/job-history/E001/J001/2024-01-01", "PUT", {
+      job_code: "J002",
+      department_code: "D001",
+      effective_date: "2024-02-01",
+      salary: "45000",
+    }),
+    context
+  );
+  assert.equal(edited.status, 200);
+  assert.deepEqual(await edited.json(), {
+    employee_number: "E001",
+    job_code: "J002",
+    effective_date: "2024-02-01",
+  });
+
+  const deleted = await route.DELETE(
+    request("/api/job-history/E001/J001/2024-01-01", "DELETE"),
+    context
+  );
+  assert.equal(deleted.status, 200);
+  assert.deepEqual(await deleted.json(), {
+    employee_number: "E001",
+    job_code: "J001",
+    effective_date: "2024-01-01",
+  });
+  assert.equal(calls.length, 2);
+});
+
+test("User without View cannot query Job History or receive salary in a GET error", async () => {
+  let historyQueries = 0;
+  const requestedActions = [];
+  const access = {
+    status: "forbidden",
+    role: "User",
+    grants: [{ module: "HR", action: "EDIT_JOB_HISTORY" }],
+    admin: {
+      from() {
+        historyQueries += 1;
+        throw new Error("History query must not run");
+      },
+    },
+  };
+  const route = loadCollectionRoute((action) => {
+    requestedActions.push(action);
+    return access;
+  });
+
+  const response = await route.GET(
+    request("/api/job-history?employee_number=E001", "GET")
+  );
+  assert.equal(response.status, 403);
+  assert.deepEqual(requestedActions, ["VIEW_JOB_HISTORY"]);
+  assert.deepEqual(await response.json(), {
+    error: "You do not have access to Job History.",
+  });
+  assert.equal(historyQueries, 0);
 });
 
 test("authorized Job History creation calls ADD and rejects invalid required fields", async () => {

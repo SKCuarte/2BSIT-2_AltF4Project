@@ -365,30 +365,41 @@ function createMutationRoute({
   };
 }
 
-function renderEmployeeList(role, stateOverrides = {}, actionProps = {}) {
+function renderEmployeeList(
+  role,
+  stateOverrides = {},
+  actionProps = {},
+  options = {}
+) {
   let stateIndex = 0;
+  const react = {
+    ...React,
+    useEffect(effect) {
+      if (options.runEffects) effect();
+    },
+    useState(initialValue) {
+      const index = stateIndex++;
+      return [
+        Object.hasOwn(stateOverrides, index)
+          ? stateOverrides[index]
+          : initialValue,
+        () => {},
+      ];
+    },
+  };
+  const jobHistoryList = options.actualJobHistory
+    ? loadModule("components/job-history-list.tsx", { react })
+    : {
+        JobHistoryList: ({ employee }) =>
+          React.createElement(
+            "section",
+            { "data-job-history-employee": employee.employee_number },
+            "Job History form"
+          ),
+      };
   const imports = {
-    react: {
-      ...React,
-      useEffect() {},
-      useState(initialValue) {
-        const index = stateIndex++;
-        return [
-          Object.hasOwn(stateOverrides, index)
-            ? stateOverrides[index]
-            : initialValue,
-          () => {},
-        ];
-      },
-    },
-    "@/components/job-history-list": {
-      JobHistoryList: ({ employee }) =>
-        React.createElement(
-          "section",
-          { "data-job-history-employee": employee.employee_number },
-          "Job History form"
-        ),
-    },
+    react,
+    "@/components/job-history-list": jobHistoryList,
   };
   const { EmployeeList } = loadModule(
     "components/employee-list.tsx",
@@ -452,6 +463,77 @@ test("Employee Actions opens Job History for the selected employee", () => {
     { 0: [employee], 4: false, 5: "" }
   );
   assert.doesNotMatch(noHistoryRight, />History<\/button>/);
+
+  const addAndEditWithoutView = renderEmployeeList(
+    "User",
+    { 0: [employee], 4: false, 5: "" },
+    { canAddJobHistory: true, canEditJobHistory: true }
+  );
+  assert.match(addAndEditWithoutView, />History<\/button>/);
+});
+
+test("User with Add and Edit but no View sees no existing history or salary", () => {
+  const employee = {
+    employee_number: "E-001",
+    first_name: "Anna",
+    last_name: "Lee",
+    gender: "F",
+    birthdate: "1990-05-12",
+    hire_date: "2020-03-01",
+    sep_date: "",
+    status: "Active",
+    is_deleted: false,
+  };
+  const historyFetches = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("/api/job-history")) historyFetches.push(url);
+    return {
+      ok: true,
+      async json() {
+        if (url.startsWith("/api/employees")) return { employees: [] };
+        const existingRecord = {
+          employee_number: "E-001",
+          job_code: "J001",
+          job: "Confidential existing job",
+          department_code: "D001",
+          department: "Confidential department",
+          effective_date: "2024-01-01",
+          salary: "98765.43",
+          status: "Active",
+          stamp: "EXISTING RECORD",
+        };
+        return {
+          records: [existingRecord],
+          current_assignment: existingRecord,
+          counts: { active: 1 },
+        };
+      },
+    };
+  };
+
+  try {
+    const historyView = renderEmployeeList(
+      "User",
+      { 14: employee },
+      {
+        canViewJobHistory: false,
+        canAddJobHistory: true,
+        canEditJobHistory: true,
+      },
+      { actualJobHistory: true, runEffects: true }
+    );
+    assert.match(historyView, /Job History is not visible/);
+    assert.match(historyView, /Add Job History/);
+    assert.doesNotMatch(
+      historyView,
+      /Confidential existing job|EXISTING RECORD|98765\.43|<th[^>]*>Salary<\/th>/
+    );
+    assert.deepEqual(historyFetches, []);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("Employee API searches employee number, first name, and last name with status filters", async () => {
