@@ -56,7 +56,7 @@ function findToggle(node, inputId) {
   return null;
 }
 
-test("successful login replaces the route once without refreshing", async () => {
+test("successful login replaces the route without waiting for the response body", async () => {
   const navigationCalls = [];
   const events = [];
   let hookIndex = 0;
@@ -99,9 +99,9 @@ test("successful login replaces the route once without refreshing", async () => 
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => ({
     ok: true,
-    json: async () => {
-      events.push("response-complete");
-      return { redirect: "/dashboard" };
+    json: () => {
+      events.push("response-body-read");
+      return new Promise(() => {});
     },
   });
 
@@ -113,7 +113,7 @@ test("successful login replaces the route once without refreshing", async () => 
     globalThis.fetch = originalFetch;
   }
 
-  assert.deepEqual(events, ["response-complete"]);
+  assert.deepEqual(events, []);
   assert.deepEqual(navigationCalls, [["replace", "/dashboard"]]);
 });
 
