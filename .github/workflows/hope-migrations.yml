@@ -240,6 +240,8 @@ jobs:
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/sales_line_amounts_verification.sql
       - name: Verify sale payment balances
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/sale_payment_balances_verification.sql
+      - name: Verify lowercase payment status synchronization
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/payment_status_verification.sql
       - name: Verify sales delete rules with details and payments
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/sales_child_delete_verification.sql
       - name: Verify employee current job as of date

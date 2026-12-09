@@ -14,6 +14,7 @@ BEGIN
         OR pg_catalog.to_regclass('public.rights') IS NULL
         OR pg_catalog.to_regclass('public.user_permission') IS NULL
         OR pg_catalog.to_regclass('public.audit_log') IS NULL
+        OR pg_catalog.to_regprocedure('public.trg_sync_hopedb_status()') IS NULL
         OR pg_catalog.to_regrole('service_role') IS NULL
         OR pg_catalog.to_regrole('anon') IS NULL
         OR pg_catalog.to_regrole('authenticated') IS NULL THEN
@@ -38,7 +39,6 @@ BEGIN
             ('payment', 'paydate'),
             ('payment', 'amount'),
             ('payment', 'transno'),
-            ('payment', 'status'),
             ('payment', 'is_deleted'),
             ('payment', 'stamp'),
             ('sales', 'transno'),
@@ -75,7 +75,6 @@ BEGIN
         'payment_aiu_audit',
         'payment_bd_block',
         'payment_biu_stamp',
-        'payment_biu_sync_status',
         'payment_bu_check'
     ]
     LOOP
@@ -111,6 +110,15 @@ BEGIN
             'Existing payment receipt numbers do not match the verified OR###### format';
     END IF;
 
+    IF EXISTS (
+        SELECT 1
+        FROM public.payment
+        WHERE is_deleted
+    ) THEN
+        RAISE EXCEPTION
+            'Payment status migration requires existing soft-deleted payments to be reconciled first';
+    END IF;
+
     SELECT COALESCE(MAX(pg_catalog.substr(orno, 3)::BIGINT), 0)
     INTO payment_id_max
     FROM public.payment;
@@ -120,6 +128,15 @@ BEGIN
     END IF;
 END;
 $preflight$;
+
+ALTER TABLE public.payment
+    ADD COLUMN status VARCHAR(8) NOT NULL DEFAULT 'Active'
+        CONSTRAINT payment_status_check
+        CHECK (status IN ('Active', 'Inactive'));
+
+CREATE TRIGGER payment_biu_sync_status
+    BEFORE INSERT OR UPDATE ON public.payment
+    FOR EACH ROW EXECUTE FUNCTION public.trg_sync_hopedb_status();
 
 ALTER TABLE public.payment ENABLE ROW LEVEL SECURITY;
 REVOKE ALL PRIVILEGES ON TABLE public.payment
