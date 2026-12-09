@@ -1,7 +1,8 @@
--- CI-only lowercase professor schema prerequisite for migrations 028-048.
+-- CI-only lowercase professor schema prerequisite for migrations 028-049.
 -- The Price History audit/status functions match verified MAIN definitions.
 -- Sample data and destructive table drops are intentionally excluded.
 -- app_user and role come from migrations.
+-- Sales numbering is a CI fixture prerequisite for migration 049.
 
 BEGIN;
 
@@ -58,6 +59,30 @@ CREATE TABLE public.sales (
     FOREIGN KEY (custno) REFERENCES public.customer,
     FOREIGN KEY (empno) REFERENCES public.employee
 );
+
+CREATE SEQUENCE public.sales_transno_seq
+    AS INTEGER
+    MINVALUE 1
+    MAXVALUE 999999
+    START WITH 1
+    NO CYCLE;
+
+CREATE FUNCTION public.next_sales_transno()
+RETURNS VARCHAR(8)
+LANGUAGE SQL
+VOLATILE
+AS $function$
+    SELECT (
+        'TR' || pg_catalog.lpad(
+            pg_catalog.nextval('public.sales_transno_seq'::pg_catalog.regclass)::TEXT,
+            6,
+            '0'
+        )
+    )::VARCHAR(8)
+$function$;
+
+REVOKE ALL PRIVILEGES ON FUNCTION public.next_sales_transno()
+    FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE TABLE public.product (
     prodcode VARCHAR(6) NOT NULL PRIMARY KEY,

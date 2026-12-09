@@ -262,6 +262,24 @@ export function canAccessModuleData(access, module, action) {
 }
 
 export function routeRequirement(pathname, method) {
+  if (pathname === "/api/sales/options") {
+    return {
+      module: "SALES",
+      ...(method === "GET" || method === "HEAD"
+        ? { action: "ADD_SALE" }
+        : {}),
+      unsupported: !["GET", "HEAD"].includes(method),
+    };
+  }
+  if (pathname === "/api/sales") {
+    const action = method === "POST" ? "ADD_SALE" : undefined;
+    return {
+      module: "SALES",
+      ...(action ? { action } : {}),
+      unsupported: !["GET", "HEAD", "POST"].includes(method),
+    };
+  }
+
   if (pathname === "/dashboard/human-resources") {
     return {
       module: "HR",

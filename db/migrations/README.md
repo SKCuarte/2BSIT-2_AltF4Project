@@ -504,3 +504,11 @@ until run against a representative database.
 Migrations are forward-only. If an applied migration needs correction, use a
 reviewed follow-up migration; recreating a disposable test database is the
 development recovery option, not a production rollback procedure.
+
+Migration `049_sales_header_create.sql` adds the server-only Sales header RPC. It
+validates the authenticated account and `SALES_ADD` permission, rechecks that the
+selected Customer and Employee are active, then uses the existing transaction-number,
+stamp, and audit triggers. Only `service_role` can execute the function.
+The CI-only professor schema provides a test generator and sequence for this
+pre-existing transaction-number prerequisite; migration 049 does not create or
+replace those production objects.

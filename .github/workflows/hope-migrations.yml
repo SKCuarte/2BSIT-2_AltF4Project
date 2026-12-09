@@ -159,6 +159,7 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 046_audit_log_query.sql'
           echo "$status" | grep -Fx 'PENDING 047_jobhistory_management.sql'
           echo "$status" | grep -Fx 'PENDING 048_lock_down_lowercase_hr_tables.sql'
+          echo "$status" | grep -Fx 'PENDING 049_sales_header_create.sql'
       - name: Apply migrations
         run: npm run db:migrate
 
@@ -214,6 +215,7 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 046_audit_log_query.sql'
           echo "$status" | grep -Fx 'APPLIED 047_jobhistory_management.sql'
           echo "$status" | grep -Fx 'APPLIED 048_lock_down_lowercase_hr_tables.sql'
+          echo "$status" | grep -Fx 'APPLIED 049_sales_header_create.sql'
       - name: Verify HOPE fixtures and constraints
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
       - name: Verify Employee field constraints and separation-date status independence
