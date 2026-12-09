@@ -324,6 +324,12 @@ SELECT filename, checksum, applied_at FROM public.schema_migrations ORDER BY fil
 
 This checkout contains 48 numbered migrations, from `001_hope_base_structure.sql` through `048_lock_down_lowercase_hr_tables.sql`. After a clean rebuild, the query returns 48 rows and `npm run db:status` reports each file as `APPLIED` in filename order. Before applying migrations on an existing database, confirm that its recorded migration filenames and checksums match this checkout.
 
+### Migration filename compatibility check
+
+On 2026-12-09, a read-only inventory of all local `hope%` databases found no records for the superseded filenames `046_jobhistory_management.sql` or `047_lock_down_lowercase_hr_tables.sql`. The existing Development source `hope_smoke_dev` and its restored copy `hope_restore_145_dev` each had 18 migration records, ending at `020_active_customer_product_views.sql`. The disposable rebuild/test databases `hope_rebuild_145_dev` and `hope_test_development` each had all 48 current migrations, including `046_audit_log_query.sql`, `047_jobhistory_management.sql`, and `048_lock_down_lowercase_hr_tables.sql`. The renamed migration SQL contents are unchanged.
+
+This confirms the rename does not affect the local Development databases inspected for this task; it does not attest to databases outside this local PostgreSQL instance. The existing source's `npm run db:status` check still cannot complete because its history includes `008_audit_user_and_log.sql`, which is absent from this checkout. Before upgrading any other existing database, inspect its migration history read-only. If either superseded filename is recorded, stop and obtain a DBA-reviewed reconciliation plan tested against a separate backup copy; do not edit migration SQL or rewrite the migration ledger blindly.
+
 ## Development Reset
 
 `npm run db:reset` is destructive and drops the configured database. It requires `DB_ENV=development`, a database name ending in `_dev` or `_development`, and an exact typed confirmation. It refuses non-local hosts unless they are explicitly listed in `DB_ALLOWED_DEV_HOSTS`; do not allowlist a production host. It also requires `DB_ADMIN_USER` and `DB_ADMIN_PASSWORD` with permission to terminate connections, drop/create the target database, and grant the app role access. After reset, rerun `npm run db:migrate` and `npm run db:seed`.
