@@ -1,75 +1,70 @@
-# Proposed Follow-up Issues
+# S4-UIX-05 Follow-up Issue Tracking
 
-This is a local review of what should be filed. No GitHub issue was created, edited, or closed during this review.
+Tracking record for the findings in the [S4-UIX-05 final UI review](../report/S4-UIX-05-Final-UI-Review.md). It replaces the earlier proposal-only list.
 
-## Do not duplicate
+Seven new issues were created in `SKCuarte/2BSIT-2_AltF4Project` and each one was read back through `gh issue view` to confirm it exists. Every new issue references #172 and PR #241 as related work; none uses a closing keyword, so merging a follow-up fix will not auto-close the parent issue. Two areas of work were already tracked and were reused instead of duplicated.
 
-| Existing issue | Covers | Action |
-| --- | --- | --- |
-| #161 — S4-DEV-08 Audit log viewer | S4-UIX-05-001 | Already tracked; blocked on implementation, not a new issue. |
-| #154–#159 — Sales and Reports | S4-UIX-05-002 | Already tracked; no duplicate needed. |
+## 1. Newly created GitHub issues
 
-## Recommended new issues
+| Issue | Covers | Priority | Title | Tracking status |
+| --- | --- | --- | --- | --- |
+| [#264](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/264) | S4-UIX-05-003 | P1 | Fix unreadable No Access page contrast | Created, open, verified |
+| [#265](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/265) | S4-UIX-05-004 | P1 | Align System Settings sidebar visibility with route access | Created, open, verified; blocked on the policy question in section 5 |
+| [#266](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/266) | S4-UIX-05-007, S4-UIX-05-012 | P2 / P3 | Standardise soft-delete terminology and inactive-tab empty states | Created, open, verified |
+| [#267](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/267) | S4-UIX-05-008 | P2 | Replace native window.confirm with the shared confirmation dialog | Created, open, verified |
+| [#268](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/268) | S4-UIX-05-009 | P2 | Improve Price History dialog dismissal, focus, and save feedback | Created, open, verified |
+| [#269](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/269) | S4-UIX-05-005, S4-UIX-05-006 | P2 | Fix footer copyright encoding and default page metadata | Created, open, verified |
+| [#270](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/270) | S4-UIX-05-010, S4-UIX-05-011 | P2 | Fix empty Employee Actions column and auth dialog initial focus | Created, open, verified |
 
-### 1. Fix unreadable No Access and dashboard error pages
+No assignee, milestone, or label was set. The repository's existing follow-up issues (#130, #129, #195) carry no labels, so this set follows the same convention rather than assigning ownership.
 
-- **Priority:** P1
-- **Problem:** `/no-access` renders `#10222e` text on a `#18252c` card. The same shell is used by the dashboard/module error states.
-- **Fix:** Set `color: var(--text)` on `.registration-page` or `.registration-card` in `web/app/globals.css`.
-- **Acceptance:** No Access heading and body text meet WCAG AA contrast at all widths; the login and no-access cards use the same text colour.
-- **Evidence:** `S4-UIX-05-003`.
+## 2. Existing issues reused
 
-### 2. Align System Settings navigation with Superadmin-only access
+| Issue | Status | Covers | Reason for reuse |
+| --- | --- | --- | --- |
+| [#161](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/161) — [S4-DEV-08] Audit log viewer for Superadmin | Open | S4-UIX-05-001 | The missing Audit Viewer is already an open developer deliverable with its own acceptance criteria. A new issue would duplicate it, so this review only records the dependency. |
+| [#154](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/154)–[#159](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/159) — Sales and Reports developer work | Open | S4-UIX-05-002 | The Sales and Reports placeholders are the current state of work already scheduled across six open issues. No duplicate was created. |
 
-- **Priority:** P1
-- **Problem:** Admins see the link but are redirected to `/no-access`.
-- **Fix:** Either hide the link from Admins or provide an Admin-visible System Settings view.
-- **Acceptance:** Every visible sidebar link opens a page the current role is allowed to use.
-- **Evidence:** `S4-UIX-05-004`.
-- **Note:** Confirm the intended policy before implementing.
+The individual Sales and Reports issues were checked and remain open: #154, #155, #156, #157, #158, and #159.
 
-### 3. Standardise soft-delete terminology
+## 3. Findings grouped into their corresponding issue
 
-- **Priority:** P2 (with a P3 copy sub-item)
-- **Problem:** "Delete" performs a reversible deactivation, and success copy mixes "deleted" and "deactivated".
-- **Fix:** Use `Deactivate`/`Restore` consistently; align confirmation and success text; make empty-state copy match the active tab.
-- **Acceptance:** Customers, Products, Departments, and Jobs use identical verbs; no success message says "deleted" for a reversible action.
-- **Evidence:** `S4-UIX-05-007`, `S4-UIX-05-012`.
+| Finding | Priority | Finding summary | Issue | Issue title | Tracking status |
+| --- | --- | --- | --- | --- | --- |
+| S4-UIX-05-001 | P0 | Superadmin Audit Viewer does not exist | #161 | [S4-DEV-08] Audit log viewer for Superadmin | Already tracked; reused |
+| S4-UIX-05-002 | P1 | Sales and Reports render only the shared placeholder | #154–#159 | Sales and Reports developer work | Already tracked; reused |
+| S4-UIX-05-003 | P1 | No Access page renders dark text on a dark card | #264 | Fix unreadable No Access page contrast | Created |
+| S4-UIX-05-004 | P1 | Admins see a System Settings link that only Superadmins may open | #265 | Align System Settings sidebar visibility with route access | Created; policy confirmation required |
+| S4-UIX-05-005 | P2 | Footer shows mojibake `Â© 2026` | #269 | Fix footer copyright encoding and default page metadata | Created |
+| S4-UIX-05-006 | P2 | Browser title and description are Next.js defaults | #269 | Fix footer copyright encoding and default page metadata | Created |
+| S4-UIX-05-007 | P2 | "Delete" is used for a reversible deactivation, with inconsistent success copy | #266 | Standardise soft-delete terminology and inactive-tab empty states | Created |
+| S4-UIX-05-008 | P2 | Destructive actions use native `window.confirm` | #267 | Replace native window.confirm with the shared confirmation dialog | Created |
+| S4-UIX-05-009 | P2 | Price History dialog lacks Escape/backdrop close, focus containment, and save feedback | #268 | Improve Price History dialog dismissal, focus, and save feedback | Created |
+| S4-UIX-05-010 | P2 | Employee list shows an Actions column with empty cells | #270 | Fix empty Employee Actions column and auth dialog initial focus | Created |
+| S4-UIX-05-011 | P2 | Auth dialog opens with focus on the Close button | #270 | Fix empty Employee Actions column and auth dialog initial focus | Created |
+| S4-UIX-05-012 | P3 | Inactive-tab empty state gives self-contradictory guidance | #266 | Standardise soft-delete terminology and inactive-tab empty states | Created |
 
-### 4. Replace native confirms with a shared confirmation dialog
+Every actionable finding now maps to an open issue. No finding was left untracked.
 
-- **Priority:** P2
-- **Problem:** Eight call sites use `window.confirm`.
-- **Fix:** Add a reusable dialog built on the existing `.um-overlay`/`.um-modal` styles, with record name, consequence, destructive primary action, and cancel.
-- **Acceptance:** No `window.confirm` remains; dialogs are keyboard-dismissible and focus-managed.
-- **Evidence:** `S4-UIX-05-008`.
+## 4. Findings intentionally not tracked
 
-### 5. Fix Price History dialog dismissal, focus, and save feedback
+None. All twelve findings are covered by the issues above. The items in section 5 are policy questions rather than defects, and the review did not treat them as work items.
 
-- **Priority:** P2
-- **Problem:** No Escape/backdrop close, no focus containment, no success message.
-- **Fix:** Reuse the User Management Escape pattern, add backdrop dismissal and a focus trap, and show a success banner after save.
-- **Acceptance:** Escape and backdrop close the dialog; focus stays inside; a successful save is announced.
-- **Evidence:** `S4-UIX-05-009`.
+## 5. Unresolved policy questions
 
-### 6. Fix landing footer encoding and page metadata
+These questions were raised in the review. They are not defects and were deliberately not turned into implementation issues, because doing so would have meant assuming a product decision.
 
-- **Priority:** P2
-- **Problem:** `Â© 2026` mojibake and `Create Next App` title/description.
-- **Fix:** Correct the copyright glyph; add root and per-page metadata.
-- **Acceptance:** Footer reads `© 2026 Hope, Inc.`; tabs show a Hope ERP title.
-- **Evidence:** `S4-UIX-05-005`, `S4-UIX-05-006`.
+1. **System Settings access for Admins.** The sidebar shows the link to Admins but the route permits Superadmins only. Should Admins see no link, or receive a defined Admin-visible settings view? This decision must be recorded on #265 before the fix is implemented.
+2. **Job Status and Stamp visibility for Users (H.1).** `job-list.tsx` shows these columns to every role, while the Employee list hides equivalent administrative columns from Users. Confirm whether this is intended.
+3. **Employee profile and job history scope (H.2).** The HR module description mentions job history management, but no profile, job-history, or salary screen exists. Confirm whether these remain in scope.
+4. **Intended System Settings content (H.3).** The page currently contains no settings UI, only an access gate. This is the same decision as question 1.
 
-### 7. Fix auth dialog initial focus and employee empty Actions column
+## 6. Issue-creation failures and local drafts
 
-- **Priority:** P2
-- **Problem:** Auth dialog focuses the Close button; Employee list shows an Actions column with no controls.
-- **Fix:** Focus the email field (or heading) on open; remove the Employee Actions column until actions exist.
-- **Acceptance:** No decorative focus ring on dialog open; no empty Actions column.
-- **Evidence:** `S4-UIX-05-011`, `S4-UIX-05-010`.
+None. All seven issues were created successfully on GitHub and their URLs were verified. No draft exists under `follow-up-issues/drafts/`, and no local file is presented as a GitHub issue.
 
-## Items that are questions, not issues
+## Verification performed
 
-- Job Status/Stamp visibility for Users (`H.1`).
-- Employee profile, job history, and salary scope (`H.2`).
-- Intended System Settings content (`H.3`).
+- Confirmations were read back with `gh issue view` for #264–#270: all are open, all have the intended title, and all reference #172 and PR #241.
+- The duplicate search covered the finding IDs, the finding titles, the affected components, and the behaviour keywords. No existing issue covered any of the seven groups.
+- #161 and #154–#159 were inspected and left untouched.

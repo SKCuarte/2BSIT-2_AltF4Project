@@ -177,7 +177,7 @@ No screenshot, annotation, or measured value in this report was fabricated.
 
 **Recommendation:** Add `color: var(--text)` to `.registration-page` (or set it on `.registration-card`). This fixes `/no-access`, `/auth/callback`, `/auth/verify-email`, and the dashboard/module error states in one change. This is a production code fix and is outside this review's allowed changes; it should be a developer follow-up.
 
-**Follow-up:** New issue recommended (see `follow-up-issues/proposed-fixes.md`), unless the team prefers to fold it into the System Settings fix.
+**Follow-up:** [#264](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/264).
 
 ---
 
@@ -198,7 +198,7 @@ No screenshot, annotation, or measured value in this report was fabricated.
 
 **Recommendation:** Gate the sidebar entry on `access.role === "Superadmin"` until an Admin-level view exists. Confirm the intended policy with the product owner; this review does not assume which side is correct.
 
-**Follow-up:** New issue recommended; pair with F-03.
+**Follow-up:** [#265](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/265); pair with F-03 (#264).
 
 ---
 
@@ -219,7 +219,7 @@ No screenshot, annotation, or measured value in this report was fabricated.
 
 **Recommendation:** Replace `Â©` with `©` (or `&copy;`). One-line fix.
 
-**Follow-up:** New issue recommended (or batch with F-06 as a metadata/branding cleanup).
+**Follow-up:** [#269](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/269) covers F-05 and F-06 together.
 
 ---
 
@@ -240,7 +240,7 @@ No screenshot, annotation, or measured value in this report was fabricated.
 
 **Recommendation:** Set a root metadata title template and per-route titles for at least the public and dashboard shells.
 
-**Follow-up:** New issue recommended (batch with F-05).
+**Follow-up:** [#269](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/269) covers F-06 and F-05 together.
 
 ---
 
@@ -265,7 +265,7 @@ No screenshot, annotation, or measured value in this report was fabricated.
 
 **Recommendation:** Standardise on `Deactivate`/`Restore` across Customers, Products, Departments, and Jobs, and update the status-tab legend accordingly.
 
-**Follow-up:** New issue recommended (copy-only, low risk).
+**Follow-up:** [#266](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/266).
 
 ---
 
@@ -286,7 +286,7 @@ No screenshot, annotation, or measured value in this report was fabricated.
 
 **Recommendation:** Introduce one reusable `ConfirmDialog` component and replace the eight call sites. This is a development task; the review records it rather than changing code.
 
-**Follow-up:** New issue recommended.
+**Follow-up:** [#267](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/267).
 
 ---
 
@@ -310,7 +310,7 @@ No screenshot, annotation, or measured value in this report was fabricated.
 
 **Recommendation:** Reuse the User Management Escape pattern, add backdrop dismissal, add a focus trap (or use the native `<dialog>` element as the landing page does), and add a success banner.
 
-**Follow-up:** New issue recommended.
+**Follow-up:** [#268](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/268).
 
 ---
 
@@ -331,7 +331,7 @@ No screenshot, annotation, or measured value in this report was fabricated.
 
 **Recommendation:** Remove the column until employee actions are implemented, or add the intended actions. Removing it is the lower-risk interim fix.
 
-**Follow-up:** New issue recommended (or fold into the HR follow-up work).
+**Follow-up:** [#270](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/270), which also covers F-11.
 
 ---
 
@@ -352,7 +352,7 @@ No screenshot, annotation, or measured value in this report was fabricated.
 
 **Recommendation:** Move the Close button after the form in DOM order, or explicitly focus the email input when the dialog opens. Keep the focus-visible ring for deliberate keyboard navigation.
 
-**Follow-up:** New issue recommended.
+**Follow-up:** [#270](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/270), which also covers F-10.
 
 ---
 
@@ -376,7 +376,7 @@ No screenshot, annotation, or measured value in this report was fabricated.
 
 **Recommendation:** Derive the empty heading/description from the status filter rather than from `hasActiveFilters`, and give Departments a filter-aware empty state.
 
-**Follow-up:** New issue recommended (batch with F-07 copy work).
+**Follow-up:** [#266](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/266) covers F-12 and F-07 together.
 
 ---
 
@@ -430,19 +430,24 @@ The page currently only gates access; no settings UI is implemented. If Admins a
 
 ## I. Follow-up issues
 
-The detailed proposal is in `follow-up-issues/proposed-fixes.md`. Summary:
+Every actionable finding is now tracked in the repository issue tracker. The table below maps each finding to its issue. The full tracking record, including verification notes and open policy questions, is in `follow-up-issues/proposed-fixes.md`.
 
-| Proposed issue | Covers | Priority |
-| --- | --- | --- |
-| Fix unreadable No Access and dashboard error pages | F-03 | P1 |
-| Align System Settings navigation with Superadmin-only access | F-04 | P1 |
-| Standardise soft-delete terminology across modules | F-07, F-12 | P2/P3 |
-| Replace native confirms with a shared confirmation dialog | F-08 | P2 |
-| Fix Price History dialog dismissal, focus, and save feedback | F-09 | P2 |
-| Fix landing footer encoding and page metadata | F-05, F-06 | P2 |
-| Fix auth dialog initial focus and employee empty Actions column | F-11, F-10 | P2 |
+| Issue | Title | Covers | Priority |
+| --- | --- | --- | --- |
+| [#264](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/264) | Fix unreadable No Access page contrast | F-03 | P1 |
+| [#265](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/265) | Align System Settings sidebar visibility with route access | F-04 | P1 |
+| [#266](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/266) | Standardise soft-delete terminology and inactive-tab empty states | F-07, F-12 | P2 / P3 |
+| [#267](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/267) | Replace native window.confirm with the shared confirmation dialog | F-08 | P2 |
+| [#268](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/268) | Improve Price History dialog dismissal, focus, and save feedback | F-09 | P2 |
+| [#269](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/269) | Fix footer copyright encoding and default page metadata | F-05, F-06 | P2 |
+| [#270](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/270) | Fix empty Employee Actions column and auth dialog initial focus | F-10, F-11 | P2 |
 
-Audit Viewer (#161) and Sales/Reports (#154–#159) are already tracked and should not be duplicated.
+Two areas were already tracked and were not duplicated:
+
+- Audit Viewer — [#161 [S4-DEV-08] Audit log viewer for Superadmin](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/161), open.
+- Sales and Reports — [#154](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/154), [#155](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/155), [#156](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/156), [#157](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/157), [#158](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/158), and [#159](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/159), all open.
+
+Each new issue references #172 and PR #241 as related work. None uses a closing keyword, so the parent issue will not be closed automatically when a follow-up fix merges. #265 deliberately leaves the Admin access policy open until the product owner confirms it.
 
 ---
 
@@ -462,6 +467,6 @@ Audit Viewer (#161) and Sales/Reports (#154–#159) are already tracked and shou
 
 The shared shell and design tokens give the product a credible, consistent visual identity. The remaining problems are not a redesign; they are a short list of targeted fixes. The highest-value work is to fix the No Access contrast bug, align the System Settings navigation with its access rule, standardise the soft-delete vocabulary, and replace the native confirms. Delivering the Audit Viewer and the Sales/Reports modules is the larger remaining scope and is already tracked separately.
 
-**Review status:** Complete for the available snapshot, with authenticated runtime verification still outstanding because no authorized test account was provided.
+**Review status:** Complete for the available snapshot, with authenticated runtime verification still outstanding because no authorized test account was provided. All twelve findings are tracked: seven new issues (#264–#270) cover the visual, copy, and interaction findings, and the Audit Viewer (#161) and Sales/Reports (#154–#159) work stays on its existing issues.
 
-**Definition-of-done remainder:** open a pull request that closes #172, obtain peer review, and merge to `main` after the P0/P1 items are scheduled or resolved.
+**Definition-of-done remainder:** PR #241 carries this review and links the follow-up issues. Obtain peer review and merge to `main` after the P0/P1 items are scheduled or resolved. The two P1 visual and navigation findings are tracked as [#264](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/264) and [#265](https://github.com/SKCuarte/2BSIT-2_AltF4Project/issues/265).
