@@ -123,7 +123,7 @@ test("Job UI uses read-only immutable code and five/20-character limits", () => 
 
 test("Job migration preserves lowercase schema, triggers, and soft-delete behavior", () => {
   const migration = readFileSync(
-    new URL("../../db/migrations/038_job_crud_rpc.sql", import.meta.url),
+    new URL("../../db/migrations/039_job_crud_rpc.sql", import.meta.url),
     "utf8"
   );
   const fixture = readFileSync(

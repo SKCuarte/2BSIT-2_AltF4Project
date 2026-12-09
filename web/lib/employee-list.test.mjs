@@ -381,6 +381,14 @@ function renderEmployeeList(role, stateOverrides = {}, actionProps = {}) {
         ];
       },
     },
+    "@/components/job-history-list": {
+      JobHistoryList: ({ employee }) =>
+        React.createElement(
+          "section",
+          { "data-job-history-employee": employee.employee_number },
+          "Job History form"
+        ),
+    },
   };
   const { EmployeeList } = loadModule(
     "components/employee-list.tsx",
@@ -410,6 +418,41 @@ function employeePayload(row) {
     is_deleted: row.is_deleted,
   };
 }
+
+test("Employee Actions opens Job History for the selected employee", () => {
+  const employee = {
+    employee_number: "E-001",
+    first_name: "Anna",
+    last_name: "Lee",
+    gender: "F",
+    birthdate: "1990-05-12",
+    hire_date: "2020-03-01",
+    sep_date: "",
+    status: "Active",
+    is_deleted: false,
+  };
+  const employeeList = renderEmployeeList(
+    "Admin",
+    { 0: [employee], 4: false, 5: "" },
+    { canViewJobHistory: true }
+  );
+  assert.match(employeeList, />History<\/button>/);
+
+  const historyView = renderEmployeeList(
+    "Admin",
+    { 14: employee },
+    { canViewJobHistory: true }
+  );
+  assert.match(historyView, /Back to Employees/);
+  assert.match(historyView, /data-job-history-employee="E-001"/);
+  assert.match(historyView, /Job History form/);
+
+  const noHistoryRight = renderEmployeeList(
+    "User",
+    { 0: [employee], 4: false, 5: "" }
+  );
+  assert.doesNotMatch(noHistoryRight, />History<\/button>/);
+});
 
 test("Employee API searches employee number, first name, and last name with status filters", async () => {
   const { route } = createRoute();

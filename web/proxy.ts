@@ -4,6 +4,7 @@ import { getAuthenticatedRedirect } from "@/lib/auth-policy.mjs";
 import { loadDashboardAccess } from "@/lib/dashboard-access.mjs";
 import { findAppUserStatusColumn } from "@/lib/role-lookup.mjs";
 import {
+  canAccessJobHistoryData,
   canAccessEmployeeData,
   canAccessJobData,
   canAccessModuleData,
@@ -232,11 +233,22 @@ if (!data.user || error) {
     request.method === "GET" &&
     (employeeDeletionFilter === "inactive" ||
       employeeDeletionFilter === "all");
+  const jobHistoryDeletionFilter =
+    request.nextUrl.searchParams.get("deletion")?.toLowerCase();
+  const isRestrictedJobHistoryList =
+    pathname === "/api/job-history" &&
+    request.method === "GET" &&
+    (jobHistoryDeletionFilter === "inactive" ||
+      jobHistoryDeletionFilter === "all");
   const isUsers = pathname === "/dashboard/users" || pathname.startsWith("/dashboard/users/");
   const isJobsPage = pathname === "/dashboard/jobs";
   const isJobsApi = pathname === "/api/jobs" || pathname.startsWith("/api/jobs/");
   const isEmployeesApi =
     pathname === "/api/employees" || pathname.startsWith("/api/employees/");
+  const isJobHistoryApi =
+    pathname === "/api/job-history" ||
+    pathname.startsWith("/api/job-history/");
+  const isJobHistoryOptions = pathname === "/api/job-history/options";
   const isSettings = ["/dashboard/system-settings", "/api/system-settings"].some(
     (base) => pathname === base || pathname.startsWith(`${base}/`)
   );
@@ -261,15 +273,23 @@ if (!data.user || error) {
         (!isRestrictedEmployeeList ||
           access.role === "Admin" ||
           access.role === "Superadmin") &&
+        (!isRestrictedJobHistoryList ||
+          access.role === "Admin" ||
+          access.role === "Superadmin") &&
         (isApi
-          ? isJobsApi || isEmployeesApi
+          ? isJobsApi || isEmployeesApi || isJobHistoryApi
             ? isEmployeesApi
               ? canAccessEmployeeData(access, requirement.action)
-              : canAccessJobData(access, requirement.action)
+              : isJobsApi
+                ? canAccessJobData(access, requirement.action)
+                : isJobHistoryOptions
+                  ? canAccessJobHistoryData(access, "ADD_JOB_HISTORY") ||
+                    canAccessJobHistoryData(access, "EDIT_JOB_HISTORY")
+                : canAccessJobHistoryData(access, requirement.action)
             : canAccessModuleData(access, requirement.module, requirement.action)
           : isJobsPage
             ? hasJobModuleAccess(access)
-            : hasRight(access, requirement.module)) :
+            : hasRight(access, requirement.module, requirement.action)) :
       isUsers ? access.role === "Superadmin" || access.role === "Admin" :
       access.role === "Superadmin"
     );
@@ -295,6 +315,7 @@ export const config = {
     "/api/customers/:path*",
     "/api/departments/:path*",
     "/api/jobs/:path*",
+    "/api/job-history/:path*",
     "/api/products/:path*",
     "/api/human-resources/:path*",
     "/api/sales/:path*",

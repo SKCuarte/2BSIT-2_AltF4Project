@@ -36,6 +36,8 @@ CREATE TABLE public.jobhistory (
     effdate DATE NOT NULL,
     salary DECIMAL(10, 2) CONSTRAINT salary_ck CHECK (salary >= 0.0),
     deptcode VARCHAR(4),
+    status VARCHAR(8) NOT NULL DEFAULT 'Active'
+        CHECK (status IN ('Active', 'Inactive')),
     PRIMARY KEY (empno, jobcode, effdate),
     FOREIGN KEY (deptcode) REFERENCES public.department
 );
@@ -392,6 +394,10 @@ CREATE TRIGGER pricehist_biu_sync_status
 
 CREATE TRIGGER job_biu_sync_status
     BEFORE INSERT OR UPDATE ON public.job
+    FOR EACH ROW EXECUTE FUNCTION public.trg_sync_hopedb_status();
+
+CREATE TRIGGER jobhistory_biu_sync_status
+    BEFORE INSERT OR UPDATE ON public.jobhistory
     FOR EACH ROW EXECUTE FUNCTION public.trg_sync_hopedb_status();
 
 CREATE TRIGGER audit_log_protect_row

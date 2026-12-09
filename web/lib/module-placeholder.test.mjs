@@ -73,6 +73,28 @@ function renderModulePage(access, slug = "sales") {
           "Job list"
         ),
     },
+    "@/components/job-history-list": {
+      JobHistoryList: ({
+        role,
+        canViewJobHistory,
+        canAddJobHistory,
+        canEditJobHistory,
+        canDeleteJobHistory,
+        canRestoreJobHistory,
+      }) =>
+        React.createElement(
+          "section",
+          {
+            "data-role": role,
+            "data-view": String(canViewJobHistory),
+            "data-add": String(canAddJobHistory),
+            "data-edit": String(canEditJobHistory),
+            "data-delete": String(canDeleteJobHistory),
+            "data-restore": String(canRestoreJobHistory),
+          },
+          "Job History list"
+        ),
+    },
     "@/components/hr-submodule-navigation": {
       HRSubmoduleRedirect: ({ authUserId, accessibleSubmodules }) =>
         React.createElement(

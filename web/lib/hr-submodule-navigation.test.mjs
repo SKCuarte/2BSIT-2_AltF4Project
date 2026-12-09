@@ -48,6 +48,7 @@ test("unknown stored slugs are ignored and cannot be saved", () => {
   assert.equal(readRememberedHRSubmodule(storage, "auth-user"), null);
   assert.equal(rememberHRSubmodule(storage, "auth-user", "hr"), false);
   assert.equal(rememberHRSubmodule(storage, "auth-user", "departments"), false);
+  assert.equal(rememberHRSubmodule(storage, "auth-user", "job-history"), false);
   assert.equal(resolveHRSubmodule("unknown", ["employees", "jobs"]), "employees");
 });
 
@@ -59,6 +60,10 @@ test("resolution defaults to Employees and falls back only to accessible submodu
   assert.equal(resolveHRSubmodule("jobs", ["employees", "jobs"]), "jobs");
   assert.equal(
     resolveHRSubmodule("departments", ["employees", "jobs"]),
+    "employees"
+  );
+  assert.equal(
+    resolveHRSubmodule("job-history", ["employees", "jobs"]),
     "employees"
   );
   assert.equal(resolveHRSubmodule("unknown", ["jobs"]), "jobs");
