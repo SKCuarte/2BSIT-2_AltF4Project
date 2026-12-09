@@ -347,6 +347,38 @@ BEGIN
         RAISE EXCEPTION 'Top Products did not enforce Top N';
     END IF;
 
+    SELECT COUNT(*) INTO report_count
+    FROM public.report_top_products(
+        admin_id, DATE '2025-08-01', DATE '2025-08-31', 10
+    );
+    IF report_count <> 0 THEN
+        RAISE EXCEPTION 'Top Products must return no rows for an empty date range';
+    END IF;
+
+    SELECT COUNT(*) INTO report_count
+    FROM public.report_top_customers(
+        admin_id, DATE '2025-08-01', DATE '2025-08-31', 10
+    );
+    IF report_count <> 0 THEN
+        RAISE EXCEPTION 'Top Customers must return no rows for an empty date range';
+    END IF;
+
+    SELECT COUNT(*) INTO report_count
+    FROM public.report_top_sales(
+        admin_id, DATE '2025-08-01', DATE '2025-08-31', 10
+    );
+    IF report_count <> 0 THEN
+        RAISE EXCEPTION 'Top Sales must return no rows for an empty date range';
+    END IF;
+
+    SELECT COUNT(*) INTO report_count
+    FROM public.report_top_sales(
+        admin_id, DATE '2025-06-15', DATE '2025-06-15', 10
+    );
+    IF report_count <> 1 THEN
+        RAISE EXCEPTION 'Top Sales must include the exact start/end date boundary';
+    END IF;
+
     SELECT * INTO result_row
     FROM public.report_top_products(
         admin_id, DATE '2025-06-01', DATE '2025-06-30', 2
