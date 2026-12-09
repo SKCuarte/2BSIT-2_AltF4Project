@@ -1,4 +1,4 @@
--- CI-only lowercase professor schema prerequisite for migrations 028-049.
+-- CI-only lowercase professor schema prerequisite for migrations 028-051.
 -- The Price History audit/status functions match verified MAIN definitions.
 -- Sample data and destructive table drops are intentionally excluded.
 -- app_user and role come from migrations.
@@ -48,7 +48,9 @@ CREATE TABLE public.customer (
     custname VARCHAR(20),
     address VARCHAR(50),
     payterm VARCHAR(3) CONSTRAINT pay_ck
-        CHECK (payterm IN ('COD', '30D', '45D'))
+        CHECK (payterm IN ('COD', '30D', '45D')),
+    status VARCHAR(8) NOT NULL DEFAULT 'Active'
+        CHECK (status IN ('Active', 'Inactive'))
 );
 
 CREATE TABLE public.sales (
