@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
 import {
+  getAccessibleReports,
   getAccessibleHRSubmodules,
   hasModuleAccess,
   MODULES,
@@ -35,6 +36,7 @@ export default async function DashboardPage() {
   const dashboardModules = MODULES.filter((module) => {
     if (module.code === "DEPARTMENT") return false;
     if (module.code === "HR") return accessibleHRSubmodules.length > 0;
+    if (module.code === "REPORTS") return getAccessibleReports(access).length > 0;
     return hasModuleAccess(access, module.code);
   });
 

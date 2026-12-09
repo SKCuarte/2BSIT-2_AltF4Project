@@ -8,6 +8,7 @@ import {
   canAccessEmployeeData,
   canAccessJobData,
   canAccessModuleData,
+  canAccessReport,
   hasJobModuleAccess,
   hasRight,
   routeRequirement,
@@ -252,6 +253,8 @@ if (!data.user || error) {
   const isEmployeesApi =
     pathname === "/api/employees" || pathname.startsWith("/api/employees/");
   const isJobHistoryOptions = pathname === "/api/job-history/options";
+  const reportSlug = pathname.match(/^\/api\/reports\/([^/]+)$/)?.[1];
+  const isReportApi = reportSlug !== undefined;
   const isSettings = ["/dashboard/system-settings", "/api/system-settings"].some(
     (base) => pathname === base || pathname.startsWith(`${base}/`)
   );
@@ -280,7 +283,9 @@ if (!data.user || error) {
           access.role === "Admin" ||
           access.role === "Superadmin") &&
         (isApi
-          ? isJobsApi || isEmployeesApi || isJobHistoryApi
+          ? isReportApi
+            ? canAccessReport(access, reportSlug)
+            : isJobsApi || isEmployeesApi || isJobHistoryApi
             ? isEmployeesApi
               ? canAccessEmployeeData(access, requirement.action)
               : isJobsApi

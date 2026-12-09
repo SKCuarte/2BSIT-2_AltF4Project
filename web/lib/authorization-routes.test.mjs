@@ -1887,6 +1887,28 @@ test("dashboard shows only authorized shortcuts and no longer renders User Manag
       id: index + 1, module_id: index + 1, action: "ADD",
       label: `Add ${module.name}`, sort_order: 1, status: "Active",
     }));
+    const reportsModuleId =
+      dashboardPolicy.MODULES.findIndex((module) => module.code === "REPORTS") + 1;
+    const hrModuleId =
+      dashboardPolicy.MODULES.findIndex((module) => module.code === "HR") + 1;
+    data.rights.push(
+      ...dashboardPolicy.REPORTS.map((report, index) => ({
+        id: 100 + index,
+        module_id: reportsModuleId,
+        action: report.action,
+        label: report.name,
+        sort_order: index + 1,
+        status: "Active",
+      })),
+      {
+        id: 110,
+        module_id: hrModuleId,
+        action: "VIEW_JOB_HISTORY",
+        label: "View Job History",
+        sort_order: 10,
+        status: "Active",
+      }
+    );
     data.user_permission = hasGrant
       ? [{ user_id: 7, right_id: 1, status: "Active" }]
       : [];
@@ -2066,6 +2088,7 @@ test("server pages render user management and approvals for administrators", asy
     "@/components/superadmin-approval-panel": { SuperadminApprovalPanel: approvalPanel },
     "@/lib/dashboard-policy.mjs": {
       MODULES: [],
+      getAccessibleReports: () => [],
       getAccessibleHRSubmodules: () => [],
       hasModuleAccess: () => false,
       hasRight: () => false,
@@ -2458,6 +2481,7 @@ test("sidebar exposes User Management only to Admin and Superadmin", () => {
     "@/components/logout-button": { LogoutButton: () => null },
     "@/lib/dashboard-policy.mjs": {
       MODULES: [],
+      getAccessibleReports: () => [],
       getAccessibleHRSubmodules: () => [],
       hasModuleAccess: () => false,
     },
@@ -2487,6 +2511,7 @@ test("sidebar falls back only when both saved name fields are unavailable", () =
     "@/components/logout-button": { LogoutButton: () => null },
     "@/lib/dashboard-policy.mjs": {
       MODULES: [],
+      getAccessibleReports: () => [],
       getAccessibleHRSubmodules: () => [],
       hasModuleAccess: () => false,
     },
@@ -2517,7 +2542,14 @@ test("Admin sidebar shows all module entries without explicit grants", () => {
     id: String(index),
     module: module.code,
     action: "VIEW",
-  }));
+  })).concat(
+    dashboardPolicy.REPORTS.map((report) => ({
+      id: report.slug,
+      module: "REPORTS",
+      action: report.action,
+    })),
+    [{ id: "job-history-view", module: "HR", action: "VIEW_JOB_HISTORY" }]
+  );
   const html = renderToStaticMarkup(DashboardSidebar({
     access: { role: "Admin", catalogue, grants: [], moduleGrants: [] }, active: "/dashboard",
   }));
@@ -2537,7 +2569,7 @@ test("Admin sidebar shows all module entries without explicit grants", () => {
     ["/dashboard/products", "Products"],
     ["/dashboard/human-resources", "Human Resources"],
     ["/dashboard/sales", "Sales"],
-    ["/dashboard/reports", "Reports"],
+    ["/dashboard/reports", "Report"],
   ]);
 
   const submoduleLinks = Array.from(nav.matchAll(
@@ -2551,6 +2583,16 @@ test("Admin sidebar shows all module entries without explicit grants", () => {
     ["/dashboard/jobs", "Jobs"],
     ["/dashboard/departments", "Departments"],
   ]);
+  const reportLinks = Array.from(nav.matchAll(
+    /<a\b([^>]*)href="(\/dashboard\/reports\/[^"]+)"([^>]*)>([^<]*)<\/a>/g
+  )).map(([, , href, , label]) => [href, label]);
+  assert.deepEqual(
+    reportLinks,
+    dashboardPolicy.REPORTS.map((report) => [
+      `/dashboard/reports/${report.slug}`,
+      report.name,
+    ])
+  );
 });
 
 test("sidebar nests only the HR submodules accessible to the User", () => {

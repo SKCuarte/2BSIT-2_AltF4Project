@@ -8,6 +8,7 @@ import {
   canAccessJobHistoryData,
   canAccessJobData,
   canAccessModuleData,
+  canAccessReport,
   hasJobModuleAccess,
 } from "@/lib/dashboard-policy.mjs";
 import { createSupabaseAdminClient, getSupabaseServerConfig } from "@/lib/supabase-admin";
@@ -42,6 +43,14 @@ export async function requireRight(module: string, action?: string) {
   const access = await getDashboardAccess(true);
   if (access.status !== "ok") return access;
   return canAccessModuleData(access, module, action) ? access : { status: "forbidden" as const };
+}
+
+export async function requireReportAccess(reportSlug: string) {
+  const access = await getDashboardAccess(true);
+  if (access.status !== "ok") return access;
+  return canAccessReport(access, reportSlug)
+    ? access
+    : { status: "forbidden" as const };
 }
 
 export async function requireJobRight(action?: "ADD_JOB" | "EDIT_JOB" | "DELETE_JOB") {

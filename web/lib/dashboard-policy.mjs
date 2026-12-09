@@ -43,6 +43,36 @@ export const HR_SUBMODULES = [
   { slug: "jobs", name: "Jobs", module: "HR" },
 ];
 
+/** @type {Array<{
+ *   slug: "product-master-list" | "active-employees" | "all-employees" |
+ *     "employee-job-history",
+ *   name: string,
+ *   action: "PRODUCT_MASTER_LIST" | "ACTIVE_EMPLOYEES" | "ALL_EMPLOYEES" |
+ *     "EMPLOYEE_JOB_HISTORY"
+ * }>} */
+export const REPORTS = [
+  {
+    slug: "product-master-list",
+    name: "Product Master List",
+    action: "PRODUCT_MASTER_LIST",
+  },
+  {
+    slug: "active-employees",
+    name: "Active Employees",
+    action: "ACTIVE_EMPLOYEES",
+  },
+  {
+    slug: "all-employees",
+    name: "All Employees",
+    action: "ALL_EMPLOYEES",
+  },
+  {
+    slug: "employee-job-history",
+    name: "Employee Job History",
+    action: "EMPLOYEE_JOB_HISTORY",
+  },
+];
+
 const DEPARTMENT_ACTIONS = [
   { action: "ADD_DEPARTMENT", label: "Add Department" },
   { action: "EDIT_DEPARTMENT", label: "Edit Department" },
@@ -129,7 +159,7 @@ export function hasJobHistoryRight(access, action) {
   )) {
     return false;
   }
-  if (access.role === "Superadmin") return true;
+  if (access.role === "Admin" || access.role === "Superadmin") return true;
   return (
     Array.isArray(access.grants) &&
     access.grants.some((right) =>
@@ -224,6 +254,15 @@ export function hasRight(access, module, action) {
   );
 }
 
+export function canAccessReport(access, slug) {
+  const report = REPORTS.find((item) => item.slug === slug);
+  return Boolean(report && hasRight(access, "REPORTS", report.action));
+}
+
+export function getAccessibleReports(access) {
+  return REPORTS.filter((report) => canAccessReport(access, report.slug));
+}
+
 export function getEffectiveModuleRights(access, module) {
   if (!MODULES.some((item) => item.code === module)) return [];
 
@@ -266,6 +305,19 @@ export function canAccessModuleData(access, module, action) {
  * @returns {{module: string, action?: string, adminOnly?: boolean, unsupported: boolean} | null}
  */
 export function routeRequirement(pathname, method) {
+  const reportRoute = pathname.match(
+    /^\/(?:dashboard|api)\/reports\/([^/]+)$/
+  );
+  if (reportRoute) {
+    const report = REPORTS.find((item) => item.slug === reportRoute[1]);
+    if (!report) return { module: "REPORTS", unsupported: true };
+    return {
+      module: "REPORTS",
+      action: report.action,
+      unsupported: !["GET", "HEAD"].includes(method),
+    };
+  }
+
   if (pathname === "/dashboard/sales/new") {
     return {
       module: "SALES",

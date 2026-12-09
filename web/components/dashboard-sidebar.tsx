@@ -1,6 +1,7 @@
 
 import Link from "next/link";
 import {
+  getAccessibleReports,
   getAccessibleHRSubmodules,
   hasModuleAccess,
   MODULES,
@@ -37,11 +38,14 @@ export function DashboardSidebar({
   ].filter(Boolean).join(" ") || "Hope, Inc. Account";
 
   const hrSubmodules = getAccessibleHRSubmodules(access);
+  const reports = getAccessibleReports(access);
   const canViewDepartments = hasModuleAccess(access, "DEPARTMENT");
   const showHRGroup = hrSubmodules.length > 0 || canViewDepartments;
   const sidebarModules = MODULES.filter((module) =>
     module.code === "HR"
       ? showHRGroup
+      : module.code === "REPORTS"
+        ? reports.length > 0
       : module.code !== "DEPARTMENT" &&
         hasModuleAccess(access, module.code)
   ).sort(
@@ -53,7 +57,7 @@ export function DashboardSidebar({
     { name: "Dashboard", href: "/dashboard" },
     ...sidebarModules.map((module) => ({
       code: module.code,
-      name: module.name,
+      name: module.code === "REPORTS" ? "Report" : module.name,
       href: `/dashboard/${module.slug}`,
     })),
     ...(access.role === "Superadmin" || access.role === "Admin"
@@ -127,6 +131,39 @@ export function DashboardSidebar({
                     Departments
                   </Link>
                 )}
+              </div>
+            </div>
+          ) : link.code === "REPORTS" ? (
+            <div className="um-side-group" key={link.href}>
+              <Link
+                href={link.href}
+                className={`um-side-link${
+                  active === link.href ? " um-side-link-active" : ""
+                }`}
+                aria-current={active === link.href ? "page" : undefined}
+              >
+                {link.name}
+              </Link>
+              <div
+                role="group"
+                aria-label="Reports"
+                className="um-side-subnav"
+              >
+                {reports.map((report) => {
+                  const href = `/dashboard/reports/${report.slug}`;
+                  return (
+                    <Link
+                      key={report.slug}
+                      href={href}
+                      className={`um-side-link um-side-sub-link${
+                        active === href ? " um-side-link-active" : ""
+                      }`}
+                      aria-current={active === href ? "page" : undefined}
+                    >
+                      {report.name}
+                    </Link>
+                  );
+                })}
               </div>
             </div>
           ) : (
