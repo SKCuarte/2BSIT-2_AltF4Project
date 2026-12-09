@@ -42,7 +42,6 @@ BEGIN
             ('payment', 'is_deleted'),
             ('payment', 'stamp'),
             ('sales', 'transno'),
-            ('sales', 'status'),
             ('sales', 'is_deleted'),
             ('app_user', 'auth_user_id'),
             ('app_user', 'email'),
@@ -119,6 +118,15 @@ BEGIN
             'Payment status migration requires existing soft-deleted payments to be reconciled first';
     END IF;
 
+    IF EXISTS (
+        SELECT 1
+        FROM public.sales
+        WHERE is_deleted
+    ) THEN
+        RAISE EXCEPTION
+            'Sales status migration requires existing soft-deleted sales to be reconciled first';
+    END IF;
+
     SELECT COALESCE(MAX(pg_catalog.substr(orno, 3)::BIGINT), 0)
     INTO payment_id_max
     FROM public.payment;
@@ -128,6 +136,15 @@ BEGIN
     END IF;
 END;
 $preflight$;
+
+ALTER TABLE public.sales
+    ADD COLUMN status VARCHAR(8) NOT NULL DEFAULT 'Active'
+        CONSTRAINT sales_status_check
+        CHECK (status IN ('Active', 'Inactive'));
+
+CREATE TRIGGER sales_biu_sync_status
+    BEFORE INSERT OR UPDATE ON public.sales
+    FOR EACH ROW EXECUTE FUNCTION public.trg_sync_hopedb_status();
 
 ALTER TABLE public.payment
     ADD COLUMN status VARCHAR(8) NOT NULL DEFAULT 'Active'
