@@ -23,7 +23,7 @@ function managementError(error: unknown, operation: PaymentOperation | "RESTORE"
     return NextResponse.json(
       {
         error:
-          "Payment management is unavailable. Ask an administrator to verify that migration 054_payment_management.sql is installed and the database API schema cache is current.",
+          "Payment management is unavailable. Ask an administrator to verify that migration 055_payment_management.sql is installed and the database API schema cache is current.",
       },
       { status: 503 }
     );

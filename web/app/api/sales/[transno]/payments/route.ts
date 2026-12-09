@@ -25,7 +25,7 @@ function paymentRpcUnavailable() {
   return NextResponse.json(
     {
       error:
-        "Payment recording is unavailable. Ask an administrator to verify that migration 052_record_payment.sql is installed and the database API schema cache is current.",
+        "Payment recording is unavailable. Ask an administrator to verify that migration 053_record_payment.sql is installed and the database API schema cache is current.",
     },
     { status: 503 }
   );

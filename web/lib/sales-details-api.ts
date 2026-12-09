@@ -206,7 +206,7 @@ function restoreError(error: unknown) {
     return NextResponse.json(
       {
         error:
-          "Sale Detail restore is unavailable. Ask an administrator to verify that migration 053_sales_restore.sql is installed and the database API schema cache is current.",
+          "Sale Detail restore is unavailable. Ask an administrator to verify that migration 054_sales_restore.sql is installed and the database API schema cache is current.",
       },
       { status: 503 }
     );

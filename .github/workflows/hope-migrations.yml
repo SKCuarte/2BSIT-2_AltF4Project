@@ -160,6 +160,12 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 047_jobhistory_management.sql'
           echo "$status" | grep -Fx 'PENDING 048_lock_down_lowercase_hr_tables.sql'
           echo "$status" | grep -Fx 'PENDING 049_sales_header_create.sql'
+          echo "$status" | grep -Fx 'PENDING 050_sales_detail_crud.sql'
+          echo "$status" | grep -Fx 'PENDING 051_sales_header_crud.sql'
+          echo "$status" | grep -Fx 'PENDING 052_job_title_required.sql'
+          echo "$status" | grep -Fx 'PENDING 053_record_payment.sql'
+          echo "$status" | grep -Fx 'PENDING 054_sales_restore.sql'
+          echo "$status" | grep -Fx 'PENDING 055_payment_management.sql'
       - name: Apply migrations
         run: npm run db:migrate
 
@@ -216,6 +222,12 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 047_jobhistory_management.sql'
           echo "$status" | grep -Fx 'APPLIED 048_lock_down_lowercase_hr_tables.sql'
           echo "$status" | grep -Fx 'APPLIED 049_sales_header_create.sql'
+          echo "$status" | grep -Fx 'APPLIED 050_sales_detail_crud.sql'
+          echo "$status" | grep -Fx 'APPLIED 051_sales_header_crud.sql'
+          echo "$status" | grep -Fx 'APPLIED 052_job_title_required.sql'
+          echo "$status" | grep -Fx 'APPLIED 053_record_payment.sql'
+          echo "$status" | grep -Fx 'APPLIED 054_sales_restore.sql'
+          echo "$status" | grep -Fx 'APPLIED 055_payment_management.sql'
       - name: Verify HOPE fixtures and constraints
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
       - name: Verify Employee field constraints and separation-date status independence

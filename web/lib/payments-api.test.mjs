@@ -205,7 +205,7 @@ test("missing payment RPC returns an actionable deployment error", async () => {
     const result = await response.json();
 
     assert.equal(response.status, 503);
-    assert.match(result.error, /migration 052_record_payment\.sql/);
+    assert.match(result.error, /migration 053_record_payment\.sql/);
     assert.match(result.error, /schema cache/);
     assert.equal(state.rpcCalls.length, 1);
   }

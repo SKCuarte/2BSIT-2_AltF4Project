@@ -158,7 +158,7 @@ test("missing management RPC reports the required migration", async () => {
   );
   const body = await response.json();
   assert.equal(response.status, 503);
-  assert.match(body.error, /migration 054_payment_management\.sql/);
+  assert.match(body.error, /migration 055_payment_management\.sql/);
   assert.match(body.error, /schema cache/);
 });
 

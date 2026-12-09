@@ -338,7 +338,7 @@ test("Missing payment RPC error is visible inside the modal", async () => {
   const previousWindow = globalThis.window;
   const previousFetch = globalThis.fetch;
   const message =
-    "Payment recording is unavailable. Ask an administrator to verify that migration 052_record_payment.sql is installed and the database API schema cache is current.";
+    "Payment recording is unavailable. Ask an administrator to verify that migration 053_record_payment.sql is installed and the database API schema cache is current.";
   globalThis.window = {
     crypto: { randomUUID: () => "00000000-0000-4000-8000-000000000099" },
   };
