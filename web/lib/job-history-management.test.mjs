@@ -446,10 +446,10 @@ test("Job History migration and isolated CI verification cover auth, history, an
   assert.match(verification, /JOBHISTORY_EDIT/);
   assert.match(verification, /JOBHISTORY_DELETE/);
   assert.match(migration, /Only administrators can restore Job History/);
-  assert.match(verification, /action_by = 'verify\.employee\.admin@example\.invalid'/);
+  assert.match(verification, /action_by = 'emp\.admin@ci\.invalid'/);
   assert.match(verification, /ROLLBACK;/);
-  assert.match(workflow, /PENDING 046_jobhistory_management\.sql/);
-  assert.match(workflow, /APPLIED 046_jobhistory_management\.sql/);
+  assert.match(workflow, /PENDING 047_jobhistory_management\.sql/);
+  assert.match(workflow, /APPLIED 047_jobhistory_management\.sql/);
   assert.match(workflow, /db\/verification\/jobhistory_management_verification\.sql/);
   assert.match(rlsMigration, /ALTER TABLE public\.employee ENABLE ROW LEVEL SECURITY/);
   assert.match(rlsMigration, /ALTER TABLE public\.department ENABLE ROW LEVEL SECURITY/);
@@ -461,8 +461,8 @@ test("Job History migration and isolated CI verification cover auth, history, an
   assert.match(rlsVerification, /has_table_privilege/);
   assert.match(rlsVerification, /has_function_privilege/);
   assert.match(rlsVerification, /ROLLBACK;/);
-  assert.match(workflow, /PENDING 047_lock_down_lowercase_hr_tables\.sql/);
-  assert.match(workflow, /APPLIED 047_lock_down_lowercase_hr_tables\.sql/);
+  assert.match(workflow, /PENDING 048_lock_down_lowercase_hr_tables\.sql/);
+  assert.match(workflow, /APPLIED 048_lock_down_lowercase_hr_tables\.sql/);
   assert.match(workflow, /db\/verification\/lowercase_hr_rls_verification\.sql/);
   for (const existingHrVerification of [
     "employee_soft_delete_restore_verification.sql",

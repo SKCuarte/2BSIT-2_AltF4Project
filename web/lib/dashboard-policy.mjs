@@ -120,13 +120,16 @@ export function canAccessEmployeeData(access, action) {
 }
 
 export function hasJobHistoryRight(access, action) {
-  if (action === undefined) {
-    return JOB_HISTORY_ACTIONS.some((right) =>
-      hasJobHistoryRight(access, right.action)
-    );
+  if (action === undefined) return hasJobModuleAccess(access);
+  if (!JOB_HISTORY_ACTIONS.some((right) => right.action === action)) {
+    return false;
   }
-  if (!JOB_HISTORY_ACTIONS.some((right) => right.action === action)) return false;
-  if (access.role === "Superadmin" || access.role === "Admin") return true;
+  if (!access.catalogue?.some((right) =>
+    right.module === "HR" && right.action === action
+  )) {
+    return false;
+  }
+  if (access.role === "Superadmin") return true;
   return (
     Array.isArray(access.grants) &&
     access.grants.some((right) =>
@@ -138,8 +141,8 @@ export function hasJobHistoryRight(access, action) {
 export function canAccessJobHistoryData(access, action) {
   if (access.status && access.status !== "ok") return false;
   return action === undefined
-    ? hasJobHistoryRight(access)
-    : hasJobHistoryRight(access, action);
+    ? hasJobModuleAccess(access)
+    : hasJobModuleAccess(access) && hasJobHistoryRight(access, action);
 }
 
 export function getHRSubmodule(slug) {
@@ -369,6 +372,22 @@ export function routeRequirement(pathname, method) {
         adminOnly: true,
         unsupported: false,
       };
+    }
+    return { module: "HR", unsupported: true };
+  }
+
+  if (pathname === "/api/job-history" || /^\/api\/job-history\/[^/]+/.test(pathname)) {
+    if (method === "GET" || method === "HEAD") {
+      return { module: "HR", action: "VIEW_JOB_HISTORY", unsupported: false };
+    }
+    if (method === "POST") {
+      return { module: "HR", action: "ADD_JOB_HISTORY", unsupported: false };
+    }
+    if (method === "PUT") {
+      return { module: "HR", action: "EDIT_JOB_HISTORY", unsupported: false };
+    }
+    if (method === "DELETE" || method === "PATCH") {
+      return { module: "HR", action: "DELETE_JOB_HISTORY", unsupported: false };
     }
     return { module: "HR", unsupported: true };
   }
