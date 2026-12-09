@@ -119,6 +119,11 @@ Configure the deployed origin and authentication callback URLs in Supabase
 Auth. See [`web/README.md`](web/README.md) for the detailed deployment,
 registration, recovery, email, and authorization requirements.
 
+The public homepage has search metadata and is listed in the generated sitemap.
+Authenticated and other non-homepage routes inherit `noindex`; the sitemap is
+limited to public content. After deployment, add the site to Google Search
+Console and submit `/sitemap.xml` to request crawling.
+
 ## Project documentation
 
 - [`web/README.md`](web/README.md) — website behavior, configuration, and
