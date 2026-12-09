@@ -1,4 +1,4 @@
--- CI-only lowercase professor schema prerequisite for migrations 028-042.
+-- CI-only lowercase professor schema prerequisite for migrations 028-048.
 -- The Price History audit/status functions match verified MAIN definitions.
 -- Sample data and destructive table drops are intentionally excluded.
 -- app_user and role come from migrations.

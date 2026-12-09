@@ -211,7 +211,7 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 043_sales_line_amounts.sql'
           echo "$status" | grep -Fx 'APPLIED 044_sale_payment_balances.sql'
           echo "$status" | grep -Fx 'APPLIED 045_report_queries.sql'
-  echo "$status" | grep -Fx 'APPLIED 046_audit_log_query.sql'
+          echo "$status" | grep -Fx 'APPLIED 046_audit_log_query.sql'
           echo "$status" | grep -Fx 'APPLIED 047_jobhistory_management.sql'
           echo "$status" | grep -Fx 'APPLIED 048_lock_down_lowercase_hr_tables.sql'
       - name: Verify HOPE fixtures and constraints

@@ -106,6 +106,14 @@ CI professor fixture uses `audit_id`, `action_by`, and `action_at`. The function
 explicitly maps each supported schema and fails on any other shape rather than treating
 the identifiers as interchangeable.
 
+The base migration chain does not create the approved Development `audit_log` table or
+its logging triggers. `db/verification/ci_professor_schema.sql` supplies a different,
+CI-only lowercase professor schema and audit fixture so migrations and verification can
+run in isolation; it is not a Development schema migration. A clean rebuild using that
+fixture verifies the tracked code against the fixture, not the live Development audit
+DDL or logging behavior. Track any missing audit schema/logging as a separate DBA review;
+do not add or alter audit objects in this query/rebuild task.
+
 The function accepts optional, parameterized start/end dates, table, action, and actor
 filters. Date bounds are inclusive calendar dates in `Asia/Kuala_Lumpur`; NULL means
 unbounded. Results are ordered by the actual timestamp descending, then the actual
@@ -152,7 +160,7 @@ baseline contains no such conflicts. `db/verification/jobhistory_active_effectiv
 checks duplicate rejection, different-employee allowance, inactive-date reuse, and the
 unchanged primary-key behavior inside a rolled-back transaction.
 
-Migration `046_jobhistory_management.sql` adds the guarded Job History management RPC
+Migration `047_jobhistory_management.sql` adds the guarded Job History management RPC
 for the lowercase professor `public.jobhistory` schema; it does not change the separate
 uppercase `public."JOBHISTORY"` implementation. It reuses the existing audit, stamp,
 and hard-delete triggers, keeps records through `is_deleted`, restricts restore to
@@ -163,7 +171,7 @@ triggers, permissions, and conflicting data before adding the index. The rollbac
 `db/verification/jobhistory_management_verification.sql` runs in the isolated CI database
 and verifies mutations, authorization, duplicate protection, actor stamps, and audit rows.
 
-Migration `047_lock_down_lowercase_hr_tables.sql` enables RLS and removes direct
+Migration `048_lock_down_lowercase_hr_tables.sql` enables RLS and removes direct
 `PUBLIC`, `anon`, and `authenticated` table privileges from the lowercase Employee,
 Department, Job, and Job History tables. It explicitly preserves `service_role` table
 access and adds no RLS policies. Application access continues through server-side APIs
