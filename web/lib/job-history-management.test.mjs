@@ -100,6 +100,64 @@ function loadCollectionRoute(access) {
   });
 }
 
+function historyReadAccess(role, historyRows) {
+  const rowsByTable = {
+    jobhistory: historyRows,
+    job: [
+      { jobcode: "JH01", jobdesc: "Job One" },
+      { jobcode: "JH02", jobdesc: "Job Two" },
+      { jobcode: "JH03", jobdesc: "Job Three" },
+    ],
+    department: [{ deptcode: "D001", deptname: "Department One" }],
+  };
+  return {
+    status: "ok",
+    role,
+    authUserId: "authenticated-actor-id",
+    admin: {
+      from(table) {
+        const filters = [];
+        const orders = [];
+        const inclusions = [];
+        const query = {
+          select() {
+            return this;
+          },
+          eq(column, value) {
+            filters.push([column, value]);
+            return this;
+          },
+          in(column, values) {
+            inclusions.push([column, values]);
+            return this;
+          },
+          order(column, options) {
+            orders.push([column, options.ascending !== false]);
+            return this;
+          },
+          then(resolve, reject) {
+            let data = (rowsByTable[table] ?? []).filter((row) =>
+              filters.every(([column, value]) => row[column] === value)
+            ).filter((row) =>
+              inclusions.every(([column, values]) => values.includes(row[column]))
+            );
+            for (const [column, ascending] of [...orders].reverse()) {
+              data = [...data].sort((left, right) => {
+                const result = String(left[column]).localeCompare(
+                  String(right[column])
+                );
+                return ascending ? result : -result;
+              });
+            }
+            return Promise.resolve({ data, error: null }).then(resolve, reject);
+          },
+        };
+        return query;
+      },
+    },
+  };
+}
+
 test("Job History field validation follows the professor schema limits", () => {
   assert.equal(normalizeJobHistoryCode(" J001 "), "J001");
   assert.equal(normalizeJobHistoryCode("123456"), null);
@@ -110,6 +168,36 @@ test("Job History field validation follows the professor schema limits", () => {
   assert.equal(parseJobHistorySalary("-1"), null);
   assert.equal(parseJobHistorySalary("100000000"), null);
   assert.equal(parseJobHistorySalary("1.234"), null);
+});
+
+test("Job History API accepts zero salary and rejects invalid salary values", async () => {
+  const calls = [];
+  const route = loadCollectionRoute(
+    transitionAccess("User", async (...args) => {
+      calls.push(args);
+      return { data: true, error: null };
+    })
+  );
+  const validFields = {
+    employee_number: "E001",
+    job_code: "J001",
+    department_code: "D001",
+    effective_date: "2024-01-01",
+  };
+
+  for (const salary of ["", "-0.01", "100000000", "1.234"]) {
+    const response = await route.POST(
+      request("/api/job-history", "POST", { ...validFields, salary })
+    );
+    assert.equal(response.status, 400, `salary ${JSON.stringify(salary)}`);
+    assert.equal(calls.length, 0);
+  }
+
+  const zeroSalary = await route.POST(
+    request("/api/job-history", "POST", { ...validFields, salary: "0" })
+  );
+  assert.equal(zeroSalary.status, 201);
+  assert.equal(calls[0][1].p_salary, "0.00");
 });
 
 test("future and deleted rows cannot become the current Job History assignment", () => {
@@ -128,6 +216,72 @@ test("future and deleted rows cannot become the current Job History assignment",
     "2025-01-01"
   );
   assert.equal(result.job_code, "J002");
+});
+
+test("Job History API orders the timeline newest-first and selects the current eligible assignment", async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const route = loadCollectionRoute(
+    historyReadAccess("Admin", [
+      {
+        empno: "E001",
+        jobcode: "JH02",
+        effdate: "2030-01-01",
+        salary: "2000",
+        deptcode: "D001",
+        is_deleted: false,
+        stamp: "CREATED admin 2024-01-01 9:00 AM",
+      },
+      {
+        empno: "E001",
+        jobcode: "JH03",
+        effdate: "2031-01-01",
+        salary: "3000",
+        deptcode: "D001",
+        is_deleted: true,
+        stamp: "DELETE admin 2024-01-01 9:00 AM",
+      },
+      {
+        empno: "E001",
+        jobcode: "JH01",
+        effdate: today,
+        salary: "1000",
+        deptcode: "D001",
+        is_deleted: false,
+        stamp: "CREATED admin 2024-01-01 9:00 AM",
+      },
+      {
+        empno: "E001",
+        jobcode: "JH02",
+        effdate: "2025-01-01",
+        salary: "1500",
+        deptcode: "D001",
+        is_deleted: false,
+        stamp: "CREATED admin 2024-01-01 9:00 AM",
+      },
+      {
+        empno: "E001",
+        jobcode: "JH01",
+        effdate: "2020-01-01",
+        salary: "500",
+        deptcode: "D001",
+        is_deleted: false,
+        stamp: "CREATED admin 2024-01-01 9:00 AM",
+      },
+    ])
+  );
+
+  const response = await route.GET(
+    request("/api/job-history?employee_number=E001&deletion=all", "GET")
+  );
+  const result = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(
+    result.records.map((record) => record.effective_date),
+    ["2031-01-01", "2030-01-01", today, "2025-01-01", "2020-01-01"]
+  );
+  assert.equal(result.current_assignment.effective_date, today);
+  assert.equal(result.current_assignment.job_code, "JH01");
 });
 
 test("active record edits call the actor-authorized EDIT RPC with strict fields", async () => {
@@ -275,6 +429,28 @@ test("authorized Job History creation calls ADD and rejects invalid required fie
   assert.equal(calls[0][1].p_action, "ADD");
   assert.equal(calls[0][1].p_empno, "E001");
   assert.equal(calls[0][1].p_actor_auth_user_id, "authenticated-actor-id");
+});
+
+test("Job History API reports invalid Employee, Job, and Department references", async () => {
+  const route = loadCollectionRoute(
+    transitionAccess("Admin", async () => ({
+      data: null,
+      error: { code: "23503" },
+    }))
+  );
+  const response = await route.POST(
+    request("/api/job-history", "POST", {
+      employee_number: "E999",
+      job_code: "JH99",
+      department_code: "D999",
+      effective_date: "2024-01-01",
+      salary: "1000",
+    })
+  );
+  const result = await response.json();
+
+  assert.equal(response.status, 409);
+  assert.match(result.error, /active Employee, Job, and Department/);
 });
 
 test("delete and restore use soft-delete RPC actions; Users cannot restore", async () => {
