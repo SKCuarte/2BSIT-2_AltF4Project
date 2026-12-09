@@ -20,6 +20,14 @@ keeps `app_user.employee_id` optional with `ON DELETE SET NULL`, without weakeni
 using disposable fixtures that are rolled back. No new schema migration is needed
 because the existing forward migrations already enforce the required behavior.
 
+Migration `001_hope_base_structure.sql` also gives both `SALESDETAIL.sale_id` and
+`PAYMENT.sale_id` `ON DELETE RESTRICT` references to `SALES.sale_id`. Child status
+does not change those references: inactive detail and payment rows remain history and
+still block physical sale deletion. Setting the sale to `Inactive` preserves its linked
+rows. Run `db/verification/sales_child_delete_verification.sql` to verify these rules
+with rollback-only fixtures. No schema migration is needed because the current
+Development schema and migration chain already enforce them.
+
 Migration `003_user_management.sql` already defines `app_user.employee_id` as the
 canonical optional one-to-one employee link: it is nullable, references
 `public."EMPLOYEE"(employee_id)`, and is unique across `app_user` rows. Migration 004's
