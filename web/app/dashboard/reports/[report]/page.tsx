@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { connection } from "next/server";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
 import { ReportViewer } from "@/components/report-viewer";
 import { canAccessReport, REPORTS } from "@/lib/dashboard-policy.mjs";
@@ -11,6 +12,7 @@ export default async function ReportPage({
 }: {
   params: Promise<{ report: string }>;
 }) {
+  await connection();
   const { report: slug } = await params;
   const report = REPORTS.find((item) => item.slug === slug);
   if (!report) notFound();
@@ -43,13 +45,13 @@ export default async function ReportPage({
       />
       <div className="um-main">
         <header className="um-topbar">
-          <h1>Reports</h1>
+          <h1>{report.name}</h1>
           <span className="um-role-badge" data-role={access.role}>
             {access.role}
           </span>
         </header>
         <div className="um-content">
-          <ReportViewer report={report.slug} />
+          <ReportViewer key={report.slug} report={report.slug} />
         </div>
       </div>
     </main>

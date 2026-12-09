@@ -2626,6 +2626,53 @@ test("Admin sidebar shows all module entries without explicit grants", () => {
   );
 });
 
+test("report detail routes remount their viewer and identify the selected report", async () => {
+  const React = require("react");
+  const calls = [];
+  const imports = fixture().imports;
+  imports["next/server"] = {
+    ...imports["next/server"],
+    connection: async () => { calls.push("connection"); },
+  };
+  imports["next/navigation"] = {
+    notFound: () => { throw new Error("not-found"); },
+    redirect: (path) => { throw new Error(`redirect:${path}`); },
+  };
+  imports["@/lib/dashboard-policy.mjs"] = {
+    ...dashboardPolicy,
+    canAccessReport: () => true,
+  };
+  imports["@/lib/require-right"] = {
+    getDashboardAccess: async () => {
+      calls.push("authorization");
+      return { status: "ok", role: "Admin" };
+    },
+  };
+  imports["@/components/dashboard-sidebar"] = { DashboardSidebar: () => null };
+  imports["@/components/report-viewer"] = {
+    ReportViewer: ({ report }) =>
+      React.createElement("span", { "data-report": report }),
+  };
+
+  const page = loadRoute("app/dashboard/reports/[report]/page.tsx", imports).default;
+  for (const report of dashboardPolicy.REPORTS) {
+    const tree = await page({ params: Promise.resolve({ report: report.slug }) });
+    assert.deepEqual(calls.splice(0), ["connection", "authorization"]);
+    const viewer = tree.props.children[1].props.children[1].props.children;
+    assert.equal(viewer.key, report.slug);
+    assert.equal(viewer.props.report, report.slug);
+    assert.ok(renderToStaticMarkup(tree).includes(`<h1>${report.name}</h1>`));
+  }
+
+  imports["@/lib/dashboard-policy.mjs"] = {
+    ...dashboardPolicy,
+    getAccessibleReports: () => dashboardPolicy.REPORTS,
+  };
+  imports["@/components/module-overview"] = { ModuleOverview: () => null };
+  await loadRoute("app/dashboard/reports/page.tsx", imports).default();
+  assert.deepEqual(calls, ["connection", "authorization"]);
+});
+
 test("sidebar nests only the HR submodules accessible to the User", () => {
   const React = require("react");
   const imports = {
