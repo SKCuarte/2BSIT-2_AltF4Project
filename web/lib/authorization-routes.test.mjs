@@ -346,6 +346,89 @@ test("module API proxy checks authenticated roles, grants, account state, and ma
   }
 });
 
+test("Sales transaction and payment routes enforce existing Proxy rights", async (t) => {
+  const cases = [
+    ["Admin can view transaction details implicitly", { role: "Admin", includeSales: true, hasGrant: false }, "/dashboard/sales/TR000001", "GET", 200],
+    ["Superadmin can view transaction details implicitly", { role: "Superadmin", includeSales: true, hasGrant: false }, "/dashboard/sales/TR000001", "GET", 200],
+    ["User with View Sale Detail can view transaction details", { includeSales: true, grantActions: ["SALES_VIEW"] }, "/dashboard/sales/TR000001", "GET", 200],
+    ["User without View Sale Detail cannot view transaction details", { includeSales: true, grantActions: ["SALES_EDIT"] }, "/dashboard/sales/TR000001", "GET", 307],
+    ["Admin can read payment history implicitly", { role: "Admin", includeSales: true, hasGrant: false }, "/api/sales/TR000001/payments", "GET", 200],
+    ["Superadmin can read payment history implicitly", { role: "Superadmin", includeSales: true, hasGrant: false }, "/api/sales/TR000001/payments", "GET", 200],
+    ["User with View Sale Detail can read payment history", { includeSales: true, grantActions: ["SALES_VIEW"] }, "/api/sales/TR000001/payments", "GET", 200],
+    ["User without View Sale Detail cannot read payment history", { includeSales: true, grantActions: ["SALES_EDIT"] }, "/api/sales/TR000001/payments", "GET", 403],
+    ["Admin can record a payment", { role: "Admin", includeSales: true, hasGrant: false }, "/api/sales/TR000001/payments", "POST", 200],
+    ["Superadmin can record a payment", { role: "Superadmin", includeSales: true, hasGrant: false }, "/api/sales/TR000001/payments", "POST", 200],
+    ["User with View Sale Detail cannot record a payment", { includeSales: true, grantActions: ["SALES_VIEW"] }, "/api/sales/TR000001/payments", "POST", 403],
+    ["Admin can edit a payment", { role: "Admin", includeSales: true, hasGrant: false }, "/api/sales/TR000001/payments/OR000001", "PUT", 200],
+    ["Superadmin can edit a payment", { role: "Superadmin", includeSales: true, hasGrant: false }, "/api/sales/TR000001/payments/OR000001", "PUT", 200],
+    ["User with View Sale Detail cannot edit a payment", { includeSales: true, grantActions: ["SALES_VIEW"] }, "/api/sales/TR000001/payments/OR000001", "PUT", 403],
+    ["Admin can delete a payment", { role: "Admin", includeSales: true, hasGrant: false }, "/api/sales/TR000001/payments/OR000001", "DELETE", 200],
+    ["Superadmin can delete a payment", { role: "Superadmin", includeSales: true, hasGrant: false }, "/api/sales/TR000001/payments/OR000001", "DELETE", 200],
+    ["User with View Sale Detail cannot delete a payment", { includeSales: true, grantActions: ["SALES_VIEW"] }, "/api/sales/TR000001/payments/OR000001", "DELETE", 403],
+    ["Admin can restore a payment", { role: "Admin", includeSales: true, hasGrant: false }, "/api/sales/TR000001/payments/OR000001", "PATCH", 200],
+    ["Superadmin can restore a payment", { role: "Superadmin", includeSales: true, hasGrant: false }, "/api/sales/TR000001/payments/OR000001", "PATCH", 200],
+    ["User with View Sale Detail cannot restore a payment", { includeSales: true, grantActions: ["SALES_VIEW"] }, "/api/sales/TR000001/payments/OR000001", "PATCH", 403],
+    ["Unsupported nested payment methods remain blocked", { role: "Admin", includeSales: true, hasGrant: false }, "/api/sales/TR000001/payments/OR000001", "GET", 403],
+  ];
+
+  for (const [label, options, path, method, expected] of cases) {
+    await t.test(label, async () => {
+      const { imports } = fixture(options);
+      const { proxy } = loadRoute("proxy.ts", imports);
+      const response = await proxy(request(path, method));
+      assert.equal(response.status, expected);
+      if (expected === 200) {
+        assert.equal(response.headers.get("x-middleware-next"), "1");
+      } else if (method === "GET" && !path.startsWith("/api/")) {
+        assert.equal(
+          new URL(response.headers.get("location")).pathname,
+          "/no-access"
+        );
+      }
+    });
+  }
+});
+
+test("Sales restore routes require existing Delete rights and administrator roles", async (t) => {
+  const cases = [
+    { role: "Admin", method: "PATCH", path: "/api/sales/TR000001", expected: 200 },
+    { role: "Superadmin", method: "PATCH", path: "/api/sales/TR000001", expected: 200 },
+    { role: "User", grantActions: ["SALES_DELETE"], method: "PATCH", path: "/api/sales/TR000001", expected: 403 },
+    { role: "Admin", method: "PATCH", path: "/api/sales/TR000001/details/P-001", expected: 200 },
+    { role: "Superadmin", method: "PATCH", path: "/api/sales/TR000001/details/P-001", expected: 200 },
+    { role: "User", method: "PATCH", path: "/api/sales/TR000001/details/P-001", expected: 403 },
+    { role: "User", method: "DELETE", path: "/api/sales/TR000001/details/P-001", expected: 200 },
+  ];
+
+  for (const { expected, ...options } of cases) {
+    await t.test(`${options.role} ${options.method} ${options.path}`, async () => {
+      const { imports, data } = fixture({
+        includeSales: true,
+        ...options,
+      });
+      data.rights.push({
+        id: 21,
+        module_id: 5,
+        action: "DELETE_SALE_DETAIL",
+        label: "Delete Sale Detail",
+        sort_order: 5,
+        status: "Active",
+      });
+      if (options.role === "User" && options.method === "DELETE") {
+        data.user_permission.push({
+          user_id: 7,
+          right_id: 21,
+          status: "Active",
+        });
+      }
+
+      const { proxy } = loadRoute("proxy.ts", imports);
+      const response = await proxy(request(options.path, options.method));
+      assert.equal(response.status, expected);
+    });
+  }
+});
+
 test("HR navigation routes require HR access and Department remains independent in the proxy", async (t) => {
   const cases = [
     ["HR-only access allows Employees", { includeHR: true, includeDepartment: true, hasGrant: false, moduleGrants: ["HR"] }, "/dashboard/employees", 200],

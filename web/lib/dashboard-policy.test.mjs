@@ -686,6 +686,18 @@ test("Customer collection actions are mapped while nested and other writes remai
     { module: "SALES", action: "EDIT_SALE", unsupported: false }
   );
   assert.deepEqual(
+    routeRequirement("/dashboard/sales/TR000001", "GET"),
+    { module: "SALES", action: "VIEW_SALE_DETAIL", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/dashboard/sales/TR000001", "HEAD"),
+    { module: "SALES", action: "VIEW_SALE_DETAIL", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/dashboard/sales/TR000001", "POST"),
+    { module: "SALES", action: "VIEW_SALE_DETAIL", unsupported: true }
+  );
+  assert.deepEqual(
     routeRequirement("/api/sales", "GET"),
     { module: "SALES", unsupported: false }
   );
@@ -718,8 +730,70 @@ test("Customer collection actions are mapped while nested and other writes remai
     { module: "SALES", action: "DELETE_SALE", unsupported: false }
   );
   assert.deepEqual(
+    routeRequirement("/api/sales/TR000001", "PATCH"),
+    {
+      module: "SALES",
+      action: "DELETE_SALE",
+      adminOnly: true,
+      unsupported: false,
+    }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/TR000001/details/P-001", "PATCH"),
+    {
+      module: "SALES",
+      action: "DELETE_SALE_DETAIL",
+      adminOnly: true,
+      unsupported: false,
+    }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/TR000001/details/P-001", "PUT"),
+    { module: "SALES", action: "EDIT_SALE_DETAIL", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/TR000001/details/P-001", "DELETE"),
+    { module: "SALES", action: "DELETE_SALE_DETAIL", unsupported: false }
+  );
+  assert.deepEqual(
     routeRequirement("/api/sales/TR000001/details", "GET"),
     { module: "SALES", action: "VIEW_SALE_DETAIL", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/TR000001/payments", "GET"),
+    { module: "SALES", action: "VIEW_SALE_DETAIL", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/TR000001/payments", "HEAD"),
+    { module: "SALES", action: "VIEW_SALE_DETAIL", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/TR000001/payments", "POST"),
+    { module: "SALES", adminOnly: true, unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/TR000001/payments/OR000001", "PUT"),
+    { module: "SALES", adminOnly: true, unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/TR000001/payments/OR000001", "DELETE"),
+    { module: "SALES", adminOnly: true, unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/TR000001/payments/OR000001", "PATCH"),
+    { module: "SALES", adminOnly: true, unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/TR000001/payments/OR000001", "GET"),
+    { module: "SALES", unsupported: true }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/TR000001/payments", "DELETE"),
+    { module: "SALES", unsupported: true }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/TR000001/unmapped", "GET"),
+    { module: "SALES", unsupported: true }
   );
 
   assert.deepEqual(

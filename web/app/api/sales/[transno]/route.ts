@@ -4,6 +4,7 @@ import { parseSaleHeaderInput } from "@/lib/sales-header";
 import {
   mutateSaleHeader,
   readSaleHeaderBody,
+  restoreSaleHeader,
   saleHeaderAuthorizationError,
 } from "@/lib/sales-header-api";
 
@@ -136,4 +137,27 @@ export async function DELETE(_request: Request, context: SaleContext) {
   }
 
   return mutateSaleHeader(authorization, "DELETE", transno, null);
+}
+
+export async function PATCH(_request: Request, context: SaleContext) {
+  const authorization = await requireRight("SALES", "DELETE_SALE");
+  if (authorization.status !== "ok") {
+    return saleHeaderAuthorizationError(authorization);
+  }
+  if (authorization.role !== "Admin" && authorization.role !== "Superadmin") {
+    return NextResponse.json(
+      { error: "Only an Admin or Superadmin can restore sales." },
+      { status: 403 }
+    );
+  }
+
+  const transno = await transactionNumber(context);
+  if (!transno) {
+    return NextResponse.json(
+      { error: "Enter a valid Sales transaction number." },
+      { status: 400 }
+    );
+  }
+
+  return restoreSaleHeader(authorization, transno);
 }

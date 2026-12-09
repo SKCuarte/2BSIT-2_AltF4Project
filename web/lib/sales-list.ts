@@ -16,6 +16,7 @@ export type SalesListColumn = {
 };
 
 export type SalesStatusFilter = "active" | "inactive" | "all";
+export type SalesRole = "User" | "Admin" | "Superadmin";
 
 export const SALES_LIST_COLUMNS: readonly SalesListColumn[] = [
   { key: "trans_no", label: "Trans No" },
@@ -25,6 +26,14 @@ export const SALES_LIST_COLUMNS: readonly SalesListColumn[] = [
   { key: "total", label: "Total" },
   { key: "actions", label: "Actions" },
 ];
+
+export function getSalesListColumns(role: SalesRole): SalesListColumn[] {
+  const columns = [...SALES_LIST_COLUMNS];
+  if (role === "Admin" || role === "Superadmin") {
+    columns.splice(columns.length - 1, 0, { key: "stamp", label: "Stamp" });
+  }
+  return columns;
+}
 
 export type SaleTotalHeader = {
   transno: string;

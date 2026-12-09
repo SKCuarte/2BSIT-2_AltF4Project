@@ -1665,8 +1665,14 @@ a.dashboard-tile:hover {
 
 .sales-details-toolbar {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
   margin-bottom: 16px;
+}
+
+.sales-details-toolbar > .um-customer-add {
+  margin-left: auto;
 }
 
 .sales-line-form .um-modal-heading {
@@ -1685,6 +1691,312 @@ a.dashboard-tile:hover {
 
 .sales-line-form .um-customer-form-footer {
   margin-top: 16px;
+}
+
+.transaction-details-page {
+  display: grid;
+  width: 100%;
+  max-width: 1100px;
+  gap: 18px;
+  margin: 0 auto;
+}
+
+.transaction-page-header {
+  display: grid;
+  gap: 12px;
+}
+
+.transaction-back-link {
+  display: inline-flex;
+  width: max-content;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.transaction-back-link:hover {
+  color: var(--accent-dark);
+  text-decoration: underline;
+}
+
+.transaction-title-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.transaction-title-copy {
+  min-width: 0;
+}
+
+.transaction-eyebrow {
+  margin: 0 0 3px;
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.transaction-number {
+  margin: 0;
+  color: var(--text);
+  font-size: clamp(1.3rem, 3vw, 1.8rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  letter-spacing: 0.025em;
+  overflow-wrap: anywhere;
+}
+
+.transaction-feedback {
+  margin: 0;
+  color: var(--muted);
+}
+
+.transaction-sections {
+  display: grid;
+  gap: 18px;
+}
+
+.transaction-section {
+  min-width: 0;
+  padding: clamp(16px, 2.4vw, 24px);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.transaction-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.transaction-section-heading h2 {
+  margin: 0;
+  font-size: 1.12rem;
+  line-height: 1.3;
+}
+
+.transaction-section-heading p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.transaction-payment-toolbar {
+  display: flex;
+  margin-bottom: 14px;
+}
+
+.transaction-payment-toolbar .um-customer-tabs {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.transaction-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(20px, 4vw, 48px);
+  margin: 0;
+}
+
+.transaction-info-item {
+  min-width: 0;
+  padding: 13px 0;
+  border-top: 1px solid var(--border);
+}
+
+.transaction-info-item dt {
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+}
+
+.transaction-info-item dd {
+  margin: 5px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.transaction-info-item dd code {
+  font-size: 0.92rem;
+}
+
+.transaction-info-total {
+  color: var(--accent);
+  font-size: 1.08rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.transaction-table-wrap {
+  width: 100%;
+}
+
+.transaction-table {
+  min-width: 600px;
+}
+
+.transaction-table th,
+.transaction-table td {
+  padding: 13px 16px;
+}
+
+.transaction-items-table th:nth-child(n + 2),
+.transaction-items-table td:nth-child(n + 2),
+.transaction-payments-table th:nth-child(3),
+.transaction-payments-table td:nth-child(3) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.transaction-items-table td:first-child,
+.transaction-payments-table td:first-child {
+  font-weight: 600;
+}
+
+.transaction-empty-state {
+  padding: 30px 18px !important;
+  color: var(--muted);
+  text-align: center;
+}
+
+.transaction-balance-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.transaction-balance-card {
+  display: grid;
+  min-width: 0;
+  align-content: space-between;
+  gap: 10px;
+  padding: 17px 18px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--soft);
+}
+
+.transaction-balance-card h3 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+}
+
+.transaction-balance-card p {
+  margin: 0;
+  color: var(--text);
+  font-size: clamp(1.08rem, 2.5vw, 1.45rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+
+.transaction-balance-card-remaining {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+  background: color-mix(in srgb, var(--accent-light) 70%, var(--surface));
+}
+
+.transaction-balance-card-remaining h3,
+.transaction-balance-card-remaining p {
+  color: var(--accent-dark);
+}
+
+.transaction-balance-note {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.transaction-payment-modal {
+  width: min(100%, 560px);
+}
+
+.transaction-payment-modal-heading {
+  align-items: flex-start;
+}
+
+.transaction-payment-modal-heading .transaction-eyebrow {
+  margin-bottom: 4px;
+}
+
+.transaction-payment-modal-heading h2 {
+  margin: 0;
+}
+
+.transaction-payment-form {
+  display: grid;
+  gap: 18px;
+}
+
+.transaction-payment-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.transaction-payment-footer {
+  margin-top: 0;
+}
+
+@media (max-width: 760px) {
+  .transaction-balance-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .transaction-balance-card-remaining {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 560px) {
+  .transaction-title-row {
+    align-items: flex-start;
+    padding: 15px 16px;
+  }
+
+  .transaction-info-grid,
+  .transaction-balance-grid,
+  .transaction-payment-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .transaction-balance-card-remaining {
+    grid-column: auto;
+  }
+
+  .transaction-section-heading {
+    align-items: flex-start;
+  }
+
+  .transaction-payment-heading {
+    flex-direction: column;
+  }
+
+  .transaction-payment-heading .um-customer-add {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .transaction-payment-footer > button {
+    flex: 1 1 130px;
+  }
 }
 
 .um-modal-price-history {

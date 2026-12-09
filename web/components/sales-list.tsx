@@ -6,15 +6,14 @@ import { useRouter } from "next/navigation";
 import {
   filterSalesByStatus,
   filterSales,
+  getSalesListColumns,
   getSalesStatusCounts,
-  SALES_LIST_COLUMNS,
+  type SalesRole,
   type SaleListItem,
   type SalesStatusFilter,
 } from "@/lib/sales-list";
 import { formatProductPrice } from "@/lib/product-list";
 import { SalesDetails } from "@/components/sales-details";
-
-type SalesRole = "User" | "Admin" | "Superadmin";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -35,10 +34,10 @@ function isSalesResponse(
       (typeof sale.employee_id === "string" || sale.employee_id === null) &&
       typeof sale.employee_name === "string" &&
       (typeof sale.total === "string" || sale.total === null) &&
-      !("stamp" in sale) &&
       (showAdministrativeFields
-        ? sale.status === "Active" || sale.status === "Inactive"
-        : !("status" in sale))
+        ? (sale.status === "Active" || sale.status === "Inactive") &&
+          typeof sale.stamp === "string"
+        : !("status" in sale) && !("stamp" in sale))
     );
 }
 
@@ -55,6 +54,8 @@ export function SalesList({
   canAddSaleDetail,
   canEditSaleDetail,
   canDeleteSaleDetail,
+  canRestoreSale,
+  canRestoreSaleDetail,
 }: {
   role: SalesRole;
   canAddSale: boolean;
@@ -64,8 +65,13 @@ export function SalesList({
   canAddSaleDetail: boolean;
   canEditSaleDetail: boolean;
   canDeleteSaleDetail: boolean;
+  canRestoreSale: boolean;
+  canRestoreSaleDetail: boolean;
 }) {
   const router = useRouter();
+  const canViewAdministrativeFields =
+    role === "Admin" || role === "Superadmin";
+  const columns = getSalesListColumns(role);
   const [sales, setSales] = useState<SaleListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
@@ -74,6 +80,7 @@ export function SalesList({
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [selectedSale, setSelectedSale] = useState<SaleListItem | null>(null);
   const [deletingSale, setDeletingSale] = useState(false);
+  const [restoringSale, setRestoringSale] = useState(false);
   const [actionError, setActionError] = useState("");
 
   function openNewSale() {
@@ -164,6 +171,7 @@ export function SalesList({
         return;
       }
       setRefreshVersion((current) => current + 1);
+      if (canViewAdministrativeFields) setStatusFilter("inactive");
     } catch {
       setActionError("Unable to delete this sale. Please check your connection and try again.");
     } finally {
@@ -171,8 +179,34 @@ export function SalesList({
     }
   }
 
-  const canViewAdministrativeFields =
-    role === "Admin" || role === "Superadmin";
+  async function restoreSale(transNo: string) {
+    setActionError("");
+    setRestoringSale(true);
+    try {
+      const response = await fetch(`/api/sales/${encodeURIComponent(transNo)}`, {
+        method: "PATCH",
+      });
+      const result: unknown = await response.json();
+      if (!response.ok) {
+        setActionError(
+          isErrorResponse(result)
+            ? result.error
+            : "Unable to restore this sale. Please try again."
+        );
+        return;
+      }
+      if (!isRecord(result) || result.success !== true) {
+        setActionError("The restored sale response was invalid. Please refresh the list.");
+        return;
+      }
+      setRefreshVersion((current) => current + 1);
+      setStatusFilter("active");
+    } catch {
+      setActionError("Unable to restore this sale. Please check your connection and try again.");
+    } finally {
+      setRestoringSale(false);
+    }
+  }
 
   const searchedSales = filterSales(sales, search);
   const counts = getSalesStatusCounts(searchedSales);
@@ -189,6 +223,7 @@ export function SalesList({
           canAddSaleDetail={canAddSaleDetail}
           canEditSaleDetail={canEditSaleDetail}
           canDeleteSaleDetail={canDeleteSaleDetail}
+          canRestoreSaleDetail={canRestoreSaleDetail}
           onClose={() => setSelectedSale(null)}
           onChanged={() => setRefreshVersion((current) => current + 1)}
         />
@@ -255,7 +290,7 @@ export function SalesList({
         <table aria-label="Sales list" className="um-table">
           <thead>
             <tr>
-              {SALES_LIST_COLUMNS.map((column) => (
+              {columns.map((column) => (
                 <th key={column.key} scope="col">{column.label}</th>
               ))}
             </tr>
@@ -264,19 +299,19 @@ export function SalesList({
           <tbody>
             {loading ? (
               <tr>
-                <td className="um-state" colSpan={SALES_LIST_COLUMNS.length}>
+                <td className="um-state" colSpan={columns.length}>
                   Loading sales…
                 </td>
               </tr>
             ) : errorMessage ? (
               <tr>
-                <td className="um-state" colSpan={SALES_LIST_COLUMNS.length}>
+                <td className="um-state" colSpan={columns.length}>
                   Sales list unavailable.
                 </td>
               </tr>
             ) : visibleSales.length === 0 ? (
               <tr>
-                <td className="um-state" colSpan={SALES_LIST_COLUMNS.length}>
+                <td className="um-state" colSpan={columns.length}>
                   {search.trim()
                     ? "No sales match your search."
                     : "No sales found."}
@@ -300,57 +335,87 @@ export function SalesList({
                     )}
                   </td>
                   <td>{formatProductPrice(sale.total)}</td>
+                  {canViewAdministrativeFields && (
+                    <td>{sale.stamp || "—"}</td>
+                  )}
                   <td>
                     <div
                       aria-label={`Actions for Sale ${sale.trans_no}`}
                       className="um-actions"
                     >
-                      {canViewSaleDetail && (
-                        <button
-                          aria-label={`Details for ${sale.trans_no}`}
-                          className="um-action"
-                          onClick={() => {
-                            setSelectedSale(sale);
-                          }}
-                          type="button"
-                        >
-                          Details
-                        </button>
+                      {sale.status === "Inactive" ? (
+                        canRestoreSale ? (
+                          <button
+                            aria-label={`Restore ${sale.trans_no}`}
+                            className="um-action um-action-restore"
+                            disabled={restoringSale || deletingSale}
+                            onClick={() => void restoreSale(sale.trans_no)}
+                            type="button"
+                          >
+                            Restore
+                          </button>
+                        ) : "—"
+                      ) : (
+                        <>
+                          {canViewSaleDetail && (
+                            <button
+                              aria-label={`View transaction ${sale.trans_no}`}
+                              className="um-action"
+                              onClick={() => {
+                                router.push(
+                                  `/dashboard/sales/${encodeURIComponent(sale.trans_no)}`
+                                );
+                              }}
+                              type="button"
+                            >
+                              View
+                            </button>
+                          )}
+                          {canViewSaleDetail && (
+                            <button
+                              aria-label={`Details for ${sale.trans_no}`}
+                              className="um-action"
+                              onClick={() => {
+                                setSelectedSale(sale);
+                              }}
+                              type="button"
+                            >
+                              Details
+                            </button>
+                          )}
+                          {canEditSale && (
+                            <button
+                              aria-label={`Edit ${sale.trans_no}`}
+                              className="um-action"
+                              disabled={deletingSale || restoringSale}
+                              onClick={() => openEditSale(sale)}
+                              type="button"
+                            >
+                              Edit
+                            </button>
+                          )}
+                          {canDeleteSale && (
+                            <button
+                              aria-label={`Delete ${sale.trans_no}`}
+                              className="um-action um-action-block"
+                              disabled={deletingSale || restoringSale}
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    "Mark this sale as inactive? Its line items will remain in history."
+                                  )
+                                ) {
+                                  void deleteSale(sale.trans_no);
+                                }
+                              }}
+                              type="button"
+                            >
+                              Delete
+                            </button>
+                          )}
+                          {!canViewSaleDetail && !canEditSale && !canDeleteSale && "—"}
+                        </>
                       )}
-                      {canEditSale && sale.status !== "Inactive" && (
-                        <button
-                          aria-label={`Edit ${sale.trans_no}`}
-                          className="um-action"
-                          disabled={deletingSale}
-                          onClick={() => openEditSale(sale)}
-                          type="button"
-                        >
-                          Edit
-                        </button>
-                      )}
-                      {canDeleteSale && sale.status !== "Inactive" && (
-                        <button
-                          aria-label={`Delete ${sale.trans_no}`}
-                          className="um-action um-action-block"
-                          disabled={deletingSale}
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                "Mark this sale as inactive? Its line items will remain in history."
-                              )
-                            ) {
-                              void deleteSale(sale.trans_no);
-                            }
-                          }}
-                          type="button"
-                        >
-                          Delete
-                        </button>
-                      )}
-                      {!canViewSaleDetail &&
-                        !(canEditSale && sale.status !== "Inactive") &&
-                        !(canDeleteSale && sale.status !== "Inactive") &&
-                        "—"}
                     </div>
                   </td>
                 </tr>

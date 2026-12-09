@@ -224,6 +224,16 @@ test("Sales list columns and search use the required header fields", () => {
     salesHelpers.SALES_LIST_COLUMNS.map((column) => column.label),
     ["Trans No", "Sales Date", "Customer", "Employee", "Total", "Actions"]
   );
+  assert.deepEqual(
+    salesHelpers.getSalesListColumns("User").map((column) => column.label),
+    ["Trans No", "Sales Date", "Customer", "Employee", "Total", "Actions"]
+  );
+  for (const role of ["Admin", "Superadmin"]) {
+    assert.deepEqual(
+      salesHelpers.getSalesListColumns(role).map((column) => column.label),
+      ["Trans No", "Sales Date", "Customer", "Employee", "Total", "Stamp", "Actions"]
+    );
+  }
 
   const sale = {
     trans_no: "TR000001",
@@ -456,6 +466,34 @@ test("Sales header Edit and Delete require their matching rights and use the aud
   assert.deepEqual(denied.rpcCalls, []);
 });
 
+test("Sales header restore uses the existing Delete right and is Admin/Superadmin-only", async () => {
+  for (const role of ["Admin", "Superadmin"]) {
+    const route = loadSaleHeaderRecordRoute({ role });
+    const response = await route.PATCH(
+      new Request("http://localhost/api/sales/TR000125", { method: "PATCH" }),
+      { params: Promise.resolve({ transno: "TR000125" }) }
+    );
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { success: true });
+    assert.deepEqual(route.rpcCalls, [{
+      name: "restore_sales_header",
+      args: {
+        p_transno: "TR000125",
+        p_actor_auth_user_id: "00000000-0000-4000-8000-000000000001",
+      },
+    }]);
+  }
+
+  const userRoute = loadSaleHeaderRecordRoute({ role: "User" });
+  const userResponse = await userRoute.PATCH(
+    new Request("http://localhost/api/sales/TR000125", { method: "PATCH" }),
+    { params: Promise.resolve({ transno: "TR000125" }) }
+  );
+  assert.equal(userResponse.status, 403);
+  assert.deepEqual(userRoute.rpcCalls, []);
+});
+
 test("Edit Sale GET returns only the permitted header fields", async () => {
   const activeHeader = {
     transno: "TR000125",
@@ -531,13 +569,14 @@ test("Sales API handles generated transaction number conflicts safely", async ()
   }]);
 });
 
-test("Admin and Superadmin retain visibility of inactive sales records", async () => {
+test("Admin and Superadmin receive status and Stamp for active and inactive sales", async () => {
   const inactiveSale = {
     transno: "TR000002",
     salesdate: null,
     custno: null,
     empno: null,
     is_deleted: true,
+    stamp: "DELETE operator",
   };
   const dataByTable = {
     ...salesFixtures,
@@ -554,10 +593,49 @@ test("Admin and Superadmin retain visibility of inactive sales records", async (
     assert.equal(response.status, 200);
     assert.equal(result.sales.length, 2);
     assert.equal(result.sales[1].status, "Inactive");
-    assert.equal(Object.hasOwn(result.sales[1], "stamp"), false);
+    assert.equal(result.sales[0].stamp, "ADD operator");
+    assert.equal(result.sales[1].stamp, "DELETE operator");
     assert.ok(route.calls.some((call) => call.table === "sales"));
+    assert.ok(route.calls.some((call) =>
+      call.table === "sales" && call.columns.split(",").includes("stamp")
+    ));
     assert.ok(!route.calls.some((call) => call.table === "sales_active"));
   }
+});
+
+test("Sales creation and update reject client-supplied Stamp", async () => {
+  const createRoute = loadSalesRoute();
+  const createResponse = await createRoute.POST(
+    new Request("http://localhost/api/sales", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sales_date: "2026-12-09",
+        customer_id: "C-002",
+        employee_id: "E-003",
+        stamp: "ADD forged",
+      }),
+    })
+  );
+  assert.equal(createResponse.status, 400);
+  assert.deepEqual(createRoute.rpcCalls, []);
+
+  const updateRoute = loadSaleHeaderRecordRoute();
+  const updateResponse = await updateRoute.PUT(
+    new Request("http://localhost/api/sales/TR000125", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sales_date: "2026-12-09",
+        customer_id: "C-002",
+        employee_id: "E-003",
+        stamp: "EDIT forged",
+      }),
+    }),
+    { params: Promise.resolve({ transno: "TR000125" }) }
+  );
+  assert.equal(updateResponse.status, 400);
+  assert.deepEqual(updateRoute.rpcCalls, []);
 });
 
 test("sale options use active Customer and Employee records", async () => {
@@ -614,7 +692,7 @@ test("Edit Sale permission also permits loading Customer and Employee options", 
   });
 });
 
-test("New Sale and Edit navigate to separate pages while Sales filters remain", () => {
+test("New Sale and Edit navigate to separate pages while Sales filters remain", async () => {
   const states = [
     [
       {
@@ -626,6 +704,7 @@ test("New Sale and Edit navigate to separate pages while Sales filters remain", 
         employee_name: "Sam Lee",
         total: "20.00",
         status: "Active",
+        stamp: "ADD operator",
       },
       {
         trans_no: "TR000002",
@@ -636,6 +715,7 @@ test("New Sale and Edit navigate to separate pages while Sales filters remain", 
         employee_name: "Sam Lee",
         total: null,
         status: "Inactive",
+        stamp: "DELETE operator",
       },
     ],
     false,
@@ -681,6 +761,11 @@ test("New Sale and Edit navigate to separate pages while Sales filters remain", 
       canEditSale: true,
       canDeleteSale: true,
       canViewSaleDetail: true,
+      canAddSaleDetail: false,
+      canEditSaleDetail: false,
+      canDeleteSaleDetail: false,
+      canRestoreSale: true,
+      canRestoreSaleDetail: true,
     });
   };
   const findElement = (node, predicate) => {
@@ -761,6 +846,8 @@ test("New Sale and Edit navigate to separate pages while Sales filters remain", 
     canAddSaleDetail: false,
     canEditSaleDetail: false,
     canDeleteSaleDetail: false,
+    canRestoreSale: false,
+    canRestoreSaleDetail: false,
   });
   html = ReactDOMServer.renderToStaticMarkup(tree);
   assert.doesNotMatch(html, /Filter sales by status/);
@@ -822,13 +909,153 @@ test("New Sale and Edit navigate to separate pages while Sales filters remain", 
       canAddSaleDetail: false,
       canEditSaleDetail: false,
       canDeleteSaleDetail: false,
+      canRestoreSale: true,
+      canRestoreSaleDetail: true,
     });
     html = ReactDOMServer.renderToStaticMarkup(tree);
     assert.match(html, /Filter sales by status/);
     assert.match(html, /Active \(1\)/);
     assert.match(html, /Inactive \(1\)/);
     assert.match(html, /All \(2\)/);
-    assert.doesNotMatch(html, /<th[^>]*>Stamp<\/th>/);
+    assert.match(html, /<th[^>]*>Stamp<\/th>/);
+    assert.match(html, /ADD operator/);
     assert.doesNotMatch(html, /<th[^>]*>Status<\/th>/);
+  }
+
+  states[0] = salesWithInactive;
+  states[4] = "inactive";
+  stateIndex = 0;
+  tree = component.SalesList({
+    role: "Admin",
+    canAddSale: false,
+    canEditSale: true,
+    canDeleteSale: true,
+    canViewSaleDetail: true,
+    canAddSaleDetail: false,
+    canEditSaleDetail: false,
+    canDeleteSaleDetail: false,
+    canRestoreSale: true,
+    canRestoreSaleDetail: false,
+  });
+  html = ReactDOMServer.renderToStaticMarkup(tree);
+  assert.match(html, /TR000002/);
+  assert.doesNotMatch(html, /TR000001/);
+  assert.match(html, />Restore</);
+  assert.doesNotMatch(html, />\s*(?:View|Details|Edit|Delete)\s*</);
+
+  const activeSale = salesWithInactive.find((sale) => sale.trans_no === "TR000001");
+  assert.ok(activeSale);
+  const savedWindowAfterRestoreTest = globalThis.window;
+  const savedFetchAfterRestoreTest = globalThis.fetch;
+  const confirmationsAfterRestoreTest = [];
+  const deleteRequestsAfterRestoreTest = [];
+  try {
+    globalThis.window = {
+      confirm(message) {
+        confirmationsAfterRestoreTest.push(message);
+        return true;
+      },
+    };
+    globalThis.fetch = async (...args) => {
+      deleteRequestsAfterRestoreTest.push(args);
+      activeSale.status = args[1].method === "DELETE" ? "Inactive" : "Active";
+      return { ok: true, json: async () => ({ success: true }) };
+    };
+
+    states[0] = salesWithInactive;
+    states[4] = "active";
+    stateIndex = 0;
+    tree = component.SalesList({
+      role: "Admin",
+      canAddSale: false,
+      canEditSale: true,
+      canDeleteSale: true,
+      canViewSaleDetail: true,
+      canAddSaleDetail: false,
+      canEditSaleDetail: false,
+      canDeleteSaleDetail: false,
+      canRestoreSale: true,
+      canRestoreSaleDetail: false,
+    });
+    const activeDelete = findElement(
+      tree,
+      (node) => node.type === "button" &&
+        node.props["aria-label"] === "Delete TR000001"
+    );
+    assert.ok(activeDelete);
+    activeDelete.props.onClick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    stateIndex = 0;
+    tree = component.SalesList({
+      role: "Admin",
+      canAddSale: false,
+      canEditSale: true,
+      canDeleteSale: true,
+      canViewSaleDetail: true,
+      canAddSaleDetail: false,
+      canEditSaleDetail: false,
+      canDeleteSaleDetail: false,
+      canRestoreSale: true,
+      canRestoreSaleDetail: false,
+    });
+    html = ReactDOMServer.renderToStaticMarkup(tree);
+    assert.deepEqual(confirmationsAfterRestoreTest, [
+      "Mark this sale as inactive? Its line items will remain in history.",
+    ]);
+    assert.equal(deleteRequestsAfterRestoreTest[0][1].method, "DELETE");
+    assert.match(html, /Inactive \(2\)/);
+    assert.match(html, /aria-pressed="true"[^>]*>Inactive \(2\)/);
+    assert.match(html, /Restore/);
+    assert.doesNotMatch(html, />\s*(?:View|Details|Edit|Delete)\s*</);
+
+    stateIndex = 0;
+    tree = component.SalesList({
+      role: "Admin",
+      canAddSale: false,
+      canEditSale: true,
+      canDeleteSale: true,
+      canViewSaleDetail: true,
+      canAddSaleDetail: false,
+      canEditSaleDetail: false,
+      canDeleteSaleDetail: false,
+      canRestoreSale: true,
+      canRestoreSaleDetail: false,
+    });
+    const restoreButton = findElement(
+      tree,
+      (node) => node.type === "button" &&
+        node.props["aria-label"] === "Restore TR000001"
+    );
+    assert.ok(restoreButton);
+    restoreButton.props.onClick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    stateIndex = 0;
+    tree = component.SalesList({
+      role: "Admin",
+      canAddSale: false,
+      canEditSale: true,
+      canDeleteSale: true,
+      canViewSaleDetail: true,
+      canAddSaleDetail: false,
+      canEditSaleDetail: false,
+      canDeleteSaleDetail: false,
+      canRestoreSale: true,
+      canRestoreSaleDetail: false,
+    });
+    html = ReactDOMServer.renderToStaticMarkup(tree);
+    assert.deepEqual(
+      deleteRequestsAfterRestoreTest.map(([, options]) => options.method),
+      ["DELETE", "PATCH"]
+    );
+    assert.match(html, /Active \(1\)/);
+    assert.match(html, /TR000001/);
+    assert.doesNotMatch(html, /TR000002/);
+    assert.match(html, />View</);
+    assert.doesNotMatch(html, />Restore</);
+  } finally {
+    if (savedWindowAfterRestoreTest === undefined) delete globalThis.window;
+    else globalThis.window = savedWindowAfterRestoreTest;
+    globalThis.fetch = savedFetchAfterRestoreTest;
   }
 });

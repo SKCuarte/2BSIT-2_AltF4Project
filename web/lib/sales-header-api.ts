@@ -135,6 +135,77 @@ export async function mutateSaleHeader(
   return NextResponse.json({ success: true });
 }
 
+export async function restoreSaleHeader(
+  authorization: AuthorizedAccess,
+  transno: string
+) {
+  if (!authorization.authUserId) {
+    console.error("Sales header restore denied because actor identity is unavailable.");
+    return NextResponse.json(
+      { error: "Sales access is temporarily unavailable." },
+      { status: 503 }
+    );
+  }
+
+  let result;
+  try {
+    result = await authorization.admin.rpc("restore_sales_header", {
+      p_transno: transno,
+      p_actor_auth_user_id: authorization.authUserId,
+    });
+  } catch (error) {
+    return restoreError(error);
+  }
+
+  if (result.error) return restoreError(result.error);
+  if (result.data === false) {
+    return NextResponse.json(
+      { error: "The inactive Sale could not be found." },
+      { status: 404 }
+    );
+  }
+  if (result.data !== true) {
+    console.error("Sales header restore RPC returned an invalid result.");
+    return NextResponse.json(
+      { error: "Unable to restore this sale. Please try again." },
+      { status: 503 }
+    );
+  }
+
+  return NextResponse.json({ success: true });
+}
+
+function restoreError(error: unknown) {
+  const code = errorCode(error);
+  if (code === "PGRST202" || code === "42883") {
+    return NextResponse.json(
+      {
+        error:
+          "Sales restore is unavailable. Ask an administrator to verify that migration 053_sales_restore.sql is installed and the database API schema cache is current.",
+      },
+      { status: 503 }
+    );
+  }
+  if (code === "P0002") {
+    return NextResponse.json(
+      { error: "The inactive Sale could not be found." },
+      { status: 404 }
+    );
+  }
+  if (code === "42501") {
+    return NextResponse.json(
+      { error: "Only an Admin or Superadmin can restore sales." },
+      { status: 403 }
+    );
+  }
+
+  console.error("Sales header restore RPC failed:", { code });
+  return NextResponse.json(
+    { error: "Unable to restore this sale. Please try again." },
+    { status: 503 }
+  );
+}
+
 export async function readSaleHeaderBody(request: Request) {
   try {
     return { body: await request.json(), error: null };

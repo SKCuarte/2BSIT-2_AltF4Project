@@ -6,6 +6,7 @@ export type SaleDetailInput = {
 export type SaleDetailFieldErrors = Partial<
   Record<keyof SaleDetailInput, string>
 >;
+export type SaleDetailStatusFilter = "active" | "inactive" | "all";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -101,4 +102,25 @@ export function calculateSalesLineAmount(
   return formatHundredths(
     (quantityHundredths * priceHundredths + BigInt(50)) / BigInt(100)
   );
+}
+
+export function getSaleDetailStatusCounts(
+  details: readonly { status: "Active" | "Inactive" }[]
+) {
+  const active = details.filter((detail) => detail.status === "Active").length;
+  const inactive = details.filter((detail) => detail.status === "Inactive").length;
+  return { active, inactive, all: details.length };
+}
+
+export function filterSaleDetailsByStatus<T extends {
+  status: "Active" | "Inactive";
+}>(
+  details: readonly T[],
+  status: SaleDetailStatusFilter
+): T[] {
+  return status === "all"
+    ? [...details]
+    : details.filter((detail) => detail.status === (
+        status === "active" ? "Active" : "Inactive"
+      ));
 }
