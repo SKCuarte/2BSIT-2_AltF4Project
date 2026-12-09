@@ -493,3 +493,6 @@ Migration `049_sales_header_create.sql` adds the server-only Sales header RPC. I
 validates the authenticated account and `SALES_ADD` permission, rechecks that the
 selected Customer and Employee are active, then uses the existing transaction-number,
 stamp, and audit triggers. Only `service_role` can execute the function.
+The CI-only professor schema provides a test generator and sequence for this
+pre-existing transaction-number prerequisite; migration 049 does not create or
+replace those production objects.
