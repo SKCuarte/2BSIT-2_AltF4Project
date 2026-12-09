@@ -56,7 +56,7 @@ function findToggle(node, inputId) {
   return null;
 }
 
-test("successful login replaces the route once without refreshing", async () => {
+test("successful login replaces the browser URL without waiting for the response body", async () => {
   const navigationCalls = [];
   const events = [];
   let hookIndex = 0;
@@ -71,10 +71,6 @@ test("successful login replaces the route once without refreshing", async () => 
     },
     "next/link": { default: () => null },
     "next/navigation": {
-      useRouter: () => ({
-        replace: (path) => navigationCalls.push(["replace", path]),
-        refresh: () => navigationCalls.push(["refresh"]),
-      }),
       useSearchParams: () => new URLSearchParams(),
     },
     "@/lib/google-auth": { startGoogleAuth: async () => {} },
@@ -97,13 +93,19 @@ test("successful login replaces the route once without refreshing", async () => 
     loaded.exports
   );
   const originalFetch = globalThis.fetch;
+  const originalWindow = globalThis.window;
   globalThis.fetch = async () => ({
     ok: true,
-    json: async () => {
-      events.push("response-complete");
-      return { redirect: "/dashboard" };
+    json: () => {
+      events.push("response-body-read");
+      return new Promise(() => {});
     },
   });
+  globalThis.window = {
+    location: {
+      replace: (path) => navigationCalls.push(["replace", path]),
+    },
+  };
 
   try {
     hookIndex = 0;
@@ -111,9 +113,14 @@ test("successful login replaces the route once without refreshing", async () => 
     await form.props.onSubmit({ preventDefault() {} });
   } finally {
     globalThis.fetch = originalFetch;
+    if (originalWindow === undefined) {
+      delete globalThis.window;
+    } else {
+      globalThis.window = originalWindow;
+    }
   }
 
-  assert.deepEqual(events, ["response-complete"]);
+  assert.deepEqual(events, []);
   assert.deepEqual(navigationCalls, [["replace", "/dashboard"]]);
 });
 

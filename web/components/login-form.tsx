@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { startGoogleAuth } from "@/lib/google-auth";
 import { GoogleBrandMark } from "@/components/google-brand-mark";
@@ -28,7 +28,6 @@ export function LoginForm({ onRegister, onForgotPassword }: {
   onRegister?: () => void;
   onForgotPassword?: () => void;
 }) {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const initialError = errorMessages[searchParams.get("error") ?? ""];
   const initialNotice = noticeMessages[searchParams.get("notice") ?? ""];
@@ -74,15 +73,15 @@ export function LoginForm({ onRegister, onForgotPassword }: {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
-      const result = await response.json().catch(() => null);
 
       if (!response.ok) {
+        const result = await response.json().catch(() => null);
         setMessage(result?.error ?? "Sign-in could not be completed.");
         return;
       }
 
       setPassword("");
-      router.replace("/dashboard");
+      window.location.replace("/dashboard");
     } catch {
       setMessage("Sign-in service is unavailable. Please try again.");
     } finally {

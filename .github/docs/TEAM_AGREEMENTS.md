@@ -20,6 +20,11 @@ This document outlines the operational framework, team agreements, Definition of
 - **No Direct Commits**: Direct commits to the `main` branch are strictly prohibited. All work must be submitted via feature branches and PRs.
 - **Board Up-to-Date**: Task statuses on the Project Board must be updated in real time as work progresses.
 - **Early Escalation**: If blocked on a task for more than **4 hours**, notify the Scrum Master or relevant technical lead immediately.
+- **Atomic PRs**: Include the issue's task ID in each PR title, use the existing `feature/<TASK_ID>-<short_description>` branch convention, and keep a PR to one issue or independently reviewable responsibility. Split unrelated changes instead of bundling them.
+- **Migration Coordination**: Before implementation, the DB Admin records the migration owner and reserves its unique number in the linked issue. Sync with `main` and pass the migration conflict checks before merging; stop and coordinate if a number or schema dependency conflicts.
+- **DBA-to-Developer Handoff**: Before dependent development starts, the DB Admin records the schema contract and successful DEV validation on the issue. The Developer acknowledges the handoff there. Keep dependent work blocked until both are recorded; do not test against or modify Main as a substitute for DEV validation.
+
+The Sprint 1 retrospective actions and their evidence/status are tracked in the [follow-up log](../../docs/S1-SM-05-Sprint-1-Review-Retrospective.md#action-items-for-sprint-2).
 
 ---
 

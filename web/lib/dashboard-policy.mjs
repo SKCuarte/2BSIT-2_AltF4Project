@@ -40,7 +40,6 @@ export const MODULES = [
 /** @type {Array<{slug: "employees" | "jobs", name: string, module: "HR"}>} */
 export const HR_SUBMODULES = [
   { slug: "employees", name: "Employees", module: "HR" },
-
   { slug: "jobs", name: "Jobs", module: "HR" },
 ];
 
@@ -60,6 +59,13 @@ const EMPLOYEE_ACTIONS = [
   { action: "ADD_EMPLOYEE", label: "Add Employee" },
   { action: "EDIT_EMPLOYEE", label: "Edit Employee" },
   { action: "DELETE_EMPLOYEE", label: "Delete Employee" },
+];
+
+const JOB_HISTORY_ACTIONS = [
+  { action: "VIEW_JOB_HISTORY", label: "View Job History" },
+  { action: "ADD_JOB_HISTORY", label: "Add Job History" },
+  { action: "EDIT_JOB_HISTORY", label: "Edit Job History" },
+  { action: "DELETE_JOB_HISTORY", label: "Delete Job History" },
 ];
 
 export function hasJobModuleAccess(access) {
@@ -111,6 +117,32 @@ export function canAccessEmployeeData(access, action) {
   return action === undefined
     ? hasJobModuleAccess(access)
     : hasJobModuleAccess(access) && hasEmployeeRight(access, action);
+}
+
+export function hasJobHistoryRight(access, action) {
+  if (action === undefined) return hasJobModuleAccess(access);
+  if (!JOB_HISTORY_ACTIONS.some((right) => right.action === action)) {
+    return false;
+  }
+  if (!access.catalogue?.some((right) =>
+    right.module === "HR" && right.action === action
+  )) {
+    return false;
+  }
+  if (access.role === "Superadmin") return true;
+  return (
+    Array.isArray(access.grants) &&
+    access.grants.some((right) =>
+      right.module === "HR" && right.action === action
+    )
+  );
+}
+
+export function canAccessJobHistoryData(access, action) {
+  if (access.status && access.status !== "ok") return false;
+  return action === undefined
+    ? hasJobModuleAccess(access)
+    : hasJobModuleAccess(access) && hasJobHistoryRight(access, action);
 }
 
 export function getHRSubmodule(slug) {
@@ -230,6 +262,24 @@ export function canAccessModuleData(access, module, action) {
 }
 
 export function routeRequirement(pathname, method) {
+  if (pathname === "/api/sales/options") {
+    return {
+      module: "SALES",
+      ...(method === "GET" || method === "HEAD"
+        ? { action: "ADD_SALE" }
+        : {}),
+      unsupported: !["GET", "HEAD"].includes(method),
+    };
+  }
+  if (pathname === "/api/sales") {
+    const action = method === "POST" ? "ADD_SALE" : undefined;
+    return {
+      module: "SALES",
+      ...(action ? { action } : {}),
+      unsupported: !["GET", "HEAD", "POST"].includes(method),
+    };
+  }
+
   if (pathname === "/dashboard/human-resources") {
     return {
       module: "HR",
@@ -242,6 +292,53 @@ export function routeRequirement(pathname, method) {
       module: "HR",
       unsupported: !["GET", "HEAD"].includes(method),
     };
+  }
+
+  if (pathname === "/dashboard/job-history") {
+    return {
+      module: "HR",
+      unsupported: !["GET", "HEAD"].includes(method),
+    };
+  }
+
+  if (pathname === "/api/job-history/options") {
+    return {
+      module: "HR",
+      unsupported: !["GET", "HEAD"].includes(method),
+    };
+  }
+
+  if (pathname === "/api/job-history") {
+    const actions = {
+      POST: "ADD_JOB_HISTORY",
+    };
+    return {
+      module: "HR",
+      ...(["GET", "HEAD"].includes(method)
+        ? { action: "VIEW_JOB_HISTORY" }
+        : actions[method]
+          ? { action: actions[method] }
+          : {}),
+      unsupported: !["GET", "HEAD", "POST"].includes(method),
+    };
+  }
+
+  if (/^\/api\/job-history\/[^/]+\/[^/]+\/[^/]+$/.test(pathname)) {
+    if (method === "PUT") {
+      return { module: "HR", action: "EDIT_JOB_HISTORY", unsupported: false };
+    }
+    if (method === "DELETE") {
+      return { module: "HR", action: "DELETE_JOB_HISTORY", unsupported: false };
+    }
+    if (method === "PATCH") {
+      return {
+        module: "HR",
+        action: "DELETE_JOB_HISTORY",
+        adminOnly: true,
+        unsupported: false,
+      };
+    }
+    return { module: "HR", unsupported: true };
   }
 
   if (pathname === "/api/employees") {
@@ -293,6 +390,22 @@ export function routeRequirement(pathname, method) {
         adminOnly: true,
         unsupported: false,
       };
+    }
+    return { module: "HR", unsupported: true };
+  }
+
+  if (pathname === "/api/job-history" || /^\/api\/job-history\/[^/]+/.test(pathname)) {
+    if (method === "GET" || method === "HEAD") {
+      return { module: "HR", action: "VIEW_JOB_HISTORY", unsupported: false };
+    }
+    if (method === "POST") {
+      return { module: "HR", action: "ADD_JOB_HISTORY", unsupported: false };
+    }
+    if (method === "PUT") {
+      return { module: "HR", action: "EDIT_JOB_HISTORY", unsupported: false };
+    }
+    if (method === "DELETE" || method === "PATCH") {
+      return { module: "HR", action: "DELETE_JOB_HISTORY", unsupported: false };
     }
     return { module: "HR", unsupported: true };
   }

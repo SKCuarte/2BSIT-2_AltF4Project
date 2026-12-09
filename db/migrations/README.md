@@ -20,6 +20,14 @@ keeps `app_user.employee_id` optional with `ON DELETE SET NULL`, without weakeni
 using disposable fixtures that are rolled back. No new schema migration is needed
 because the existing forward migrations already enforce the required behavior.
 
+Migration `001_hope_base_structure.sql` also gives both `SALESDETAIL.sale_id` and
+`PAYMENT.sale_id` `ON DELETE RESTRICT` references to `SALES.sale_id`. Child status
+does not change those references: inactive detail and payment rows remain history and
+still block physical sale deletion. Setting the sale to `Inactive` preserves its linked
+rows. Run `db/verification/sales_child_delete_verification.sql` to verify these rules
+with rollback-only fixtures. No schema migration is needed because the current
+Development schema and migration chain already enforce them.
+
 Migration `003_user_management.sql` already defines `app_user.employee_id` as the
 canonical optional one-to-one employee link: it is nullable, references
 `public."EMPLOYEE"(employee_id)`, and is unique across `app_user` rows. Migration 004's
@@ -89,6 +97,41 @@ than ranking an incomplete total. Run
 `db/verification/report_queries_verification.sql` to verify report access, employee
 history, date boundaries, Top N, ties, statuses, and employees without history.
 
+Migration `046_audit_log_query.sql` adds the read-only
+`public.audit_log_query` server function and the `AUDIT_LOG_VIEW` right. It requires an
+already-provisioned `public.audit_log`; it does not create or alter audit objects or
+logging triggers. The migration verifies the actual single-column BIGINT primary key.
+The approved Development schema uses `id`, `app_user`, and `occurred_at`; the separate
+CI professor fixture uses `audit_id`, `action_by`, and `action_at`. The function
+explicitly maps each supported schema and fails on any other shape rather than treating
+the identifiers as interchangeable.
+
+The base migration chain does not create the approved Development `audit_log` table or
+its logging triggers. `db/verification/ci_professor_schema.sql` supplies a different,
+CI-only lowercase professor schema and audit fixture so migrations and verification can
+run in isolation; it is not a Development schema migration. A clean rebuild using that
+fixture verifies the tracked code against the fixture, not the live Development audit
+DDL or logging behavior. Track any missing audit schema/logging as a separate DBA review;
+do not add or alter audit objects in this query/rebuild task.
+
+The function accepts optional, parameterized start/end dates, table, action, and actor
+filters. Date bounds are inclusive calendar dates in `Asia/Kuala_Lumpur`; NULL means
+unbounded. Results are ordered by the actual timestamp descending, then the actual
+primary key descending. It returns only the audit identifier, timestamp, entity,
+action, actor, and record key; before/after JSON is intentionally omitted because it
+may contain sensitive values. Development actions are `CREATED`, `EDITED`, `DELETED`,
+and `RESTORED`; the CI professor fixture has its separate `ADD`, `EDIT`, `DELETE`, and
+`RESTORE` action values. Only `service_role` can execute the function, and the function
+checks the supplied authenticated `app_user.id` against `v_user_effective_rights`.
+Direct table access is revoked from API roles, including `service_role`; the migration
+does not create user permission or module-access grants. Eligible Admins and
+Superadmins receive the active right implicitly under the existing effective-rights
+policy; Users require an explicit grant. The permission RPC's selection bound now
+tracks the active catalogue size so a complete rights selection remains valid.
+Run `db/verification/audit_log_query_verification.sql` to verify both supported
+identifier mappings, each filter, combinations, empty results, inclusive date
+boundaries, deterministic ordering, authorization, and rollback of disposable fixtures.
+
 Migration `038_jobhistory_active_effective_date.sql` adds the partial unique index
 `uq_jobhistory_active_employee_effective_date`, enforcing at most one Active
 `JOBHISTORY` row per employee and effective date. It does not change the existing primary
@@ -116,6 +159,26 @@ query and apply the migration only after no conflicting Active groups remain. Th
 baseline contains no such conflicts. `db/verification/jobhistory_active_effective_date_verification.sql`
 checks duplicate rejection, different-employee allowance, inactive-date reuse, and the
 unchanged primary-key behavior inside a rolled-back transaction.
+
+Migration `047_jobhistory_management.sql` adds the guarded Job History management RPC
+for the lowercase professor `public.jobhistory` schema; it does not change the separate
+uppercase `public."JOBHISTORY"` implementation. It reuses the existing audit, stamp,
+and hard-delete triggers, keeps records through `is_deleted`, restricts restore to
+Admin/Superadmin, and requires the existing HR rights for ordinary Users. A partial
+unique index prevents two active rows for one employee and effective date while
+preserving historical rows. The migration preflights the existing schema, foreign keys,
+triggers, permissions, and conflicting data before adding the index. The rollback-only
+`db/verification/jobhistory_management_verification.sql` runs in the isolated CI database
+and verifies mutations, authorization, duplicate protection, actor stamps, and audit rows.
+
+Migration `048_lock_down_lowercase_hr_tables.sql` enables RLS and removes direct
+`PUBLIC`, `anon`, and `authenticated` table privileges from the lowercase Employee,
+Department, Job, and Job History tables. It explicitly preserves `service_role` table
+access and adds no RLS policies. Application access continues through server-side APIs
+using the service-role client. The rollback-only
+`db/verification/lowercase_hr_rls_verification.sql` checks RLS, table privileges, and
+existing HR function execute grants in the isolated CI database; existing Employee,
+Department, Job, and Job History verification scripts exercise their RPC operations.
 
 The effective-rights migrations originally proposed in #107 are present on main. Migration `021` grants
 eligible Admins implicit active rights, so `032_active_view_role_permissions.sql` uses the current
@@ -441,3 +504,11 @@ until run against a representative database.
 Migrations are forward-only. If an applied migration needs correction, use a
 reviewed follow-up migration; recreating a disposable test database is the
 development recovery option, not a production rollback procedure.
+
+Migration `049_sales_header_create.sql` adds the server-only Sales header RPC. It
+validates the authenticated account and `SALES_ADD` permission, rechecks that the
+selected Customer and Employee are active, then uses the existing transaction-number,
+stamp, and audit triggers. Only `service_role` can execute the function.
+The CI-only professor schema provides a test generator and sequence for this
+pre-existing transaction-number prerequisite; migration 049 does not create or
+replace those production objects.

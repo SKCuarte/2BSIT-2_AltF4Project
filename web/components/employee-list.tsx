@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { JobHistoryList } from "@/components/job-history-list";
 
 type EmployeeRole = "User" | "Admin" | "Superadmin";
 type StatusFilter = "active" | "inactive" | "all";
@@ -92,12 +93,22 @@ export function EmployeeList({
   canEditEmployee,
   canDeleteEmployee,
   canRestoreEmployee,
+  canViewJobHistory = false,
+  canAddJobHistory = false,
+  canEditJobHistory = false,
+  canDeleteJobHistory = false,
+  canRestoreJobHistory = false,
 }: {
   role: EmployeeRole;
   canAddEmployee: boolean;
   canEditEmployee: boolean;
   canDeleteEmployee: boolean;
   canRestoreEmployee: boolean;
+  canViewJobHistory?: boolean;
+  canAddJobHistory?: boolean;
+  canEditJobHistory?: boolean;
+  canDeleteJobHistory?: boolean;
+  canRestoreJobHistory?: boolean;
 }) {
   const canViewAdministrativeFields =
     role === "Admin" || role === "Superadmin";
@@ -120,6 +131,7 @@ export function EmployeeList({
   const [actionError, setActionError] = useState("");
   const [transitioningEmployeeNumber, setTransitioningEmployeeNumber] =
     useState<string | null>(null);
+  const [historyEmployee, setHistoryEmployee] = useState<Employee | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -360,6 +372,31 @@ export function EmployeeList({
 
   const hasActiveFilters = search.trim().length > 0 ||
     (canViewAdministrativeFields && statusFilter !== "active");
+
+  if (historyEmployee) {
+    return (
+      <section>
+        <button
+          className="um-customer-back"
+          onClick={() => setHistoryEmployee(null)}
+          type="button"
+        >
+          <span aria-hidden="true">←</span>
+          Back to Employees
+        </button>
+        <JobHistoryList
+          key={historyEmployee.employee_number}
+          employee={historyEmployee}
+          role={role}
+          canViewJobHistory={canViewJobHistory}
+          canAddJobHistory={canAddJobHistory}
+          canEditJobHistory={canEditJobHistory}
+          canDeleteJobHistory={canDeleteJobHistory}
+          canRestoreJobHistory={canRestoreJobHistory}
+        />
+      </section>
+    );
+  }
 
   return (
     <section
@@ -670,6 +707,20 @@ export function EmployeeList({
                   )}
                   <td>
                     <div className="um-actions">
+                      {(canViewJobHistory || canAddJobHistory) && (
+                        <button
+                          className="um-action um-action-edit"
+                          disabled={
+                            form !== null ||
+                            saving ||
+                            transitioningEmployeeNumber !== null
+                          }
+                          onClick={() => setHistoryEmployee(employee)}
+                          type="button"
+                        >
+                          History
+                        </button>
+                      )}
                       {canEditEmployee &&
                         (!canViewAdministrativeFields ||
                           employee.status === "Active") &&

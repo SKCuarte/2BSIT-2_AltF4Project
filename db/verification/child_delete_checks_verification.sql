@@ -78,7 +78,7 @@ BEGIN
     blocked := FALSE;
     BEGIN
         DELETE FROM public."CUSTOMER" WHERE customer_id = 'C-001';
-    EXCEPTION WHEN foreign_key_violation THEN
+    EXCEPTION WHEN foreign_key_violation OR restrict_violation THEN
         blocked := TRUE;
     END;
     IF NOT blocked THEN
@@ -88,7 +88,7 @@ BEGIN
     blocked := FALSE;
     BEGIN
         DELETE FROM public."PRODUCT" WHERE product_id = 'P-998';
-    EXCEPTION WHEN foreign_key_violation THEN
+    EXCEPTION WHEN foreign_key_violation OR restrict_violation THEN
         blocked := TRUE;
     END;
     IF NOT blocked THEN
@@ -98,7 +98,7 @@ BEGIN
     blocked := FALSE;
     BEGIN
         DELETE FROM public."PRODUCT" WHERE product_id = 'P-997';
-    EXCEPTION WHEN foreign_key_violation THEN
+    EXCEPTION WHEN foreign_key_violation OR restrict_violation THEN
         blocked := TRUE;
     END;
     IF NOT blocked THEN

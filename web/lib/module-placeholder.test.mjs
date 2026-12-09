@@ -30,6 +30,16 @@ function renderModulePage(access, slug = "sales") {
     "@/components/product-list": {
       ProductList: ({ role }) => React.createElement("section", null, `Product list for ${role}`),
     },
+    "@/components/sales-list": {
+      SalesList: ({ canAddSale }) =>
+        React.createElement(
+          "section",
+          {
+            "data-sales-can-add": String(canAddSale),
+          },
+          "Sales list"
+        ),
+    },
     "@/components/department-list": {
       DepartmentList: ({
         role,
@@ -73,6 +83,28 @@ function renderModulePage(access, slug = "sales") {
           "Job list"
         ),
     },
+    "@/components/job-history-list": {
+      JobHistoryList: ({
+        role,
+        canViewJobHistory,
+        canAddJobHistory,
+        canEditJobHistory,
+        canDeleteJobHistory,
+        canRestoreJobHistory,
+      }) =>
+        React.createElement(
+          "section",
+          {
+            "data-role": role,
+            "data-view": String(canViewJobHistory),
+            "data-add": String(canAddJobHistory),
+            "data-edit": String(canEditJobHistory),
+            "data-delete": String(canDeleteJobHistory),
+            "data-restore": String(canRestoreJobHistory),
+          },
+          "Job History list"
+        ),
+    },
     "@/components/hr-submodule-navigation": {
       HRSubmoduleRedirect: ({ authUserId, accessibleSubmodules }) =>
         React.createElement(
@@ -109,7 +141,7 @@ function renderModulePage(access, slug = "sales") {
   return loaded.exports.default({ params: Promise.resolve({ module: slug }) });
 }
 
-test("module placeholder displays only this user's dynamically assigned permission labels", async () => {
+test("Sales module hides the New Sale action without an assigned Add Sale right", async () => {
   const page = await renderModulePage({
     status: "ok",
     role: "User",
@@ -125,15 +157,9 @@ test("module placeholder displays only this user's dynamically assigned permissi
   });
   const html = require("react-dom/server").renderToStaticMarkup(page);
 
-  assert.match(html, /Sales transactions and sales detail operations\./);
-  assert.match(html, /Your assigned permissions/);
-  assert.match(html, /Delete Sale Detail/);
-  assert.match(html, /View Sale Details/);
-  assert.doesNotMatch(html, /Add Sale/);
-  assert.match(html, /These are permission assignments, not available actions\./);
-  assert.match(html, /Module operations and reports are not implemented yet\./);
-  assert.match(html, /href="\/dashboard"/);
-  assert.match(html, /Return to Dashboard/);
+  assert.match(html, /Sales list/);
+  assert.match(html, /data-sales-can-add="false"/);
+  assert.doesNotMatch(html, /module operations and reports are not implemented yet/i);
 });
 
 test("module placeholder redirects users with no assignment for that module", async () => {
@@ -150,7 +176,7 @@ test("module placeholder redirects users with no assignment for that module", as
   );
 });
 
-test("module placeholder follows the existing implicit Admin catalogue rights", async () => {
+test("Sales module preserves implicit Admin Add Sale access", async () => {
   const page = await renderModulePage({
     status: "ok",
     role: "Admin",
@@ -162,9 +188,26 @@ test("module placeholder follows the existing implicit Admin catalogue rights", 
   });
   const html = require("react-dom/server").renderToStaticMarkup(page);
 
-  assert.match(html, /Your effective permissions/);
-  assert.match(html, /Add Sale/);
-  assert.match(html, /Delete Sale/);
+  assert.match(html, /data-sales-can-add="true"/);
+});
+
+test("assigned Add Sale right enables the New Sale action", async () => {
+  const addSale = {
+    id: "1",
+    module: "SALES",
+    action: "ADD_SALE",
+    label: "Add Sale",
+  };
+  const page = await renderModulePage({
+    status: "ok",
+    role: "User",
+    catalogue: [addSale],
+    grants: [addSale],
+  });
+  const html = require("react-dom/server").renderToStaticMarkup(page);
+
+  assert.match(html, /Sales list/);
+  assert.match(html, /data-sales-can-add="true"/);
 });
 
 test("Product module renders the Product list for an assigned user", async () => {
