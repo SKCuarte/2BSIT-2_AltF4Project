@@ -6,8 +6,8 @@ export type SaleListItem = {
   employee_id: string | null;
   employee_name: string;
   total: string | null;
-  status: "Active" | "Inactive";
-  stamp: string;
+  status?: "Active" | "Inactive";
+  stamp?: string;
 };
 
 export type SalesListColumn = {
@@ -23,8 +23,6 @@ export const SALES_LIST_COLUMNS: readonly SalesListColumn[] = [
   { key: "customer_name", label: "Customer" },
   { key: "employee_name", label: "Employee" },
   { key: "total", label: "Total" },
-  { key: "status", label: "Status" },
-  { key: "stamp", label: "Stamp" },
   { key: "actions", label: "Actions" },
 ];
 
@@ -139,15 +137,13 @@ export function filterSales<T extends SaleListItem>(
       sale.customer_name,
       sale.employee_id ?? "",
       sale.employee_name,
-      sale.status,
-      sale.stamp,
     ].some((value) => value.toLocaleLowerCase().includes(keyword))
   );
 }
 
 export function getSalesStatusCounts(sales: readonly SaleListItem[]) {
   const active = sales.filter((sale) => sale.status === "Active").length;
-  const inactive = sales.length - active;
+  const inactive = sales.filter((sale) => sale.status === "Inactive").length;
   return { active, inactive, all: sales.length };
 }
 
@@ -157,7 +153,7 @@ export function filterSalesByStatus<T extends SaleListItem>(
 ): T[] {
   return status === "all"
     ? [...sales]
-    : sales.filter((sale) =>
-        status === "active" ? sale.status === "Active" : sale.status === "Inactive"
-      );
+    : sales.filter((sale) => sale.status === (
+        status === "active" ? "Active" : "Inactive"
+      ));
 }

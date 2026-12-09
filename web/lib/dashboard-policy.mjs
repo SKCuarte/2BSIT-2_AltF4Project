@@ -251,6 +251,7 @@ export function canAccessModuleData(access, module, action) {
     module === "CUSTOMER" ||
     module === "PRODUCT" ||
     module === "DEPARTMENT" ||
+    module === "SALES" ||
     access.role !== "Admin"
   ) &&
     (action === undefined
@@ -259,6 +260,20 @@ export function canAccessModuleData(access, module, action) {
 }
 
 export function routeRequirement(pathname, method) {
+  if (pathname === "/dashboard/sales/new") {
+    return {
+      module: "SALES",
+      action: "ADD_SALE",
+      unsupported: !["GET", "HEAD"].includes(method),
+    };
+  }
+  if (/^\/dashboard\/sales\/[^/]+\/edit$/.test(pathname)) {
+    return {
+      module: "SALES",
+      action: "EDIT_SALE",
+      unsupported: !["GET", "HEAD"].includes(method),
+    };
+  }
   if (pathname === "/api/sales/options") {
     return {
       module: "SALES",
@@ -274,6 +289,42 @@ export function routeRequirement(pathname, method) {
       module: "SALES",
       ...(action ? { action } : {}),
       unsupported: !["GET", "HEAD", "POST"].includes(method),
+    };
+  }
+  if (/^\/api\/sales\/[^/]+$/.test(pathname)) {
+    const actions = {
+      GET: "EDIT_SALE",
+      HEAD: "EDIT_SALE",
+      PUT: "EDIT_SALE",
+      DELETE: "DELETE_SALE",
+    };
+    return {
+      module: "SALES",
+      ...(actions[method] ? { action: actions[method] } : {}),
+      unsupported: !Object.hasOwn(actions, method),
+    };
+  }
+  if (/^\/api\/sales\/[^/]+\/details$/.test(pathname)) {
+    const actions = { POST: "ADD_SALE_DETAIL" };
+    return {
+      module: "SALES",
+      ...(method === "GET" || method === "HEAD"
+        ? { action: "VIEW_SALE_DETAIL" }
+        : actions[method]
+          ? { action: actions[method] }
+          : {}),
+      unsupported: !["GET", "HEAD", "POST"].includes(method),
+    };
+  }
+  if (/^\/api\/sales\/[^/]+\/details\/[^/]+$/.test(pathname)) {
+    const actions = {
+      PUT: "EDIT_SALE_DETAIL",
+      DELETE: "DELETE_SALE_DETAIL",
+    };
+    return {
+      module: "SALES",
+      ...(actions[method] ? { action: actions[method] } : {}),
+      unsupported: !Object.hasOwn(actions, method),
     };
   }
 

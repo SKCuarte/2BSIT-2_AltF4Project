@@ -1659,6 +1659,34 @@ a.dashboard-tile:hover {
   box-shadow: 0 24px 70px rgb(0 0 0 / 35%);
 }
 
+.um-modal-sales-details {
+  width: min(100%, 1120px);
+}
+
+.sales-details-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 16px;
+}
+
+.sales-line-form .um-modal-heading {
+  margin-bottom: 16px;
+}
+
+.sales-line-form .um-modal-heading h3 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.sales-line-form .um-modal-heading p {
+  margin: 5px 0 0;
+  color: var(--muted);
+}
+
+.sales-line-form .um-customer-form-footer {
+  margin-top: 16px;
+}
+
 .um-modal-price-history {
   width: min(100%, 1100px);
 }

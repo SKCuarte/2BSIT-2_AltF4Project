@@ -41,7 +41,10 @@ function invalidOptions(code = "invalid_result") {
 }
 
 export async function GET() {
-  const authorization = await requireRight("SALES", "ADD_SALE");
+  let authorization = await requireRight("SALES", "ADD_SALE");
+  if (authorization.status === "forbidden") {
+    authorization = await requireRight("SALES", "EDIT_SALE");
+  }
   if (authorization.status !== "ok") {
     return authorizationError(authorization);
   }

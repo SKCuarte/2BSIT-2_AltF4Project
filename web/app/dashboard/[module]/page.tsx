@@ -13,6 +13,7 @@ import { ProductList } from "@/components/product-list";
 import { SalesList } from "@/components/sales-list";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
 import {
+  canAccessModuleData,
   getAccessibleHRSubmodules,
   getHRSubmodule,
   getEffectiveModuleRights,
@@ -86,7 +87,25 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
   );
   const canAddSale = permissions.some(
     (permission: { action: string }) => permission.action === "ADD_SALE"
-  );
+  ) && canAccessModuleData(access, "SALES", "ADD_SALE");
+  const canEditSale = permissions.some(
+    (permission: { action: string }) => permission.action === "EDIT_SALE"
+  ) && canAccessModuleData(access, "SALES", "EDIT_SALE");
+  const canDeleteSale = permissions.some(
+    (permission: { action: string }) => permission.action === "DELETE_SALE"
+  ) && canAccessModuleData(access, "SALES", "DELETE_SALE");
+  const canViewSaleDetail = permissions.some(
+    (permission: { action: string }) => permission.action === "VIEW_SALE_DETAIL"
+  ) && canAccessModuleData(access, "SALES", "VIEW_SALE_DETAIL");
+  const canAddSaleDetail = permissions.some(
+    (permission: { action: string }) => permission.action === "ADD_SALE_DETAIL"
+  ) && canAccessModuleData(access, "SALES", "ADD_SALE_DETAIL");
+  const canEditSaleDetail = permissions.some(
+    (permission: { action: string }) => permission.action === "EDIT_SALE_DETAIL"
+  ) && canAccessModuleData(access, "SALES", "EDIT_SALE_DETAIL");
+  const canDeleteSaleDetail = permissions.some(
+    (permission: { action: string }) => permission.action === "DELETE_SALE_DETAIL"
+  ) && canAccessModuleData(access, "SALES", "DELETE_SALE_DETAIL");
   const canRestoreDepartment = access.status === "ok" &&
     (access.role === "Admin" || access.role === "Superadmin");
   const canAddJob = access.status === "ok" &&
@@ -214,7 +233,16 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
               />
             </>
           ) : entry.code === "SALES" ? (
-            <SalesList role={access.role} canAddSale={canAddSale} />
+            <SalesList
+              role={access.role}
+              canAddSale={canAddSale}
+              canEditSale={canEditSale}
+              canDeleteSale={canDeleteSale}
+              canViewSaleDetail={canViewSaleDetail}
+              canAddSaleDetail={canAddSaleDetail}
+              canEditSaleDetail={canEditSaleDetail}
+              canDeleteSaleDetail={canDeleteSaleDetail}
+            />
           ) : (
             <div className="dashboard-module-placeholder">
               <p>{entry.description}</p>

@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   filterSalesByStatus,
   filterSales,
@@ -10,23 +11,19 @@ import {
   type SaleListItem,
   type SalesStatusFilter,
 } from "@/lib/sales-list";
-import {
-  formatProductPrice,
-  getManilaBusinessDate,
-} from "@/lib/product-list";
+import { formatProductPrice } from "@/lib/product-list";
+import { SalesDetails } from "@/components/sales-details";
 
 type SalesRole = "User" | "Admin" | "Superadmin";
-
-type SaleOptions = {
-  customers: { customer_id: string; customer_name: string }[];
-  employees: { employee_id: string; employee_name: string }[];
-};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isSalesResponse(value: unknown): value is { sales: SaleListItem[] } {
+function isSalesResponse(
+  value: unknown,
+  showAdministrativeFields: boolean
+): value is { sales: SaleListItem[] } {
   return isRecord(value) &&
     Array.isArray(value.sales) &&
     value.sales.every((sale) =>
@@ -38,24 +35,10 @@ function isSalesResponse(value: unknown): value is { sales: SaleListItem[] } {
       (typeof sale.employee_id === "string" || sale.employee_id === null) &&
       typeof sale.employee_name === "string" &&
       (typeof sale.total === "string" || sale.total === null) &&
-      (sale.status === "Active" || sale.status === "Inactive") &&
-      typeof sale.stamp === "string"
-    );
-}
-
-function isSaleOptionsResponse(value: unknown): value is SaleOptions {
-  return isRecord(value) &&
-    Array.isArray(value.customers) &&
-    value.customers.every((customer) =>
-      isRecord(customer) &&
-      typeof customer.customer_id === "string" &&
-      typeof customer.customer_name === "string"
-    ) &&
-    Array.isArray(value.employees) &&
-    value.employees.every((employee) =>
-      isRecord(employee) &&
-      typeof employee.employee_id === "string" &&
-      typeof employee.employee_name === "string"
+      !("stamp" in sale) &&
+      (showAdministrativeFields
+        ? sale.status === "Active" || sale.status === "Inactive"
+        : !("status" in sale))
     );
 }
 
@@ -66,35 +49,39 @@ function isErrorResponse(value: unknown): value is { error: string } {
 export function SalesList({
   role,
   canAddSale,
+  canEditSale,
+  canDeleteSale,
+  canViewSaleDetail,
+  canAddSaleDetail,
+  canEditSaleDetail,
+  canDeleteSaleDetail,
 }: {
   role: SalesRole;
   canAddSale: boolean;
+  canEditSale: boolean;
+  canDeleteSale: boolean;
+  canViewSaleDetail: boolean;
+  canAddSaleDetail: boolean;
+  canEditSaleDetail: boolean;
+  canDeleteSaleDetail: boolean;
 }) {
+  const router = useRouter();
   const [sales, setSales] = useState<SaleListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<SalesStatusFilter>("active");
-  const [newSaleOpen, setNewSaleOpen] = useState(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
-  const [saleOptions, setSaleOptions] = useState<SaleOptions | null>(null);
-  const [optionsLoading, setOptionsLoading] = useState(false);
-  const [optionsError, setOptionsError] = useState("");
-  const [saveError, setSaveError] = useState("");
-  const [saveSuccess, setSaveSuccess] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [selectedCustomer, setSelectedCustomer] = useState("");
-  const [selectedEmployee, setSelectedEmployee] = useState("");
-  const [salesDate, setSalesDate] = useState("");
+  const [selectedSale, setSelectedSale] = useState<SaleListItem | null>(null);
+  const [deletingSale, setDeletingSale] = useState(false);
+  const [actionError, setActionError] = useState("");
 
   function openNewSale() {
-    setSalesDate(getManilaBusinessDate());
-    setSelectedCustomer("");
-    setSelectedEmployee("");
-    setSaveError("");
-    setSaveSuccess("");
-    setOptionsError("");
-    setNewSaleOpen(true);
+    router.push("/dashboard/sales/new");
+  }
+
+  function openEditSale(sale: SaleListItem) {
+    router.push(`/dashboard/sales/${encodeURIComponent(sale.trans_no)}/edit`);
   }
 
   useEffect(() => {
@@ -128,7 +115,10 @@ export function SalesList({
           return;
         }
 
-        if (!isSalesResponse(result)) {
+        if (!isSalesResponse(
+          result,
+          role === "Admin" || role === "Superadmin"
+        )) {
           setSales([]);
           setErrorMessage("The sales list response was invalid. Please try again.");
           return;
@@ -151,128 +141,33 @@ export function SalesList({
       cancelled = true;
       controller.abort();
     };
-  }, [refreshVersion]);
+  }, [refreshVersion, role]);
 
-  useEffect(() => {
-    if (!newSaleOpen) return;
-
-    let cancelled = false;
-    const controller = new AbortController();
-
-    async function loadOptions() {
-      setOptionsLoading(true);
-      setOptionsError("");
-      setSaleOptions(null);
-
-      try {
-        const response = await fetch("/api/sales/options", {
-          signal: controller.signal,
-          cache: "no-store",
-        });
-        const result: unknown = await response.json();
-
-        if (cancelled) return;
-
-        if (!response.ok) {
-          setOptionsError(
-            isErrorResponse(result)
-              ? result.error
-              : "Unable to load customers and employees. Please try again."
-          );
-          return;
-        }
-
-        if (!isSaleOptionsResponse(result)) {
-          setOptionsError("The sale options response was invalid. Please try again.");
-          return;
-        }
-
-        setSaleOptions(result);
-      } catch {
-        if (!cancelled) {
-          setOptionsError(
-            "Unable to load customers and employees. Please check your connection and try again."
-          );
-        }
-      } finally {
-        if (!cancelled) setOptionsLoading(false);
-      }
-    }
-
-    void loadOptions();
-
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [newSaleOpen]);
-
-  async function saveSale() {
-    setSaveError("");
-    setSaveSuccess("");
-
-    if (!salesDate) {
-      setSaveError("Please select a Sales Date.");
-      return;
-    }
-
-    if (!selectedCustomer) {
-      setSaveError("Please select a Customer.");
-      return;
-    }
-
-    if (!selectedEmployee) {
-      setSaveError("Please select an Employee.");
-      return;
-    }
-
-    if (!saleOptions || optionsLoading) {
-      setSaveError("Customer and employee options are not ready. Please try again.");
-      return;
-    }
-
-    setSaving(true);
-
+  async function deleteSale(transNo: string) {
+    setActionError("");
+    setDeletingSale(true);
     try {
-      const response = await fetch("/api/sales", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sales_date: salesDate,
-          customer_id: selectedCustomer,
-          employee_id: selectedEmployee,
-        }),
+      const response = await fetch(`/api/sales/${encodeURIComponent(transNo)}`, {
+        method: "DELETE",
       });
-
       const result: unknown = await response.json();
-
       if (!response.ok) {
-        setSaveError(
+        setActionError(
           isErrorResponse(result)
             ? result.error
-            : "Unable to save this sale. Please try again."
+            : "Unable to delete this sale. Please try again."
         );
         return;
       }
-
-      if (
-        !isRecord(result) ||
-        !isRecord(result.sale) ||
-        typeof result.sale.trans_no !== "string" ||
-        !/^TR\d{6}$/.test(result.sale.trans_no)
-      ) {
-        setSaveError("The saved sale response was invalid. Please refresh the list.");
+      if (!isRecord(result) || result.success !== true) {
+        setActionError("The deleted sale response was invalid. Please refresh the list.");
         return;
       }
-
-      setSaveSuccess(`Sale ${result.sale.trans_no} saved.`);
-      setNewSaleOpen(false);
-      setStatusFilter("active");
       setRefreshVersion((current) => current + 1);
     } catch {
-      setSaveError("Unable to save this sale. Please check your connection and try again.");
+      setActionError("Unable to delete this sale. Please check your connection and try again.");
     } finally {
-      setSaving(false);
+      setDeletingSale(false);
     }
   }
 
@@ -281,136 +176,23 @@ export function SalesList({
 
   const searchedSales = filterSales(sales, search);
   const counts = getSalesStatusCounts(searchedSales);
-  const visibleSales = filterSalesByStatus(
-    searchedSales,
-    canViewAdministrativeFields ? statusFilter : "active"
-  );
+  const visibleSales = canViewAdministrativeFields
+    ? filterSalesByStatus(searchedSales, statusFilter)
+    : searchedSales;
 
   return (
     <section aria-labelledby="sales-list-heading">
-      {newSaleOpen && (
-        <>
-          <button
-            className="um-customer-back"
-            onClick={() => setNewSaleOpen(false)}
-            type="button"
-          >
-            <span aria-hidden="true">←</span>
-            Back to Sales List
-          </button>
-
-          <section
-            aria-labelledby="new-sale-heading"
-            className="um-customer-form-panel"
-          >
-            <div className="um-customer-form-heading">
-              <div>
-                <h3 id="new-sale-heading">New Sale</h3>
-                <p>Enter the sale header information.</p>
-              </div>
-            </div>
-
-            <div className="um-customer-form-grid">
-              <label className="um-customer-form-field">
-                <span>Transaction No.</span>
-                <input
-                  aria-label="Transaction No."
-                  readOnly
-                  type="text"
-                  value="Auto-generated on save"
-                />
-              </label>
-
-              <label className="um-customer-form-field">
-                <span>Sales Date</span>
-                <input
-                  aria-label="Sales Date"
-                  onChange={(event) => setSalesDate(event.target.value)}
-                  required
-                  type="date"
-                  value={salesDate}
-                />
-              </label>
-
-              <label className="um-customer-form-field">
-                <span>Customer</span>
-                <select
-                  aria-label="Customer"
-                  disabled={optionsLoading || !saleOptions}
-                  onChange={(event) => setSelectedCustomer(event.target.value)}
-                  required
-                  value={selectedCustomer}
-                >
-                  <option value="">
-                    {optionsLoading ? "Loading customers…" : "Select a customer"}
-                  </option>
-                  {saleOptions?.customers.map((customer) => (
-                    <option
-                      key={customer.customer_id}
-                      value={customer.customer_id}
-                    >
-                      {customer.customer_id} — {customer.customer_name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="um-customer-form-field">
-                <span>Employee (Salesperson)</span>
-                <select
-                  aria-label="Employee (Salesperson)"
-                  disabled={optionsLoading || !saleOptions}
-                  onChange={(event) => setSelectedEmployee(event.target.value)}
-                  required
-                  value={selectedEmployee}
-                >
-                  <option value="">
-                    {optionsLoading ? "Loading employees…" : "Select a salesperson"}
-                  </option>
-                  {saleOptions?.employees.map((employee) => (
-                    <option
-                      key={employee.employee_id}
-                      value={employee.employee_id}
-                    >
-                      {employee.employee_id} — {employee.employee_name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            {saveError && <p className="msg" role="alert">{saveError}</p>}
-            {optionsError && <p className="msg" role="alert">{optionsError}</p>}
-
-            <div className="um-customer-form-footer">
-              <button
-                className="um-customer-form-cancel"
-                onClick={() => setNewSaleOpen(false)}
-                type="button"
-              >
-                Cancel
-              </button>
-
-              <button
-                className="um-customer-form-submit"
-                disabled={
-                  saving ||
-                  optionsLoading ||
-                  !saleOptions ||
-                  !salesDate ||
-                  !selectedCustomer ||
-                  !selectedEmployee
-                }
-                onClick={saveSale}
-                type="button"
-              >
-                {saving ? "Saving…" : "Save Sale"}
-              </button>
-            </div>
-          </section>
-        </>
+      {selectedSale && (
+        <SalesDetails
+          sale={selectedSale}
+          role={role}
+          canAddSaleDetail={canAddSaleDetail}
+          canEditSaleDetail={canEditSaleDetail}
+          canDeleteSaleDetail={canDeleteSaleDetail}
+          onClose={() => setSelectedSale(null)}
+          onChanged={() => setRefreshVersion((current) => current + 1)}
+        />
       )}
-
       <div className="um-directory-heading">
         <h2 id="sales-list-heading">Sales List</h2>
 
@@ -442,7 +224,7 @@ export function SalesList({
 
           <label className="um-customer-search">
             <span className="sr-only">
-              Search sales by transaction number, date, customer, employee, status, or stamp
+              Search sales by transaction number, date, customer, or employee
             </span>
             <input
               aria-label="Search sales"
@@ -467,7 +249,7 @@ export function SalesList({
       </div>
 
       {errorMessage && <p className="msg" role="alert">{errorMessage}</p>}
-      {saveSuccess && <p className="msg" role="status">{saveSuccess}</p>}
+      {actionError && <p className="msg" role="alert">{actionError}</p>}
 
       <div className="um-table-wrap">
         <table aria-label="Sales list" className="um-table">
@@ -519,13 +301,58 @@ export function SalesList({
                   </td>
                   <td>{formatProductPrice(sale.total)}</td>
                   <td>
-                    <span className={`um-status um-status-${sale.status.toLowerCase()}`}>
-                      <span aria-hidden="true" className="um-status-dot" />
-                      {sale.status}
-                    </span>
+                    <div
+                      aria-label={`Actions for Sale ${sale.trans_no}`}
+                      className="um-actions"
+                    >
+                      {canViewSaleDetail && (
+                        <button
+                          aria-label={`Details for ${sale.trans_no}`}
+                          className="um-action"
+                          onClick={() => {
+                            setSelectedSale(sale);
+                          }}
+                          type="button"
+                        >
+                          Details
+                        </button>
+                      )}
+                      {canEditSale && sale.status !== "Inactive" && (
+                        <button
+                          aria-label={`Edit ${sale.trans_no}`}
+                          className="um-action"
+                          disabled={deletingSale}
+                          onClick={() => openEditSale(sale)}
+                          type="button"
+                        >
+                          Edit
+                        </button>
+                      )}
+                      {canDeleteSale && sale.status !== "Inactive" && (
+                        <button
+                          aria-label={`Delete ${sale.trans_no}`}
+                          className="um-action um-action-block"
+                          disabled={deletingSale}
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                "Mark this sale as inactive? Its line items will remain in history."
+                              )
+                            ) {
+                              void deleteSale(sale.trans_no);
+                            }
+                          }}
+                          type="button"
+                        >
+                          Delete
+                        </button>
+                      )}
+                      {!canViewSaleDetail &&
+                        !(canEditSale && sale.status !== "Inactive") &&
+                        !(canDeleteSale && sale.status !== "Inactive") &&
+                        "—"}
+                    </div>
                   </td>
-                  <td>{sale.stamp || "—"}</td>
-                  <td>—</td>
                 </tr>
               ))
             )}
