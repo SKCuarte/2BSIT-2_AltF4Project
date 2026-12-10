@@ -1,15 +1,14 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
-import {
-  getAccessibleReports,
-  getDashboardSidebarAccess,
-} from "@/lib/dashboard-policy.mjs";
+import { ModuleOverview } from "@/components/module-overview";
+import { getAccessibleReports } from "@/lib/dashboard-policy.mjs";
 import { getDashboardAccess } from "@/lib/require-right";
 
 export const instant = false;
 
 export default async function ReportsPage() {
+  await connection();
   const access = await getDashboardAccess();
   if (access.status === "unauthenticated") redirect("/login");
   if (access.status === "password") redirect("/login?error=setup_required");
@@ -30,10 +29,7 @@ export default async function ReportsPage() {
 
   return (
     <main className="um-page">
-      <DashboardSidebar
-        access={getDashboardSidebarAccess(access)}
-        active="/dashboard/reports"
-      />
+      <DashboardSidebar access={access} active="/dashboard/reports" />
       <div className="um-main">
         <header className="um-topbar">
           <h1>Reports</h1>
@@ -42,20 +38,14 @@ export default async function ReportsPage() {
           </span>
         </header>
         <div className="um-content">
-          <section className="report-index" aria-labelledby="reports-title">
-            <h2 id="reports-title">Reports</h2>
-            <div className="report-index-links">
-              {reports.map((report) => (
-                <Link
-                  className="report-index-link"
-                  href={`/dashboard/reports/${report.slug}`}
-                  key={report.slug}
-                >
-                  {report.name}
-                </Link>
-              ))}
-            </div>
-          </section>
+          <ModuleOverview
+            title="Reports"
+            titleId="reports-title"
+            items={reports.map((report) => ({
+              href: `/dashboard/reports/${report.slug}`,
+              label: report.name,
+            }))}
+          />
         </div>
       </div>
     </main>

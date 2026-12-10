@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { LandingPage } from "@/components/landing-page";
+import { RecoveryCallbackRedirect } from "@/components/recovery-callback-redirect";
 
 export const metadata: Metadata = {
   title: "Company Management System",
@@ -22,6 +23,11 @@ export const metadata: Metadata = {
 };
 
 export default function HomePage() {
-  return <LandingPage />;
+  return (
+    <>
+      <RecoveryCallbackRedirect />
+      <LandingPage />
+    </>
+  );
 }
 

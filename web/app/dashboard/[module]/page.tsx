@@ -5,10 +5,7 @@ import { CustomerList } from "@/components/customer-list";
 import { DepartmentList } from "@/components/department-list";
 import { EmployeeList } from "@/components/employee-list";
 import { JobList } from "@/components/job-list";
-import {
-  HRSubmoduleRedirect,
-  HRSubmoduleVisitTracker,
-} from "@/components/hr-submodule-navigation";
+import { ModuleOverview } from "@/components/module-overview";
 import { ProductList } from "@/components/product-list";
 import { SalesList } from "@/components/sales-list";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
@@ -44,6 +41,8 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
   const accessibleHRSubmodules = access.status === "ok"
     ? getAccessibleHRSubmodules(access)
     : [];
+  const canViewDepartments = access.status === "ok" &&
+    hasModuleAccess(access, "DEPARTMENT");
   const requiredModule = hrSubmodule?.module ?? entry?.code;
   const canAddCustomer = permissions.some(
     (permission: { action: string }) => permission.action === "ADD"
@@ -155,6 +154,15 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
   const title = hrSubmodule?.name ?? (entry?.code === "CUSTOMER"
     ? "Customer"
     : entry?.name ?? "System Settings");
+  const hrOverviewItems = [
+    ...accessibleHRSubmodules.map((submodule) => ({
+      href: `/dashboard/${submodule.slug}`,
+      label: submodule.name,
+    })),
+    ...(canViewDepartments
+      ? [{ href: "/dashboard/departments", label: "Departments" }]
+      : []),
+  ];
   return <main className="um-page">
     <DashboardSidebar
       access={getDashboardSidebarAccess(access)}
@@ -164,49 +172,34 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
       <header className="um-topbar"><h1>{title}</h1><span className="um-role-badge" data-role={access.role}>{access.role}</span></header>
       <div className="um-content">
         {isHRParent ? (
-          <HRSubmoduleRedirect
-            authUserId={access.authUserId ?? ""}
-            accessibleSubmodules={accessibleHRSubmodules.map((submodule) => submodule.slug)}
+          <ModuleOverview
+            title="Human Resources"
+            titleId="human-resources-overview-title"
+            items={hrOverviewItems}
           />
         ) : hrSubmodule?.slug === "employees" ? (
-          <>
-            <HRSubmoduleVisitTracker
-              authUserId={access.authUserId ?? ""}
-              slug="employees"
-            />
-            <EmployeeList
-              role={access.role}
-              canAddEmployee={canAddEmployee}
-              canEditEmployee={canEditEmployee}
-              canDeleteEmployee={canDeleteEmployee}
-              canRestoreEmployee={canRestoreEmployee}
-              canViewJobHistory={canViewJobHistory}
-              canAddJobHistory={canAddJobHistory}
-              canEditJobHistory={canEditJobHistory}
-              canDeleteJobHistory={canDeleteJobHistory}
-              canRestoreJobHistory={canRestoreJobHistory}
-            />
-          </>
+          <EmployeeList
+            role={access.role}
+            canAddEmployee={canAddEmployee}
+            canEditEmployee={canEditEmployee}
+            canDeleteEmployee={canDeleteEmployee}
+            canRestoreEmployee={canRestoreEmployee}
+            canViewJobHistory={canViewJobHistory}
+            canAddJobHistory={canAddJobHistory}
+            canEditJobHistory={canEditJobHistory}
+            canDeleteJobHistory={canDeleteJobHistory}
+            canRestoreJobHistory={canRestoreJobHistory}
+          />
         ) : hrSubmodule?.slug === "jobs" ? (
-          <>
-            <HRSubmoduleVisitTracker
-              authUserId={access.authUserId ?? ""}
-              slug="jobs"
-            />
-            <JobList
-              role={access.role}
-              canAddJob={canAddJob}
-              canEditJob={canEditJob}
-              canDeleteJob={canDeleteJob}
-              canRestoreJob={canRestoreJob}
-            />
-          </>
+          <JobList
+            role={access.role}
+            canAddJob={canAddJob}
+            canEditJob={canEditJob}
+            canDeleteJob={canDeleteJob}
+            canRestoreJob={canRestoreJob}
+          />
         ) : hrSubmodule?.module === "HR" ? (
           <div className="dashboard-module-placeholder">
-            <HRSubmoduleVisitTracker
-              authUserId={access.authUserId ?? ""}
-              slug={hrSubmodule.slug}
-            />
             <p>{hrSubmodule.name} functionality is not implemented yet.</p>
           </div>
         ) : entry ? (

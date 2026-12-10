@@ -57,6 +57,7 @@ function loadReportPage(access) {
   return loadTypeScript(
     filename,
     {
+      "next/server": { connection: async () => {} },
       "next/navigation": {
         notFound: () => { throw new Error("not-found"); },
         redirect: (path) => { throw new Error(`redirect:${path}`); },

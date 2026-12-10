@@ -39,7 +39,10 @@ export async function findAppUserStatusColumn(admin) {
 }
 
 export async function findAuthorizationAccount(admin, authUserId) {
-  const roleSchema = await findAppUserRoleColumn(admin);
+  const [roleSchema, statusSchema] = await Promise.all([
+    findAppUserRoleColumn(admin),
+    findAppUserStatusColumn(admin),
+  ]);
   if (roleSchema.error || !roleSchema.roleColumn) {
     return {
       account: null,
@@ -48,7 +51,6 @@ export async function findAuthorizationAccount(admin, authUserId) {
       error: roleSchema.error ?? { code: "role_column_missing" },
     };
   }
-  const statusSchema = await findAppUserStatusColumn(admin);
   if (statusSchema.error) {
     return {
       account: null,

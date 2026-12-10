@@ -47,24 +47,29 @@ async function loadDashboardAccessUncached(admin, authUserId) {
   if (!account || account.status !== "Active" || account.is_blocked ||
       account.approval_status !== "Approved") return { status: "forbidden" };
 
-  let role = account.role;
-  if (roleColumn === "role_id") {
-    const result = await findActiveRoleName(admin, account.role_id);
-    if (result.error) {
-      console.error("Dashboard role lookup failed:", { code: result.error.code });
-      return { status: "unavailable" };
-    }
-    role = result.roleName;
+  const rolePromise = roleColumn === "role_id"
+    ? findActiveRoleName(admin, account.role_id)
+    : Promise.resolve({ roleName: account.role, error: null });
+  const cataloguePromise = Promise.all([
+    admin.from("rights").select("id, module_id, action, label, sort_order", { count: "exact" })
+      .eq("status", "Active").order("sort_order"),
+    admin.from("module").select("id, code", { count: "exact" }).eq("status", "Active"),
+  ]);
+  const [roleResult, catalogueResult] = await Promise.all([
+    rolePromise,
+    cataloguePromise,
+  ]);
+  if (roleResult.error) {
+    console.error("Dashboard role lookup failed:", { code: roleResult.error.code });
+    return { status: "unavailable" };
   }
+  const role = roleResult.roleName;
   if (!["User", "Admin", "Superadmin"].includes(role)) return { status: "forbidden" };
 
-  const [{ data: rights, error: rightsError, count: rightsCount },
-    { data: modules, error: modulesError, count: modulesCount }] =
-    await Promise.all([
-      admin.from("rights").select("id, module_id, action, label, sort_order", { count: "exact" })
-        .eq("status", "Active").order("sort_order"),
-      admin.from("module").select("id, code", { count: "exact" }).eq("status", "Active"),
-    ]);
+  const [
+    { data: rights, error: rightsError, count: rightsCount },
+    { data: modules, error: modulesError, count: modulesCount },
+  ] = catalogueResult;
   if (rightsError || modulesError || !Array.isArray(rights) || !Array.isArray(modules) ||
       rightsCount !== rights.length || modulesCount !== modules.length) {
     console.error("Dashboard rights catalogue lookup failed:", {

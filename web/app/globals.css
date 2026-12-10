@@ -504,8 +504,9 @@ a:focus-visible {
   --danger: #c0392b;
   color-scheme: light;
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: clamp(12rem, 18vw, 16rem) minmax(0, 1fr);
   min-height: 100vh;
+  min-height: 100dvh;
   padding: 0;
   background: var(--bg);
   color: var(--text);
@@ -517,6 +518,8 @@ a:focus-visible {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
+  min-height: 0;
   background: #0f2430;
   color: #dbe7ee;
 }
@@ -550,6 +553,9 @@ a:focus-visible {
   align-content: start;
   gap: 6px;
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 16px 12px;
 }
 
@@ -569,13 +575,36 @@ a:focus-visible {
   gap: 4px;
 }
 
-.um-side-toggle {
-  width: 100%;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  text-align: left;
+.um-side-group-summary {
+  justify-content: space-between;
   cursor: pointer;
+  list-style: none;
+}
+
+.um-side-group-summary::-webkit-details-marker {
+  display: none;
+}
+
+.um-side-group-summary::after {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  margin: 0 2px 3px 8px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  content: "";
+  transform: rotate(45deg);
+  transition: transform 120ms ease;
+}
+
+.um-side-group[open] > .um-side-group-summary::after {
+  margin-bottom: 0;
+  transform: rotate(225deg);
+}
+
+.um-side-group-summary:focus-visible {
+  outline: 2px solid var(--sun);
+  outline-offset: 2px;
 }
 
 .um-side-subnav {
@@ -2299,6 +2328,7 @@ a.dashboard-tile:hover {
   .um-side-nav {
     display: flex;
     overflow-x: auto;
+    overflow-y: visible;
     padding: 8px 12px 12px;
   }
 
@@ -2484,6 +2514,7 @@ a.dashboard-tile:hover {
 /* Sidebar footer and logout */
 .um-sidebar-footer {
   margin-top: auto;
+  flex: 0 0 auto;
   border-top: 1px solid rgb(255 255 255 / 8%);
 }
 
@@ -2825,7 +2856,7 @@ a.dashboard-tile:hover {
 }
 
 .report-heading h2,
-.report-index h2 {
+.module-overview h2 {
   margin: 0;
   font-size: clamp(1.35rem, 3vw, 1.8rem);
   line-height: 1.25;
@@ -2976,18 +3007,18 @@ a.dashboard-tile:hover {
   color: var(--danger);
 }
 
-.report-index {
+.module-overview {
   display: grid;
   gap: 18px;
 }
 
-.report-index-links {
+.module-overview-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
   gap: 12px;
 }
 
-.report-index-link {
+.module-overview-card {
   padding: 16px;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -2997,7 +3028,7 @@ a.dashboard-tile:hover {
   text-decoration: none;
 }
 
-.report-index-link:hover {
+.module-overview-card:hover {
   border-color: var(--accent);
   background: var(--soft);
 }

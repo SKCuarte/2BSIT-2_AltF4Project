@@ -1,7 +1,4 @@
 
-"use client";
-
-import { useState } from "react";
 import Link from "next/link";
 import {
   getAccessibleReports,
@@ -28,28 +25,6 @@ type Access = {
   moduleGrants: string[];
 };
 
-type SidebarSection = "HR" | "REPORTS";
-
-type SidebarNavigationState = {
-  active: string;
-  expandedSection: SidebarSection | null;
-};
-
-function getActiveSection(active: string): SidebarSection | null {
-  if (active.startsWith("/dashboard/reports")) return "REPORTS";
-  if (
-    [
-      "/dashboard/human-resources",
-      "/dashboard/employees",
-      "/dashboard/jobs",
-      "/dashboard/departments",
-    ].includes(active)
-  ) {
-    return "HR";
-  }
-  return null;
-}
-
 export function DashboardSidebar({
   access,
   active,
@@ -57,29 +32,6 @@ export function DashboardSidebar({
   access: Access;
   active: string;
 }) {
-  const activeSection = getActiveSection(active);
-  const [navigationState, setNavigationState] = useState<SidebarNavigationState>({
-    active,
-    expandedSection: null,
-  });
-  if (navigationState.active !== active) {
-    setNavigationState({
-      active,
-      expandedSection:
-        navigationState.expandedSection === activeSection
-          ? navigationState.expandedSection
-          : null,
-    });
-  }
-  const expandedSection = navigationState.active === active
-    ? navigationState.expandedSection
-    : navigationState.expandedSection === activeSection
-      ? navigationState.expandedSection
-      : null;
-  const setExpandedSection = (section: SidebarSection | null) => {
-    setNavigationState((current) => ({ ...current, expandedSection: section }));
-  };
-
   const accountName = [
     access.firstName?.trim() ?? "",
     access.lastName?.trim() ?? "",
@@ -89,6 +41,11 @@ export function DashboardSidebar({
   const reports = getAccessibleReports(access);
   const canViewDepartments = hasModuleAccess(access, "DEPARTMENT");
   const showHRGroup = hrSubmodules.length > 0 || canViewDepartments;
+  const isHRSectionActive = active === "/dashboard/human-resources" ||
+    hrSubmodules.some((submodule) => active === `/dashboard/${submodule.slug}`) ||
+    (canViewDepartments && active === "/dashboard/departments");
+  const isReportsSectionActive = active === "/dashboard/reports" ||
+    active.startsWith("/dashboard/reports/");
   const sidebarModules = MODULES.filter((module) =>
     module.code === "HR"
       ? showHRGroup
@@ -105,7 +62,7 @@ export function DashboardSidebar({
     { name: "Dashboard", href: "/dashboard" },
     ...sidebarModules.map((module) => ({
       code: module.code,
-      name: module.code === "REPORTS" ? "Reports" : module.name,
+      name: module.code === "REPORTS" ? "Report" : module.name,
       href: `/dashboard/${module.slug}`,
     })),
     ...(access.role === "Superadmin" || access.role === "Admin"
@@ -118,11 +75,7 @@ export function DashboardSidebar({
 
   return (
     <aside className="um-sidebar">
-      <Link
-        className="um-brand"
-        href="/dashboard"
-        onClick={() => setExpandedSection(null)}
-      >
+      <Link className="um-brand" href="/dashboard">
         <span aria-hidden="true" className="um-brand-mark">
           H
         </span>
@@ -132,27 +85,33 @@ export function DashboardSidebar({
       <nav aria-label="Main navigation" className="um-side-nav">
         {links.map((link) => (
           link.code === "HR" ? (
-            <div className="um-side-group" key={link.href}>
-              <button
-                type="button"
-                className={`um-side-link um-side-toggle${
+            <details
+              className="um-side-group"
+              key={link.href}
+              open={isHRSectionActive}
+            >
+              <summary
+                className={`um-side-link um-side-group-summary${
                   active === link.href ? " um-side-link-active" : ""
                 }`}
-                aria-expanded={expandedSection === "HR"}
-                aria-controls="hr-subnav"
-                aria-current={active === link.href ? "page" : undefined}
-                onClick={() =>
-                  setExpandedSection(expandedSection === "HR" ? null : "HR")
-                }
               >
                 {link.name}
-              </button>
+              </summary>
+              {hrSubmodules.length > 0 && (
+                <Link
+                  href={link.href}
+                  className={`um-side-link um-side-sub-link${
+                    active === link.href ? " um-side-link-active" : ""
+                  }`}
+                  aria-current={active === link.href ? "page" : undefined}
+                >
+                  Overview
+                </Link>
+              )}
               <div
-                id="hr-subnav"
                 role="group"
                 aria-label="Human Resources submodules"
                 className="um-side-subnav"
-                hidden={expandedSection !== "HR"}
               >
                 {hrSubmodules.map((submodule) => {
                   const href = `/dashboard/${submodule.slug}`;
@@ -185,31 +144,33 @@ export function DashboardSidebar({
                   </Link>
                 )}
               </div>
-            </div>
+            </details>
           ) : link.code === "REPORTS" ? (
-            <div className="um-side-group" key={link.href}>
-              <button
-                type="button"
-                className={`um-side-link um-side-toggle${
+            <details
+              className="um-side-group"
+              key={link.href}
+              open={isReportsSectionActive}
+            >
+              <summary
+                className={`um-side-link um-side-group-summary${
                   active === link.href ? " um-side-link-active" : ""
                 }`}
-                aria-expanded={expandedSection === "REPORTS"}
-                aria-controls="reports-subnav"
-                aria-current={active === link.href ? "page" : undefined}
-                onClick={() =>
-                  setExpandedSection(
-                    expandedSection === "REPORTS" ? null : "REPORTS"
-                  )
-                }
               >
                 {link.name}
-              </button>
+              </summary>
+              <Link
+                href={link.href}
+                className={`um-side-link um-side-sub-link${
+                  active === link.href ? " um-side-link-active" : ""
+                }`}
+                aria-current={active === link.href ? "page" : undefined}
+              >
+                Overview
+              </Link>
               <div
-                id="reports-subnav"
                 role="group"
                 aria-label="Reports"
                 className="um-side-subnav"
-                hidden={expandedSection !== "REPORTS"}
               >
                 {reports.map((report) => {
                   const href = `/dashboard/reports/${report.slug}`;
@@ -227,7 +188,7 @@ export function DashboardSidebar({
                   );
                 })}
               </div>
-            </div>
+            </details>
           ) : (
             <Link
               key={link.href}
@@ -236,7 +197,6 @@ export function DashboardSidebar({
                 active === link.href ? " um-side-link-active" : ""
               }`}
               aria-current={active === link.href ? "page" : undefined}
-              onClick={() => setExpandedSection(null)}
             >
               {link.name}
             </Link>

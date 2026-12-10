@@ -230,24 +230,6 @@ export function getAccessibleHRSubmodules(access) {
   );
 }
 
-export function resolveHRSubmodule(rememberedSlug, accessibleSubmodules) {
-  const supportedSlugs = new Set(HR_SUBMODULES.map((submodule) => submodule.slug));
-  const accessibleSlugs = new Set(
-    accessibleSubmodules.filter((slug) => supportedSlugs.has(slug))
-  );
-
-  if (
-    supportedSlugs.has(rememberedSlug) &&
-    accessibleSlugs.has(rememberedSlug)
-  ) {
-    return rememberedSlug;
-  }
-
-  return ["employees", "jobs"].find((slug) =>
-    accessibleSlugs.has(slug)
-  ) ?? null;
-}
-
 export function hasRight(access, module, action) {
   if (!MODULES.some((item) => item.code === module)) return false;
 
