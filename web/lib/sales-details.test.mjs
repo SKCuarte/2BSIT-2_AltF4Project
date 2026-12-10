@@ -421,6 +421,17 @@ test("Sale Detail restore uses the existing Delete right and is Admin/Superadmin
   );
   assert.equal(userResponse.status, 403);
   assert.deepEqual(userRoute.rpcCalls, []);
+
+  const deniedAdminRoute = loadRoutes({
+    role: "Admin",
+    allowedActions: [],
+  });
+  const deniedAdminResponse = await deniedAdminRoute.PATCH(
+    new Request("http://localhost"),
+    recordParams
+  );
+  assert.equal(deniedAdminResponse.status, 403);
+  assert.deepEqual(deniedAdminRoute.rpcCalls, []);
 });
 
 test("Sale Detail actions require their exact existing permission", async () => {

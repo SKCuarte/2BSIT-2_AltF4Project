@@ -464,6 +464,16 @@ test("Sales header Edit and Delete require their matching rights and use the aud
   );
   assert.equal(deniedResponse.status, 403);
   assert.deepEqual(denied.rpcCalls, []);
+
+  const deniedDelete = loadSaleHeaderRecordRoute({
+    allowedActions: ["EDIT_SALE"],
+  });
+  const deniedDeleteResponse = await deniedDelete.DELETE(
+    new Request("http://localhost/api/sales/TR000125", { method: "DELETE" }),
+    { params: Promise.resolve({ transno: "TR000125" }) }
+  );
+  assert.equal(deniedDeleteResponse.status, 403);
+  assert.deepEqual(deniedDelete.rpcCalls, []);
 });
 
 test("Sales header restore uses the existing Delete right and is Admin/Superadmin-only", async () => {
@@ -492,6 +502,17 @@ test("Sales header restore uses the existing Delete right and is Admin/Superadmi
   );
   assert.equal(userResponse.status, 403);
   assert.deepEqual(userRoute.rpcCalls, []);
+
+  const deniedAdminRoute = loadSaleHeaderRecordRoute({
+    role: "Admin",
+    allowedActions: [],
+  });
+  const deniedAdminResponse = await deniedAdminRoute.PATCH(
+    new Request("http://localhost/api/sales/TR000125", { method: "PATCH" }),
+    { params: Promise.resolve({ transno: "TR000125" }) }
+  );
+  assert.equal(deniedAdminResponse.status, 403);
+  assert.deepEqual(deniedAdminRoute.rpcCalls, []);
 });
 
 test("Edit Sale GET returns only the permitted header fields", async () => {

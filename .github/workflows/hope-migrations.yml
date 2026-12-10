@@ -169,6 +169,7 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 055_payment_management.sql'
           echo "$status" | grep -Fx 'PENDING 056_active_views_and_auth_token_guard.sql'
           echo "$status" | grep -Fx 'PENDING 057_application_sales_balance_views.sql'
+          echo "$status" | grep -Fx 'PENDING 058_sales_soft_delete_with_children.sql'
       - name: Apply migrations
         run: npm run db:migrate
 
@@ -233,6 +234,7 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 055_payment_management.sql'
           echo "$status" | grep -Fx 'APPLIED 056_active_views_and_auth_token_guard.sql'
           echo "$status" | grep -Fx 'APPLIED 057_application_sales_balance_views.sql'
+          echo "$status" | grep -Fx 'APPLIED 058_sales_soft_delete_with_children.sql'
       - name: Verify HOPE fixtures and constraints
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
       - name: Verify Employee field constraints and separation-date status independence
@@ -251,6 +253,8 @@ jobs:
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/payment_status_verification.sql
       - name: Verify sales delete rules with details and payments
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/sales_child_delete_verification.sql
+      - name: Verify Sales soft-delete, restore, rights, and child preservation
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/sales_soft_delete_restore_verification.sql
       - name: Verify employee current job as of date
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/employee_current_job_verification.sql
       - name: Verify employee and sales report queries

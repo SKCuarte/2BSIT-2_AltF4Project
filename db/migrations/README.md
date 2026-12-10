@@ -28,6 +28,16 @@ rows. Run `db/verification/sales_child_delete_verification.sql` to verify these 
 with rollback-only fixtures. No schema migration is needed because the current
 Development schema and migration chain already enforce them.
 
+Migration `058_sales_soft_delete_with_children.sql` allows a Sales header to be
+deactivated or restored without changing or deleting its Sale Details or Payments.
+It also corrects the Sales RPC actor-id local types to match the `BIGINT` application
+user IDs. The existing status-sync, stamp, audit, hard-delete, authorization, and
+inactive-parent guards remain in force. Run
+`db/verification/sales_soft_delete_restore_verification.sql` in CI to verify
+server-side rights, actor stamps and audit events, child preservation, blocked detail
+changes under an inactive Sale, and the hard-delete protections. The script rolls back
+all fixtures.
+
 Migration `003_user_management.sql` already defines `app_user.employee_id` as the
 canonical optional one-to-one employee link: it is nullable, references
 `public."EMPLOYEE"(employee_id)`, and is unique across `app_user` rows. Migration 004's
