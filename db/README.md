@@ -322,7 +322,7 @@ SELECT filename, checksum, applied_at FROM public.schema_migrations ORDER BY fil
 \quit
 ```
 
-This checkout contains 57 numbered migrations, from `001_hope_base_structure.sql` through `057_application_sales_balance_views.sql`. After a clean rebuild, the query returns 57 rows and `npm run db:status` reports each file as `APPLIED` in filename order. Before applying migrations on an existing database, confirm that its recorded migration filenames and checksums match this checkout.
+This checkout contains 58 numbered migrations, from `001_hope_base_structure.sql` through `058_sales_soft_delete_with_children.sql`. After a clean rebuild, the query returns 58 rows and `npm run db:status` reports each file as `APPLIED` in filename order. Before applying migrations on an existing database, confirm that its recorded migration filenames and checksums match this checkout.
 
 ### Migration filename compatibility check
 
