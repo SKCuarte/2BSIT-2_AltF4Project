@@ -16,6 +16,7 @@ import {
   hasJobModuleAccess,
   hasJobRight,
   canAccessJobHistoryData,
+  getDashboardSidebarAccess,
   HR_SUBMODULES,
   REPORTS,
   hasModuleAccess,
@@ -1065,7 +1066,7 @@ test("module catalogue entries do not expose direct business-table bindings", ()
   }
 });
 
-test("Admin and Superadmin access the four implemented reports", () => {
+test("Admin and Superadmin access every catalogued report", () => {
   const catalogue = [
     ...REPORTS.map((report) => ({
       id: report.slug,
@@ -1149,4 +1150,79 @@ test("Report page and API routes use their existing report action", () => {
     routeRequirement("/api/reports/active-employees", "POST"),
     { module: "REPORTS", action: "ACTIVE_EMPLOYEES", unsupported: true }
   );
+  for (const report of REPORTS.filter((item) =>
+    ["top-customers", "top-products", "top-sales"].includes(item.slug)
+  )) {
+    for (const prefix of ["/dashboard/reports", "/api/reports"]) {
+      assert.deepEqual(
+        routeRequirement(`${prefix}/${report.slug}`, "GET"),
+        { module: "REPORTS", action: report.action, unsupported: false }
+      );
+      assert.deepEqual(
+        routeRequirement(`${prefix}/${report.slug}`, "POST"),
+        { module: "REPORTS", action: report.action, unsupported: true }
+      );
+    }
+  }
+});
+
+test("Top reports require their own active Reports catalogue right", () => {
+  for (const report of REPORTS.filter((item) =>
+    ["top-customers", "top-products", "top-sales"].includes(item.slug)
+  )) {
+    const assigned = {
+      id: report.slug,
+      module: "REPORTS",
+      action: report.action,
+    };
+    const user = {
+      role: "User",
+      catalogue: [assigned],
+      grants: [assigned],
+      moduleGrants: [],
+    };
+    assert.equal(canAccessReport(user, report.slug), true);
+
+    const withoutGrant = { ...user, grants: [] };
+    assert.equal(canAccessReport(withoutGrant, report.slug), false);
+
+    const inactiveCatalogue = {
+      ...user,
+      catalogue: [],
+    };
+    for (const role of ["User", "Admin", "Superadmin"]) {
+      assert.equal(
+        canAccessReport({ ...inactiveCatalogue, role }, report.slug),
+        false
+      );
+    }
+
+    for (const other of REPORTS.filter((item) => item.slug !== report.slug)) {
+      assert.equal(canAccessReport(user, other.slug), false);
+    }
+  }
+});
+
+test("dashboard sidebar props exclude server-only access clients and identity data", () => {
+  const admin = {};
+  admin.self = admin;
+  const access = {
+    role: "Superadmin",
+    firstName: "Ada",
+    lastName: "Hope",
+    catalogue: [{ module: "REPORTS", action: "TOP_SALES" }],
+    grants: [],
+    moduleGrants: [],
+    admin,
+    authUserId: "auth-user-id",
+  };
+
+  assert.deepEqual(getDashboardSidebarAccess(access), {
+    role: "Superadmin",
+    firstName: "Ada",
+    lastName: "Hope",
+    catalogue: [{ module: "REPORTS", action: "TOP_SALES" }],
+    grants: [],
+    moduleGrants: [],
+  });
 });

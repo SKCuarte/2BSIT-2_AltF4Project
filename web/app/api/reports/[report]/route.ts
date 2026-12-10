@@ -6,12 +6,24 @@ import {
   getEmployeeReportStatus,
   getLatestApplicablePrices,
   isActiveNotSeparated,
+  validateTopReportFilters,
 } from "@/lib/reports-data.mjs";
 import { REPORTS } from "@/lib/dashboard-policy.mjs";
+import {
+  getTopReportData,
+  TopReportDataError,
+  type TopReportSlug,
+} from "@/lib/reports-top-data";
 
 type ReportContext = {
   params: Promise<{ report: string }>;
 };
+
+function isTopReportSlug(report: string): report is TopReportSlug {
+  return report === "top-customers" ||
+    report === "top-products" ||
+    report === "top-sales";
+}
 
 type RawEmployee = {
   empno: string;
@@ -160,6 +172,44 @@ export async function GET(request: Request, context: ReportContext) {
 
   const { admin } = authorization;
   const cacheHeaders = { "Cache-Control": "private, no-store" };
+
+  if (isTopReportSlug(report)) {
+    const searchParams = new URL(request.url).searchParams;
+    if (["from", "to", "topN"].some((key) => searchParams.getAll(key).length > 1)) {
+      return NextResponse.json(
+        { error: "Provide each report filter only once." },
+        { status: 400 }
+      );
+    }
+    const validation = validateTopReportFilters({
+      from: searchParams.get("from"),
+      to: searchParams.get("to"),
+      topN: searchParams.get("topN"),
+    });
+    if (!validation.filters) {
+      return NextResponse.json({ error: validation.error }, { status: 400 });
+    }
+
+    try {
+      const reportData = await getTopReportData(
+        admin,
+        report,
+        validation.filters
+      );
+      return NextResponse.json(reportData, { headers: cacheHeaders });
+    } catch (error) {
+      if (
+        error instanceof TopReportDataError &&
+        error.code === "unresolved_historical_price"
+      ) {
+        return NextResponse.json(
+          { error: error.message },
+          { status: 422, headers: cacheHeaders }
+        );
+      }
+      return unavailableReport(`${report} report query`, error);
+    }
+  }
 
   if (report === "product-master-list") {
     let productsResult;

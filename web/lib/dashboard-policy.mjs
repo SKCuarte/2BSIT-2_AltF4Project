@@ -45,10 +45,10 @@ export const HR_SUBMODULES = [
 
 /** @type {Array<{
  *   slug: "product-master-list" | "active-employees" | "all-employees" |
- *     "employee-job-history",
+ *     "employee-job-history" | "top-customers" | "top-products" | "top-sales",
  *   name: string,
  *   action: "PRODUCT_MASTER_LIST" | "ACTIVE_EMPLOYEES" | "ALL_EMPLOYEES" |
- *     "EMPLOYEE_JOB_HISTORY"
+ *     "EMPLOYEE_JOB_HISTORY" | "TOP_CUSTOMERS" | "TOP_PRODUCTS" | "TOP_SALES"
  * }>} */
 export const REPORTS = [
   {
@@ -70,6 +70,21 @@ export const REPORTS = [
     slug: "employee-job-history",
     name: "Employee Job History",
     action: "EMPLOYEE_JOB_HISTORY",
+  },
+  {
+    slug: "top-customers",
+    name: "Top Customers",
+    action: "TOP_CUSTOMERS",
+  },
+  {
+    slug: "top-products",
+    name: "Top Products",
+    action: "TOP_PRODUCTS",
+  },
+  {
+    slug: "top-sales",
+    name: "Top Sales",
+    action: "TOP_SALES",
   },
 ];
 
@@ -243,6 +258,17 @@ export function canAccessReport(access, slug) {
 
 export function getAccessibleReports(access) {
   return REPORTS.filter((report) => canAccessReport(access, report.slug));
+}
+
+export function getDashboardSidebarAccess(access) {
+  return {
+    role: access.role,
+    firstName: access.firstName,
+    lastName: access.lastName,
+    catalogue: access.catalogue,
+    grants: access.grants,
+    moduleGrants: access.moduleGrants,
+  };
 }
 
 export function getEffectiveModuleRights(access, module) {

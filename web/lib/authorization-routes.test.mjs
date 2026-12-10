@@ -2096,6 +2096,7 @@ test("server pages render user management and approvals for administrators", asy
     "@/components/superadmin-approval-panel": { SuperadminApprovalPanel: approvalPanel },
     "@/lib/dashboard-policy.mjs": {
       MODULES: [],
+      getDashboardSidebarAccess: (access) => access,
       getAccessibleReports: () => [],
       getAccessibleHRSubmodules: () => [],
       hasModuleAccess: () => false,

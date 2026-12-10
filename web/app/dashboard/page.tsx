@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
 import {
+  getDashboardSidebarAccess,
   getAccessibleReports,
   getAccessibleHRSubmodules,
   hasModuleAccess,
@@ -42,7 +43,10 @@ export default async function DashboardPage() {
 
   return (
     <main className="um-page">
-      <DashboardSidebar access={access} active="/dashboard" />
+      <DashboardSidebar
+        access={getDashboardSidebarAccess(access)}
+        active="/dashboard"
+      />
       <div className="um-main">
         <header className="um-topbar"><h1>Dashboard</h1><span className="um-role-badge">{access.role}</span></header>
         <div className="um-content um-dashboard-content">

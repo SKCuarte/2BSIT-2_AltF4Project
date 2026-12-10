@@ -7,7 +7,64 @@ import {
   getEmployeeReportStatus,
   getLatestApplicablePrices,
   isActiveNotSeparated,
+  TOP_REPORT_COLUMNS,
+  TOP_REPORT_MAX_N,
+  validateTopReportFilters,
 } from "./reports-data.mjs";
+
+test("Top report columns match the required order", () => {
+  assert.deepEqual(TOP_REPORT_COLUMNS, {
+    "top-customers": ["Rank", "Cust No", "Customer Name", "Total Sales"],
+    "top-products": ["Rank", "Prod Code", "Description", "Qty Sold", "Sales Amount"],
+    "top-sales": ["Rank", "Trans No", "Date", "Customer", "Employee", "Total"],
+  });
+});
+
+test("Top report filters validate real inclusive DATE values and bounded Top N", () => {
+  assert.deepEqual(validateTopReportFilters({}), {
+    filters: { from: null, to: null, topN: 10 },
+    error: null,
+  });
+  assert.deepEqual(validateTopReportFilters({
+    from: "2025-01-01",
+    topN: "3",
+  }), {
+    filters: { from: "2025-01-01", to: null, topN: 3 },
+    error: null,
+  });
+  assert.deepEqual(validateTopReportFilters({
+    to: "2025-01-31",
+    topN: "5",
+  }), {
+    filters: { from: null, to: "2025-01-31", topN: 5 },
+    error: null,
+  });
+  assert.deepEqual(
+    validateTopReportFilters({
+      from: "2024-02-29",
+      to: "2024-03-01",
+      topN: "100",
+    }),
+    {
+      filters: { from: "2024-02-29", to: "2024-03-01", topN: 100 },
+      error: null,
+    }
+  );
+  assert.equal(TOP_REPORT_MAX_N, 100);
+  for (const filters of [
+    { from: "2025-02-29", to: "2025-03-01", topN: "1" },
+    { from: "2025-04-31", to: "2025-05-01", topN: "1" },
+    { from: "2025-03-02", to: "2025-03-01", topN: "1" },
+    { from: "2025-01-01", to: "2025-01-02", topN: "0" },
+    { from: "2025-01-01", to: "2025-01-02", topN: "1.5" },
+    { from: "2025-01-01", to: "2025-01-02", topN: "101" },
+    { from: "2025-01-01", to: "2025-01-02", topN: "9007199254740992" },
+    { topN: "" },
+  ]) {
+    assert.equal(validateTopReportFilters(filters).filters, null);
+    assert.match(validateTopReportFilters(filters).error, /date|Top N/i);
+  }
+});
 
 test("Product Master List price lookup uses the latest date on or before today", () => {
   const prices = getLatestApplicablePrices(
@@ -105,6 +162,12 @@ test("Print styles keep report title and rows while hiding navigation and action
   assert.match(printStyles, /\.um-sidebar/);
   assert.match(printStyles, /\.um-topbar/);
   assert.match(printStyles, /\.report-actions/);
+  assert.match(printStyles, /\.report-filter/);
   assert.match(printStyles, /\.report-heading h2/);
+  assert.match(printStyles, /\.report-parameters/);
   assert.match(printStyles, /\.report-table/);
+  assert.doesNotMatch(
+    printStyles,
+    /\.report-parameters\s*,[^{}]*display:\s*none/i
+  );
 });

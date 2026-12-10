@@ -2,7 +2,11 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
 import { ReportViewer } from "@/components/report-viewer";
-import { canAccessReport, REPORTS } from "@/lib/dashboard-policy.mjs";
+import {
+  canAccessReport,
+  getDashboardSidebarAccess,
+  REPORTS,
+} from "@/lib/dashboard-policy.mjs";
 import { getDashboardAccess } from "@/lib/require-right";
 
 export const instant = false;
@@ -40,7 +44,7 @@ export default async function ReportPage({
   return (
     <main className="um-page">
       <DashboardSidebar
-        access={access}
+        access={getDashboardSidebarAccess(access)}
         active={`/dashboard/reports/${report.slug}`}
       />
       <div className="um-main">

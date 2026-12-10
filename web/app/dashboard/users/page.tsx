@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
 import { SuperadminApprovalPanel } from "@/components/superadmin-approval-panel";
 import { UserManagement } from "@/components/user-management";
+import { getDashboardSidebarAccess } from "@/lib/dashboard-policy.mjs";
 import { getDashboardAccess } from "@/lib/require-right";
 
 export const instant = false;
@@ -21,7 +22,10 @@ export default async function UserManagementPage() {
   if (access.role !== "Superadmin" && access.role !== "Admin") redirect("/no-access");
   return (
     <main className="um-page">
-      <DashboardSidebar access={access} active="/dashboard/users" />
+      <DashboardSidebar
+        access={getDashboardSidebarAccess(access)}
+        active="/dashboard/users"
+      />
       <div className="um-main">
         <header className="um-topbar"><h1>User Management</h1><span className="um-role-badge">{access.role}</span></header>
         <div className="um-content">

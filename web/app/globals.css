@@ -615,6 +615,10 @@ a:focus-visible {
   border-left: 1px solid rgb(255 255 255 / 16%);
 }
 
+.um-side-subnav[hidden] {
+  display: none;
+}
+
 .um-side-sub-link {
   padding-top: 8px;
   padding-bottom: 8px;
@@ -2913,6 +2917,48 @@ a.dashboard-tile:hover {
   color: var(--text);
 }
 
+.report-top-filter {
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--soft);
+}
+
+.report-filter-field {
+  display: grid;
+  flex: 1 1 180px;
+  gap: 6px;
+}
+
+.report-top-filter input {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.report-top-filter .report-button {
+  flex: 0 0 auto;
+  min-width: 130px;
+}
+
+.report-filter-error {
+  flex: 1 1 100%;
+}
+
+.report-parameters {
+  margin: -4px 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
 .report-table-wrap {
   width: 100%;
   overflow-x: auto;
@@ -2941,6 +2987,11 @@ a.dashboard-tile:hover {
 .report-table td {
   color: var(--text);
   overflow-wrap: anywhere;
+}
+
+.report-table .report-numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .report-message {
@@ -3000,6 +3051,14 @@ a.dashboard-tile:hover {
     align-items: flex-start;
     flex-direction: column;
   }
+
+  .report-top-filter .report-filter-field {
+    width: 100%;
+  }
+
+  .report-top-filter .report-button {
+    width: 100%;
+  }
 }
 
 @page {
@@ -3050,6 +3109,11 @@ a.dashboard-tile:hover {
 
   .report-description {
     color: #333333;
+  }
+
+  .report-parameters {
+    margin-bottom: 16px;
+    color: #000000;
   }
 
   .report-table-wrap {
