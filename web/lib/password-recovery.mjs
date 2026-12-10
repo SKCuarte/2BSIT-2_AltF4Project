@@ -8,6 +8,17 @@ export function hasRecoveryClaim(claims) {
   );
 }
 
+export function hasExpiredRecoveryLinkError(search, hash) {
+  const query = new URLSearchParams(search);
+  const fragment = new URLSearchParams(
+    hash.startsWith("#") ? hash.slice(1) : hash
+  );
+  return (
+    query.get("error_code") === "otp_expired" ||
+    fragment.get("error_code") === "otp_expired"
+  );
+}
+
 export function getPasswordValidationError(password, confirmPassword) {
   if (typeof password !== "string" || password.length === 0) {
     return "Enter a new password.";
