@@ -162,6 +162,7 @@ export function JobHistoryList({
   canEditJobHistory,
   canDeleteJobHistory,
   canRestoreJobHistory,
+  readOnly = false,
 }: {
   employee: Employee;
   role: JobHistoryRole;
@@ -170,6 +171,7 @@ export function JobHistoryList({
   canEditJobHistory: boolean;
   canDeleteJobHistory: boolean;
   canRestoreJobHistory: boolean;
+  readOnly?: boolean;
 }) {
   const canViewAdministrativeFields =
     role === "Admin" || role === "Superadmin";
@@ -197,6 +199,7 @@ export function JobHistoryList({
   const [transitioningKey, setTransitioningKey] = useState<string | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const selectedEmployeeRow = employee;
+  const today = new Date().toISOString().slice(0, 10);
 
   useEffect(() => {
     let active = true;
@@ -586,8 +589,12 @@ export function JobHistoryList({
       )}
 
       <div className="um-directory-heading">
-        <h2 id="job-history-heading">Job History Management</h2>
-        <p>{employeeLabel(employee)}</p>
+        <div>
+          <h2 id="job-history-heading">
+            {readOnly ? "Job History Timeline" : "Job History Management"}
+          </h2>
+          <p className="sub">{employeeLabel(employee)}</p>
+        </div>
         <div className="um-customer-filter-actions">
           {canViewAdministrativeFields && canViewJobHistory && (
             <div aria-label="Filter Job History" className="um-customer-tabs" role="group">
@@ -607,7 +614,7 @@ export function JobHistoryList({
               ))}
             </div>
           )}
-          {canAddJobHistory && (
+          {!readOnly && canAddJobHistory && (
             <button
               className="um-customer-add"
               disabled={
@@ -661,7 +668,9 @@ export function JobHistoryList({
             <div className="um-customer-empty">
               <h3>No Job History found</h3>
               <p>
-                {statusFilter === "active"
+                {canViewAdministrativeFields && counts.all === 0
+                  ? "This employee has no Job History records."
+                  : statusFilter === "active"
                   ? "This employee has no active Job History records."
                   : "Try a different status filter."}
               </p>
@@ -677,15 +686,30 @@ export function JobHistoryList({
                     <th scope="col">Salary</th>
                     <th scope="col">Status</th>
                     <th scope="col">Stamp</th>
-                    <th scope="col">Actions</th>
+                    {!readOnly && <th scope="col">Actions</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {records.map((record) => {
                     const key = recordKey(record);
+                    const isCurrentAssignment =
+                      currentAssignment !== null &&
+                      recordKey(currentAssignment) === key;
                     return (
                       <tr key={key}>
-                        <td>{record.effective_date}</td>
+                        <td>
+                          {record.effective_date}
+                          {isCurrentAssignment && (
+                            <span className="um-status um-status-active um-timeline-flag">
+                              Current
+                            </span>
+                          )}
+                          {record.effective_date > today && (
+                            <span className="um-status um-status-pending um-timeline-flag">
+                              Future-effective
+                            </span>
+                          )}
+                        </td>
                         <td>{record.job}</td>
                         <td>{record.department || "—"}</td>
                         <td>{displaySalary(record.salary)}</td>
@@ -698,44 +722,46 @@ export function JobHistoryList({
                           </span>
                         </td>
                         <td>{record.stamp || "—"}</td>
-                        <td>
-                          <div className="um-actions">
-                            {record.status === "Active" && canEditJobHistory && (
-                              <button
-                                className="um-action um-action-edit"
-                                onClick={() => void openEditForm(record)}
-                                type="button"
-                              >
-                                Edit
-                              </button>
-                            )}
-                            {record.status === "Active" && canDeleteJobHistory && (
-                              <button
-                                className="um-action um-action-block"
-                                disabled={transitioningKey === key}
-                                onClick={() =>
-                                  void transitionHistory(record, "delete")
-                                }
-                                type="button"
-                              >
-                                Delete
-                              </button>
-                            )}
-                            {record.status === "Inactive" &&
-                              canRestoreJobHistory && (
+                        {!readOnly && (
+                          <td>
+                            <div className="um-actions">
+                              {record.status === "Active" && canEditJobHistory && (
                                 <button
-                                  className="um-action um-action-restore"
+                                  className="um-action um-action-edit"
+                                  onClick={() => void openEditForm(record)}
+                                  type="button"
+                                >
+                                  Edit
+                                </button>
+                              )}
+                              {record.status === "Active" && canDeleteJobHistory && (
+                                <button
+                                  className="um-action um-action-block"
                                   disabled={transitioningKey === key}
                                   onClick={() =>
-                                    void transitionHistory(record, "restore")
+                                    void transitionHistory(record, "delete")
                                   }
                                   type="button"
                                 >
-                                  Restore
+                                  Delete
                                 </button>
                               )}
-                          </div>
-                        </td>
+                              {record.status === "Inactive" &&
+                                canRestoreJobHistory && (
+                                  <button
+                                    className="um-action um-action-restore"
+                                    disabled={transitioningKey === key}
+                                    onClick={() =>
+                                      void transitionHistory(record, "restore")
+                                    }
+                                    type="button"
+                                  >
+                                    Restore
+                                  </button>
+                                )}
+                            </div>
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
