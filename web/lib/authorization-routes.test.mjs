@@ -2674,6 +2674,21 @@ test("report detail routes remount their viewer and identify the selected report
   assert.deepEqual(calls, ["connection", "authorization"]);
 });
 
+test("report routes show the shared loading fallback while navigating", () => {
+  const React = require("react");
+  const routeLoading = loadRoute("components/route-loading.tsx", {});
+  const { default: ReportsLoading } = loadRoute(
+    "app/dashboard/reports/loading.tsx",
+    { "@/components/route-loading": routeLoading }
+  );
+  const html = renderToStaticMarkup(React.createElement(ReportsLoading));
+
+  assert.match(html, /aria-busy="true"/);
+  assert.match(html, /aria-label="Loading reports"/);
+  assert.match(html, /<h1>Loading\.\.\.<\/h1>/);
+  assert.match(html, /route-loading-card route-loading-wide/);
+});
+
 test("sidebar nests only the HR submodules accessible to the User", () => {
   const React = require("react");
   const imports = {
