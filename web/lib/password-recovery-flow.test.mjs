@@ -259,6 +259,72 @@ function callbackHarness(search, hash = "", options = {}) {
   return { calls, state, effect: () => effect() };
 }
 
+function recoveryLinkErrorRedirectHarness(search, hash) {
+  let effect;
+  const calls = [];
+  const react = {
+    useEffect(callback) { effect = callback; },
+  };
+  const window = {
+    location: {
+      search,
+      hash,
+      replace: (target) => calls.push(target),
+    },
+  };
+  const component = load(
+    "../components/recovery-link-error-redirect.tsx",
+    {
+      react,
+      "@/lib/password-recovery.mjs": recovery,
+    },
+    { window }
+  );
+  component.RecoveryLinkErrorRedirect();
+  return { calls, effect: () => effect() };
+}
+
+test("expired recovery errors on dashboard redirect to the recovery error screen", () => {
+  for (const [search, hash] of [
+    ["", "#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid"],
+    ["?error_code=otp_expired", ""],
+  ]) {
+    const harness = recoveryLinkErrorRedirectHarness(search, hash);
+    harness.effect();
+    assert.deepEqual(harness.calls, [
+      "/auth/recovery-callback?error_code=otp_expired",
+    ]);
+  }
+});
+
+test("unrelated dashboard query and fragment values do not redirect", () => {
+  const harness = recoveryLinkErrorRedirectHarness(
+    "?tab=reports",
+    "#section=summary"
+  );
+  harness.effect();
+  assert.deepEqual(harness.calls, []);
+});
+
+test("dashboard layout mounts the recovery error redirect handler", () => {
+  const RecoveryLinkErrorRedirect = () => ({ type: "recovery-error-redirect" });
+  const layout = load(
+    "../app/dashboard/layout.tsx",
+    {
+      "@/components/recovery-link-error-redirect": { RecoveryLinkErrorRedirect },
+      "react/jsx-runtime": {
+        Fragment: "fragment",
+        jsx: (type, props) => ({ type, props }),
+        jsxs: (type, props) => ({ type, props }),
+      },
+    }
+  );
+  const tree = layout.default({ children: "dashboard" });
+  assert.equal(tree.type, "fragment");
+  assert.equal(tree.props.children[0].type, RecoveryLinkErrorRedirect);
+  assert.equal(tree.props.children[1], "dashboard");
+});
+
 test("PKCE recovery callback exchanges a code only once under effect replay", async () => {
   const harness = callbackHarness("?code=once");
   const cleanup = harness.effect();
@@ -275,6 +341,7 @@ test("callback rejects malformed, reused and non-recovery callbacks", async () =
     ["?code=a&code=b", "", {}, []],
     ["?token_hash=hash&type=recovery", "", {}, []],
     ["", "#access_token=a&refresh_token=b&type=recovery", {}, []],
+    ["?error_code=otp_expired", "", {}, []],
     ["?code=used", "", { exchangeError: true }, [["exchange", "used"], ["cleanup"]]],
     ["?code=failed", "", { throwError: true }, [["exchange", "failed"], ["cleanup"]]],
     ["?code=login", "", { claims: { ...claims, amr: [{ method: "password" }] } },
