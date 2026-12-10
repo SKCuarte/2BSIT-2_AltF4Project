@@ -1130,6 +1130,34 @@ a.dashboard-tile:hover {
   color: var(--muted);
 }
 
+.employee-profile-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  margin: 0 0 24px;
+}
+
+.employee-profile-details > div {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.employee-profile-details dt {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.employee-profile-details dd {
+  margin: 6px 0 0;
+  color: var(--text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .um-filters {
   display: flex;
   flex: 0 1 560px;
@@ -1630,6 +1658,10 @@ a.dashboard-tile:hover {
 .um-status-pending {
   background: #fff0d6;
   color: #765314;
+}
+
+.um-timeline-flag {
+  margin-left: 6px;
 }
 
 .um-actions {

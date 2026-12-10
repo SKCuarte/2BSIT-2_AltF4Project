@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { parseEmployeeMutation } from "@/lib/employee-mutation";
-import { requireEmployeeRight } from "@/lib/require-right";
+import {
+  requireEmployeeRight,
+  requireHRModuleAccess,
+} from "@/lib/require-right";
+import { projectEmployee } from "@/lib/employee-view";
 
 type EmployeeRouteContext = {
   params: Promise<{ employeeNumber: string }>;
@@ -8,6 +12,10 @@ type EmployeeRouteContext = {
 
 const EMPLOYEE_COLUMNS =
   "empno,firstname,lastname,gender,birthdate,hiredate,sepdate,status,is_deleted";
+const EMPLOYEE_PROFILE_COLUMNS =
+  "empno,firstname,lastname,gender,birthdate,hiredate,sepdate";
+const ADMIN_EMPLOYEE_PROFILE_COLUMNS =
+  `${EMPLOYEE_PROFILE_COLUMNS},status,stamp,is_deleted`;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -97,6 +105,108 @@ async function getEmployeeNumber(context: EmployeeRouteContext) {
     return null;
   }
   return employeeNumber;
+}
+
+function profileAuthorizationError(
+  authorization: Exclude<
+    Awaited<ReturnType<typeof requireHRModuleAccess>>,
+    { status: "ok" }
+  >
+) {
+  const status =
+    authorization.status === "unauthenticated"
+      ? 401
+      : authorization.status === "unavailable"
+        ? 503
+        : 403;
+  return NextResponse.json(
+    {
+      error:
+        status === 401
+          ? "Sign in to view employees."
+          : status === 403
+            ? "You do not have access to employee records."
+            : "Employee access is temporarily unavailable.",
+    },
+    { status }
+  );
+}
+
+export async function GET(
+  _request: Request,
+  context: EmployeeRouteContext
+) {
+  const authorization = await requireHRModuleAccess();
+  if (authorization.status !== "ok") {
+    return profileAuthorizationError(authorization);
+  }
+
+  const employeeNumber = await getEmployeeNumber(context);
+  if (!employeeNumber) {
+    return NextResponse.json(
+      { error: "Enter a valid Employee Number." },
+      { status: 400 }
+    );
+  }
+
+  const canViewAdministrativeFields =
+    authorization.role === "Admin" || authorization.role === "Superadmin";
+  let result;
+  try {
+    let query = authorization.admin
+      .from("employee")
+      .select(
+        canViewAdministrativeFields
+          ? ADMIN_EMPLOYEE_PROFILE_COLUMNS
+          : EMPLOYEE_PROFILE_COLUMNS
+      )
+      .eq("empno", employeeNumber);
+    if (!canViewAdministrativeFields) {
+      query = query.eq("status", "Active").eq("is_deleted", false);
+    }
+    result = await query.maybeSingle();
+  } catch (error) {
+    console.error("Employee profile query failed:", {
+      code: databaseErrorCode(error),
+    });
+    return NextResponse.json(
+      { error: "Unable to load this employee. Please try again." },
+      { status: 503 }
+    );
+  }
+
+  if (result.error) {
+    console.error("Employee profile query failed:", {
+      code: databaseErrorCode(result.error),
+    });
+    return NextResponse.json(
+      { error: "Unable to load this employee. Please try again." },
+      { status: 503 }
+    );
+  }
+  if (!isRecord(result.data)) {
+    return NextResponse.json(
+      { error: "Employee not found." },
+      { status: 404 }
+    );
+  }
+
+  const employee = projectEmployee(
+    result.data,
+    canViewAdministrativeFields
+  );
+  if (!employee) {
+    console.error("Employee profile query returned an invalid row.");
+    return NextResponse.json(
+      { error: "Unable to load this employee. Please try again." },
+      { status: 503 }
+    );
+  }
+
+  return NextResponse.json(
+    { employee },
+    { headers: { "Cache-Control": "private, no-store" } }
+  );
 }
 
 function transitionDatabaseError(action: "DELETE" | "RESTORE", error: unknown) {

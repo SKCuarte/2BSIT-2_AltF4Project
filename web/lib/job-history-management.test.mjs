@@ -284,6 +284,64 @@ test("Job History API orders the timeline newest-first and selects the current e
   assert.equal(result.current_assignment.job_code, "JH01");
 });
 
+test("Job History API scopes User rows and exposes inactive status and stamp only to administrators", async () => {
+  const rows = [
+    {
+      empno: "E001",
+      jobcode: "JH01",
+      effdate: "2024-01-01",
+      salary: "1000",
+      deptcode: "D001",
+      is_deleted: false,
+      stamp: "CREATE user 2024-01-01",
+    },
+    {
+      empno: "E001",
+      jobcode: "JH02",
+      effdate: "2023-01-01",
+      salary: "900",
+      deptcode: "D001",
+      is_deleted: true,
+      stamp: "DELETE admin 2023-01-01",
+    },
+  ];
+  const userRoute = loadCollectionRoute(historyReadAccess("User", rows));
+  const userResponse = await userRoute.GET(
+    request("/api/job-history?employee_number=E001&deletion=active", "GET")
+  );
+  const userResult = await userResponse.json();
+  assert.equal(userResponse.status, 200);
+  assert.deepEqual(userResult.records.map((record) => record.job_code), ["JH01"]);
+
+  const deniedInactiveResponse = await userRoute.GET(
+    request("/api/job-history?employee_number=E001&deletion=inactive", "GET")
+  );
+  assert.equal(deniedInactiveResponse.status, 403);
+
+  const adminRoute = loadCollectionRoute(historyReadAccess("Admin", rows));
+  const adminResponse = await adminRoute.GET(
+    request("/api/job-history?employee_number=E001&deletion=inactive", "GET")
+  );
+  const adminResult = await adminResponse.json();
+  assert.equal(adminResponse.status, 200);
+  assert.equal(adminResult.records[0].status, "Inactive");
+  assert.equal(adminResult.records[0].stamp, "DELETE admin 2023-01-01");
+  assert.equal(adminResult.records[0].is_deleted, true);
+});
+
+test("Job History API returns an empty timeline with no current assignment when no rows exist", async () => {
+  const route = loadCollectionRoute(historyReadAccess("User", []));
+  const response = await route.GET(
+    request("/api/job-history?employee_number=E001", "GET")
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    records: [],
+    current_assignment: null,
+    counts: { active: 0 },
+  });
+});
+
 test("active record edits call the actor-authorized EDIT RPC with strict fields", async () => {
   const calls = [];
   const route = loadItemRoute(

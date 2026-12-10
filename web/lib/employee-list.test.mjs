@@ -75,6 +75,7 @@ function createRoute(role = "Admin", authorized = true, dataRows = employeeRows)
   const imports = {
     "next/server": { NextResponse },
     "@/lib/employee-mutation": loadModule("lib/employee-mutation.ts", {}),
+    "@/lib/employee-view": loadModule("lib/employee-view.ts", {}),
     "@/lib/require-right": {
       requireHRModuleAccess: async () => authorized
         ? {
@@ -355,6 +356,7 @@ function createMutationRoute({
       requireHRModuleAccess: async () => ({ status: "forbidden" }),
     },
     "@/lib/employee-mutation": loadModule("lib/employee-mutation.ts", {}),
+    "@/lib/employee-view": loadModule("lib/employee-view.ts", {}),
   };
   return {
     collection: loadModule("app/api/employees/route.ts", imports),
@@ -399,6 +401,10 @@ function renderEmployeeList(
       };
   const imports = {
     react,
+    "next/link": {
+      default: ({ href, children, ...props }) =>
+        React.createElement("a", { href, ...props }, children),
+    },
     "@/components/job-history-list": jobHistoryList,
   };
   const { EmployeeList } = loadModule(
@@ -411,6 +417,144 @@ function renderEmployeeList(
       canAddEmployee: false,
       canEditEmployee: false,
       ...actionProps,
+    })
+  );
+}
+
+function createProfileRoute({
+  role = "User",
+  authorized = true,
+  row = employeeRows[0],
+} = {}) {
+  const queryCalls = [];
+  const admin = {
+    from(table) {
+      assert.equal(table, "employee");
+      const filters = [];
+      let columns = "";
+      return {
+        select(value) {
+          columns = value;
+          return this;
+        },
+        eq(column, value) {
+          filters.push([column, value]);
+          return this;
+        },
+        maybeSingle() {
+          queryCalls.push({ columns, filters });
+          const matches = row &&
+            filters.every(([column, value]) => row[column] === value);
+          if (!matches) return Promise.resolve({ data: null, error: null });
+          const data = Object.fromEntries(
+            columns.split(",").map((column) => [column, row[column]])
+          );
+          return Promise.resolve({ data, error: null });
+        },
+      };
+    },
+  };
+  const imports = {
+    "next/server": { NextResponse },
+    "@/lib/employee-mutation": loadModule("lib/employee-mutation.ts", {}),
+    "@/lib/employee-view": loadModule("lib/employee-view.ts", {}),
+    "@/lib/require-right": {
+      requireEmployeeRight: async () => ({ status: "forbidden" }),
+      requireHRModuleAccess: async () => authorized
+        ? { status: "ok", role, admin }
+        : { status: "forbidden" },
+    },
+  };
+  return {
+    route: loadModule(
+      "app/api/employees/[employeeNumber]/route.ts",
+      imports
+    ),
+    queryCalls,
+  };
+}
+
+function renderEmployeeProfile(role, canViewJobHistory, stateOverrides = {}) {
+  let stateIndex = 0;
+  const react = {
+    ...React,
+    useEffect() {},
+    useState(initialValue) {
+      const index = stateIndex++;
+      return [
+        Object.hasOwn(stateOverrides, index)
+          ? stateOverrides[index]
+          : initialValue,
+        () => {},
+      ];
+    },
+  };
+  const imports = {
+    react,
+    "next/link": {
+      default: ({ href, children, ...props }) =>
+        React.createElement("a", { href, ...props }, children),
+    },
+    "@/components/job-history-list": {
+      JobHistoryList: (props) =>
+        React.createElement(
+          "section",
+          {
+            "data-read-only": String(props.readOnly),
+            "data-can-add": String(props.canAddJobHistory),
+          },
+          "Job History Timeline"
+        ),
+    },
+  };
+  const { EmployeeProfile } = loadModule(
+    "components/employee-profile.tsx",
+    imports
+  );
+  return renderToStaticMarkup(
+    React.createElement(EmployeeProfile, {
+      employeeNumber: "E-001",
+      role,
+      canViewJobHistory,
+    })
+  );
+}
+
+function renderJobHistoryList(stateOverrides = {}) {
+  let stateIndex = 0;
+  const react = {
+    ...React,
+    useEffect() {},
+    useState(initialValue) {
+      const index = stateIndex++;
+      return [
+        Object.hasOwn(stateOverrides, index)
+          ? stateOverrides[index]
+          : initialValue,
+        () => {},
+      ];
+    },
+  };
+  const { JobHistoryList } = loadModule(
+    "components/job-history-list.tsx",
+    { react }
+  );
+  return renderToStaticMarkup(
+    React.createElement(JobHistoryList, {
+      employee: {
+        employee_number: "E-001",
+        first_name: "Anna",
+        last_name: "Lee",
+        status: "Active",
+        is_deleted: false,
+      },
+      role: "Admin",
+      canViewJobHistory: true,
+      canAddJobHistory: false,
+      canEditJobHistory: false,
+      canDeleteJobHistory: false,
+      canRestoreJobHistory: false,
+      readOnly: true,
     })
   );
 }
@@ -446,6 +590,10 @@ test("Employee Actions opens Job History for the selected employee", () => {
     "Admin",
     { 0: [employee], 4: false, 5: "" },
     { canViewJobHistory: true }
+  );
+  assert.match(
+    employeeList,
+    /href="\/dashboard\/employees\/E-001"[^>]*>Profile<\/a>/
   );
   assert.match(employeeList, />History<\/button>/);
 
@@ -534,6 +682,93 @@ test("User with Add and Edit but no View sees no existing history or salary", ()
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("Employee profile is read-only and hides Job History without View permission", () => {
+  const employee = {
+    employee_number: "E-001",
+    first_name: "Anna",
+    last_name: "Lee",
+    gender: "F",
+    birthdate: "1990-05-12",
+    hire_date: "2020-03-01",
+    sep_date: "",
+  };
+  const authorizedProfile = renderEmployeeProfile(
+    "User",
+    true,
+    { 0: employee, 1: false }
+  );
+  assert.match(authorizedProfile, /Employee ID:/);
+  assert.match(authorizedProfile, /Hire Date/);
+  assert.match(authorizedProfile, /Separation Date/);
+  assert.match(authorizedProfile, /Job History Timeline/);
+  assert.match(authorizedProfile, /data-read-only="true"/);
+  assert.match(authorizedProfile, /data-can-add="false"/);
+
+  const restrictedProfile = renderEmployeeProfile(
+    "User",
+    false,
+    { 0: employee, 1: false }
+  );
+  assert.match(restrictedProfile, /Job History is not visible/);
+  assert.doesNotMatch(restrictedProfile, /Salary|Job History Timeline/);
+});
+
+test("Job History timeline distinguishes the current assignment and future rows", () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const futureDate = `${new Date().getUTCFullYear() + 1}-01-01`;
+  const current = {
+    employee_number: "E-001",
+    job_code: "J001",
+    job: "Current Job",
+    department_code: "D001",
+    department: "Current Department",
+    effective_date: today,
+    salary: "1000",
+    status: "Active",
+    stamp: "CURRENT STAMP",
+    is_deleted: false,
+  };
+  const future = {
+    ...current,
+    job_code: "J002",
+    job: "Future Job",
+    department: "Future Department",
+    effective_date: futureDate,
+    salary: "2000",
+    stamp: "FUTURE STAMP",
+  };
+  const previous = {
+    ...current,
+    job_code: "J003",
+    job: "Previous Job",
+    effective_date: "2020-01-01",
+    salary: "500",
+    stamp: "PREVIOUS STAMP",
+  };
+  const historyHtml = renderJobHistoryList({
+    0: [future, current, previous],
+    1: current,
+    2: { active: 3, inactive: 0, all: 3 },
+    3: "all",
+    4: false,
+  });
+  assert.match(historyHtml, /Current Job · Current Department/);
+  assert.match(historyHtml, /Future-effective/);
+  assert.match(historyHtml, /Current<\/span>/);
+  const historyRows = historyHtml.slice(historyHtml.indexOf("<tbody>"));
+  assert.ok(historyRows.indexOf("Future Job") < historyRows.indexOf("Current Job"));
+  assert.doesNotMatch(historyHtml, /<th[^>]*>Actions<\/th>|>Edit<\/button>|>Delete<\/button>/);
+
+  const emptyHistoryHtml = renderJobHistoryList({
+    0: [],
+    1: null,
+    2: { active: 0, inactive: 0, all: 0 },
+    3: "all",
+    4: false,
+  });
+  assert.match(emptyHistoryHtml, /This employee has no Job History records/);
 });
 
 test("Employee API searches employee number, first name, and last name with status filters", async () => {
@@ -643,6 +878,89 @@ test("Users cannot request inactive or all Employee rows, even through the API",
   );
   assert.equal(noModuleAccess.status, 403);
   assert.equal(denied.queryCalls.length, 0);
+});
+
+test("Employee profile API returns role-appropriate fields and allows admin review of inactive employees", async () => {
+  const context = {
+    params: Promise.resolve({ employeeNumber: "E-001" }),
+  };
+  const userRoute = createProfileRoute({ role: "User" });
+  const userResponse = await userRoute.route.GET(
+    new Request("http://localhost/api/employees/E-001"),
+    context
+  );
+  assert.equal(userResponse.status, 200);
+  assert.deepEqual((await userResponse.json()).employee, {
+    employee_number: "E-001",
+    first_name: "Anna",
+    last_name: "Lee",
+    gender: "F",
+    birthdate: "1990-05-12",
+    hire_date: "2020-03-01",
+    sep_date: "",
+  });
+  assert.deepEqual(userRoute.queryCalls[0], {
+    columns: "empno,firstname,lastname,gender,birthdate,hiredate,sepdate",
+    filters: [
+      ["empno", "E-001"],
+      ["status", "Active"],
+      ["is_deleted", false],
+    ],
+  });
+
+  const adminRoute = createProfileRoute({
+    role: "Admin",
+    row: employeeRows[1],
+  });
+  const adminResponse = await adminRoute.route.GET(
+    new Request("http://localhost/api/employees/E-002"),
+    { params: Promise.resolve({ employeeNumber: "E-002" }) }
+  );
+  assert.equal(adminResponse.status, 200);
+  assert.deepEqual((await adminResponse.json()).employee, {
+    employee_number: "E-002",
+    first_name: "Michael",
+    last_name: "Stone",
+    gender: "M",
+    birthdate: "1988-11-03",
+    hire_date: "2019-07-15",
+    sep_date: "2025-12-31",
+    status: "Inactive",
+    stamp: "DELETED admin 2025-12-31 3:00 PM",
+    is_deleted: true,
+  });
+  assert.match(adminRoute.queryCalls[0].columns, /status,stamp,is_deleted$/);
+});
+
+test("Employee profile API hides inactive records from Users and rejects unauthorized or invalid requests", async () => {
+  const inactiveRoute = createProfileRoute({
+    role: "User",
+    row: employeeRows[1],
+  });
+  const inactiveResponse = await inactiveRoute.route.GET(
+    new Request("http://localhost/api/employees/E-002"),
+    { params: Promise.resolve({ employeeNumber: "E-002" }) }
+  );
+  assert.equal(inactiveResponse.status, 404);
+  assert.deepEqual(await inactiveResponse.json(), {
+    error: "Employee not found.",
+  });
+
+  const deniedRoute = createProfileRoute({ authorized: false });
+  const deniedResponse = await deniedRoute.route.GET(
+    new Request("http://localhost/api/employees/E-001"),
+    { params: Promise.resolve({ employeeNumber: "E-001" }) }
+  );
+  assert.equal(deniedResponse.status, 403);
+  assert.equal(deniedRoute.queryCalls.length, 0);
+
+  const invalidRoute = createProfileRoute();
+  const invalidResponse = await invalidRoute.route.GET(
+    new Request("http://localhost/api/employees/TOOLONG"),
+    { params: Promise.resolve({ employeeNumber: "TOOLONG" }) }
+  );
+  assert.equal(invalidResponse.status, 400);
+  assert.equal(invalidRoute.queryCalls.length, 0);
 });
 
 const validEmployeeInput = {

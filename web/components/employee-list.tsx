@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { JobHistoryList } from "@/components/job-history-list";
 
 type EmployeeRole = "User" | "Admin" | "Superadmin";
@@ -707,6 +708,12 @@ export function EmployeeList({
                   )}
                   <td>
                     <div className="um-actions">
+                      <Link
+                        className="um-action um-action-edit"
+                        href={`/dashboard/employees/${encodeURIComponent(employee.employee_number)}`}
+                      >
+                        Profile
+                      </Link>
                       {(canViewJobHistory || canAddJobHistory) && (
                         <button
                           className="um-action um-action-edit"
