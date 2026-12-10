@@ -168,6 +168,7 @@ DO $sales_lifecycle$
 DECLARE
     denied BOOLEAN;
     blocked BOOLEAN;
+    created_sale JSONB;
     sale_status TEXT;
     sale_deleted BOOLEAN;
     sale_stamp TEXT;
@@ -178,6 +179,60 @@ DECLARE
     payment_after JSONB;
     payment_before JSONB;
 BEGIN
+    denied := FALSE;
+    BEGIN
+        PERFORM public.create_sales_header(
+            DATE '2025-01-02', 'C981', 'E981',
+            UUID '00000000-0000-4000-8000-000000000021'
+        );
+    EXCEPTION
+        WHEN insufficient_privilege THEN
+            denied := TRUE;
+    END;
+    IF NOT denied THEN
+        RAISE EXCEPTION 'A User without SALES_ADD created a Sale';
+    END IF;
+
+    denied := FALSE;
+    BEGIN
+        PERFORM public.manage_sales_header(
+            'EDIT', 'TR998801', DATE '2025-01-02', 'C981', 'E981',
+            UUID '00000000-0000-4000-8000-000000000021'
+        );
+    EXCEPTION
+        WHEN insufficient_privilege THEN
+            denied := TRUE;
+    END;
+    IF NOT denied THEN
+        RAISE EXCEPTION 'A User without SALES_EDIT edited a Sale';
+    END IF;
+
+    SELECT public.create_sales_header(
+        DATE '2025-01-02', 'C981', 'E981',
+        UUID '00000000-0000-4000-8000-000000000023'
+    )
+    INTO created_sale;
+    IF created_sale ->> 'stamp' NOT LIKE 'ADD emp.admin@ci.invalid %'
+       OR created_sale ->> 'is_deleted' <> 'false' THEN
+        RAISE EXCEPTION 'Authorized Sales ADD did not create an audited active Sale';
+    END IF;
+
+    IF NOT public.manage_sales_header(
+        'EDIT', 'TR998801', DATE '2025-01-03', 'C981', 'E981',
+        UUID '00000000-0000-4000-8000-000000000023'
+    ) THEN
+        RAISE EXCEPTION 'An Admin could not edit a Sale';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.sales
+        WHERE transno = 'TR998801'
+          AND salesdate = DATE '2025-01-03'
+          AND stamp LIKE 'EDIT emp.admin@ci.invalid %'
+    ) THEN
+        RAISE EXCEPTION 'Authorized Sales EDIT did not record its actor stamp';
+    END IF;
+
     denied := FALSE;
     BEGIN
         PERFORM public.manage_sales_header(
@@ -370,6 +425,22 @@ BEGIN
     IF detail_after IS DISTINCT FROM detail_before
        OR payment_after IS DISTINCT FROM payment_before THEN
         RAISE EXCEPTION 'Sale restore changed its Sale Details or Payments';
+    END IF;
+
+    IF NOT public.manage_sales_detail(
+        'ADD', 'TR998801', NULL, 'P982', 1.00,
+        UUID '00000000-0000-4000-8000-000000000021'
+    ) THEN
+        RAISE EXCEPTION 'A User with SALESDETAIL_ADD could not add a Sale Detail';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.salesdetail
+        WHERE transno = 'TR998801'
+          AND prodcode = 'P982'
+          AND NOT is_deleted
+    ) THEN
+        RAISE EXCEPTION 'Authorized Sale Detail ADD did not create an active row';
     END IF;
 
     IF NOT public.manage_sales_detail(

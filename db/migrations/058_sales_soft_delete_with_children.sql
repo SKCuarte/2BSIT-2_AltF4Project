@@ -24,6 +24,69 @@ BEGIN
 END;
 $preflight$;
 
+DO $sales_actor_id_types$
+DECLARE
+    target RECORD;
+    function_id REGPROCEDURE;
+    definition TEXT;
+    corrected_definition TEXT;
+BEGIN
+    -- app_user.id is BIGINT; only rewrite these exact, verified local declarations.
+    FOR target IN
+        SELECT *
+        FROM (VALUES
+            (
+                'public.create_sales_header(date,text,text,uuid)',
+                'v_app_user_id UUID;',
+                'v_app_user_id BIGINT;'
+            ),
+            (
+                'public.manage_sales_header(text,text,date,text,text,uuid)',
+                'actor_id UUID;',
+                'actor_id BIGINT;'
+            ),
+            (
+                'public.manage_sales_detail(text,text,text,text,numeric,uuid)',
+                'actor_id UUID;',
+                'actor_id BIGINT;'
+            ),
+            (
+                'public.restore_sales_header(text,uuid)',
+                'actor_id UUID;',
+                'actor_id BIGINT;'
+            ),
+            (
+                'public.restore_sales_detail(text,text,uuid)',
+                'actor_id UUID;',
+                'actor_id BIGINT;'
+            )
+        ) AS targets(signature, old_declaration, new_declaration)
+    LOOP
+        function_id := pg_catalog.to_regprocedure(target.signature);
+        IF function_id IS NULL THEN
+            RAISE EXCEPTION
+                'Sales actor type correction requires function %',
+                target.signature;
+        END IF;
+
+        definition := pg_catalog.pg_get_functiondef(function_id);
+        IF pg_catalog.strpos(definition, target.old_declaration) = 0
+           OR pg_catalog.strpos(definition, target.new_declaration) > 0 THEN
+            RAISE EXCEPTION
+                'Sales actor type correction found an unexpected definition for %',
+                target.signature;
+        END IF;
+
+        corrected_definition := pg_catalog.replace(
+            definition,
+            target.old_declaration,
+            target.new_declaration
+        );
+        EXECUTE corrected_definition;
+    END LOOP;
+END;
+$sales_actor_id_types$;
+
 CREATE OR REPLACE FUNCTION public.trg_check_children()
 RETURNS TRIGGER
 LANGUAGE plpgsql

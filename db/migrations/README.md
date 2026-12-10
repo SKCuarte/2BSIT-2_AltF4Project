@@ -30,8 +30,9 @@ Development schema and migration chain already enforce them.
 
 Migration `058_sales_soft_delete_with_children.sql` allows a Sales header to be
 deactivated or restored without changing or deleting its Sale Details or Payments.
-The existing status-sync, stamp, audit, hard-delete, authorization, and inactive-parent
-guards remain in force. Run
+It also corrects the Sales RPC actor-id local types to match the `BIGINT` application
+user IDs. The existing status-sync, stamp, audit, hard-delete, authorization, and
+inactive-parent guards remain in force. Run
 `db/verification/sales_soft_delete_restore_verification.sql` in CI to verify
 server-side rights, actor stamps and audit events, child preservation, blocked detail
 changes under an inactive Sale, and the hard-delete protections. The script rolls back
