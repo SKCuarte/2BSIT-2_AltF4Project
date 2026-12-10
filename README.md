@@ -83,8 +83,8 @@ them. Use a disposable local or development database for migration and reset
 testing. Never run reset commands against a shared or production database
 without confirming the target is disposable and explicitly approved.
 
-`HopeDB_audit.sql.txt` is a legacy reference, not a migration or setup script.
-Do not execute it.
+[`docs/database/references/HopeDB_audit.sql.txt`](docs/database/references/HopeDB_audit.sql.txt)
+is a legacy reference, not a migration or setup script. Do not execute it.
 
 ## Tests and checks
 
@@ -126,10 +126,13 @@ Console and submit `/sitemap.xml` to request crawling.
 
 ## Project documentation
 
+- [`docs/README.md`](docs/README.md) — index for design references, sprint
+  records, testing, requirements, and legacy references.
 - [`web/README.md`](web/README.md) — website behavior, configuration, and
   authorization.
 - [`db/README.md`](db/README.md) — PostgreSQL development and migration
   workflow.
-- [`docs/Product-Baseline.md`](docs/Product-Baseline.md) — product/domain
-  baseline and implementation caveats.
-- [`docs/QA-Test-Plan.md`](docs/QA-Test-Plan.md) — quality assurance plan.
+- [`docs/requirements/Acceptance-Criteria.md`](docs/requirements/Acceptance-Criteria.md)
+  — project acceptance criteria.
+- [`docs/testing/QA-Test-Plan.md`](docs/testing/QA-Test-Plan.md) — quality
+  assurance plan.
