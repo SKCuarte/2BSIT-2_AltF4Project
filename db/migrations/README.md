@@ -42,8 +42,23 @@ its disposable fixtures.
 Migration `031_active_customer_product_views.sql` creates the active Customer and Product views and
 lookup indexes. Migration `032_active_view_role_permissions.sql` applies the approved-role and module-right
 access rules to those views, denies direct table access to `anon` and `authenticated`, and preserves
-server-only `service_role` reads. The CI workflow runs `db/verification/active_views_verification.sql`
-after all migrations; it checks active fixture counts, view filtering, lookup indexes, and role access.
+server-only `service_role` reads. Migration `056_active_views_and_auth_token_guard.sql` removes
+`anon` access to both views, requires eligible authenticated accounts to hold the matching module
+right, and hides status/stamp fields from regular Users. It also adds
+`public.custom_access_token_hook(jsonb)`, which limits missing, ineligible, or first-setup accounts
+to the `anon` database role. After applying migrations, enable the Supabase Dashboard setting
+**Authentication → Hooks → Custom Access Token** and select `public.custom_access_token_hook`.
+The database function is not active until this provider setting is enabled. The rollback-only
+`db/verification/active_views_verification.sql` checks anonymous denial, module authorization,
+role-specific metadata visibility, and the token-hook result for eligible, pending, blocked,
+rejected, inactive, first-setup, and missing-profile accounts, including rejection of an
+elevated incoming role claim.
+
+The custom access-token hook restricts database/API role claims; it does not prevent an Auth user
+from changing their own password through Supabase Auth. First-setup accounts remain in the `anon`
+role until the trusted setup flow clears `must_change_password`. If policy requires password
+credentials themselves to remain unchanged before approval, that requires a separately reviewed
+onboarding redesign and provider-specific validation.
 
 Migration `035_employee_current_job_as_of.sql` creates
 `public.employee_current_job(p_as_of_date DATE DEFAULT CURRENT_DATE)`. Call it with a

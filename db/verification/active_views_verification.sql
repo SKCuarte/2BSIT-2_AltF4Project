@@ -66,6 +66,19 @@ JOIN public.app_user AS target
 JOIN public.rights AS customer_right ON customer_right.code = 'CUSTOMER_ADD'
 WHERE actor.auth_user_id = '00000000-0000-4000-8000-000000000011';
 
+INSERT INTO public.user_permission (user_id, right_id, granted_by)
+SELECT target.id, product_right.id, actor.id
+FROM public.app_user AS actor
+JOIN public.app_user AS target
+  ON target.auth_user_id IN (
+      '00000000-0000-4000-8000-000000000014',
+      '00000000-0000-4000-8000-000000000018',
+      '00000000-0000-4000-8000-000000000019',
+      '00000000-0000-4000-8000-000000000020'
+  )
+JOIN public.rights AS product_right ON product_right.code = 'PRODUCT_ADD'
+WHERE actor.auth_user_id = '00000000-0000-4000-8000-000000000011';
+
 UPDATE public.user_permission AS permission
 SET status = 'Inactive'
 FROM public.app_user AS account,
@@ -110,6 +123,11 @@ $$;
 SELECT set_config(
     'test.expected_active_customer_count',
     (SELECT COUNT(*)::TEXT FROM public."CUSTOMER" WHERE status = 'Active'),
+    TRUE
+);
+SELECT set_config(
+    'test.expected_active_product_count',
+    (SELECT COUNT(*)::TEXT FROM public."PRODUCT" WHERE status = 'Active'),
     TRUE
 );
 SELECT set_config('request.jwt.claim.role', 'service_role', TRUE);
@@ -185,19 +203,28 @@ SELECT set_config('request.jwt.claim.role', 'anon', TRUE);
 SELECT set_config('request.jwt.claim.sub', '', TRUE);
 DO $$
 DECLARE
-    denied BOOLEAN := FALSE;
+    customer_denied BOOLEAN := FALSE;
+    product_denied BOOLEAN := FALSE;
 BEGIN
     BEGIN
         PERFORM customer_id FROM public.active_customers LIMIT 1;
     EXCEPTION WHEN insufficient_privilege THEN
-        denied := TRUE;
+        customer_denied := TRUE;
     END;
-    IF NOT denied THEN
+    IF NOT customer_denied THEN
         RAISE EXCEPTION 'anon unexpectedly read public.active_customers';
+    END IF;
+
+    BEGIN
+        PERFORM product_id FROM public.active_products LIMIT 1;
+    EXCEPTION WHEN insufficient_privilege THEN
+        product_denied := TRUE;
+    END;
+    IF NOT product_denied THEN
+        RAISE EXCEPTION 'anon unexpectedly read public.active_products';
     END IF;
 END;
 $$;
-SELECT COUNT(*) AS anon_active_product_count FROM public.active_products;
 RESET ROLE;
 
 SET ROLE authenticated;
@@ -206,29 +233,42 @@ DO $$
 DECLARE
     expected_customer_count BIGINT :=
         current_setting('test.expected_active_customer_count')::BIGINT;
+    expected_product_count BIGINT :=
+        current_setting('test.expected_active_product_count')::BIGINT;
     actual_customer_count BIGINT;
+    actual_product_count BIGINT;
+    exposed_customer_metadata_count BIGINT;
+    exposed_product_metadata_count BIGINT;
     test_user RECORD;
 BEGIN
     FOR test_user IN
         SELECT fixture.auth_user_id::UUID AS auth_user_id,
                fixture.role_name,
-               fixture.can_read_customer_details
+               fixture.can_read_customer_details,
+               fixture.can_read_product_details
         FROM (VALUES
-            ('00000000-0000-4000-8000-000000000011', 'Granted Admin', TRUE),
-            ('00000000-0000-4000-8000-000000000012', 'Admin without explicit grant', TRUE),
-            ('00000000-0000-4000-8000-000000000013', 'Superadmin', TRUE),
-            ('00000000-0000-4000-8000-000000000014', 'Granted User', TRUE),
-            ('00000000-0000-4000-8000-000000000015', 'Ungranted User', FALSE),
-            ('00000000-0000-4000-8000-000000000016', 'Inactive Grant User', FALSE),
-            ('00000000-0000-4000-8000-000000000017', 'Inactive User', FALSE),
-            ('00000000-0000-4000-8000-000000000018', 'Blocked User', FALSE),
-            ('00000000-0000-4000-8000-000000000019', 'Pending User', FALSE),
-            ('00000000-0000-4000-8000-000000000020', 'Rejected User', FALSE)
-        ) AS fixture(auth_user_id, role_name, can_read_customer_details)
+            ('00000000-0000-4000-8000-000000000011', 'Granted Admin', TRUE, TRUE),
+            ('00000000-0000-4000-8000-000000000012', 'Admin without explicit grant', TRUE, TRUE),
+            ('00000000-0000-4000-8000-000000000013', 'Superadmin', TRUE, TRUE),
+            ('00000000-0000-4000-8000-000000000014', 'Granted User', TRUE, TRUE),
+            ('00000000-0000-4000-8000-000000000015', 'Ungranted User', FALSE, FALSE),
+            ('00000000-0000-4000-8000-000000000016', 'Inactive Grant User', FALSE, FALSE),
+            ('00000000-0000-4000-8000-000000000017', 'Inactive User', FALSE, FALSE),
+            ('00000000-0000-4000-8000-000000000018', 'Blocked User', FALSE, FALSE),
+            ('00000000-0000-4000-8000-000000000019', 'Pending User', FALSE, FALSE),
+            ('00000000-0000-4000-8000-000000000020', 'Rejected User', FALSE, FALSE)
+        ) AS fixture(
+            auth_user_id,
+            role_name,
+            can_read_customer_details,
+            can_read_product_details
+        )
     LOOP
         PERFORM set_config('request.jwt.claim.sub', test_user.auth_user_id::TEXT, TRUE);
         SELECT COUNT(*) INTO actual_customer_count
         FROM public.active_customers;
+        SELECT COUNT(*) INTO actual_product_count
+        FROM public.active_products;
 
         IF test_user.can_read_customer_details
            AND actual_customer_count <> expected_customer_count THEN
@@ -238,7 +278,32 @@ BEGIN
             RAISE EXCEPTION '% unexpectedly read active customer details',
                 test_user.role_name;
         END IF;
+
+        IF test_user.can_read_product_details
+           AND actual_product_count <> expected_product_count THEN
+            RAISE EXCEPTION '% product view count: expected %, got %',
+                test_user.role_name, expected_product_count, actual_product_count;
+        ELSIF NOT test_user.can_read_product_details AND actual_product_count <> 0 THEN
+            RAISE EXCEPTION '% unexpectedly read active product details',
+                test_user.role_name;
+        END IF;
     END LOOP;
+
+    PERFORM set_config(
+        'request.jwt.claim.sub',
+        '00000000-0000-4000-8000-000000000014',
+        TRUE
+    );
+    SELECT COUNT(*) INTO exposed_customer_metadata_count
+    FROM public.active_customers
+    WHERE status IS NOT NULL OR stamp IS NOT NULL;
+    SELECT COUNT(*) INTO exposed_product_metadata_count
+    FROM public.active_products
+    WHERE status IS NOT NULL OR stamp IS NOT NULL;
+    IF exposed_customer_metadata_count <> 0
+        OR exposed_product_metadata_count <> 0 THEN
+        RAISE EXCEPTION 'Users unexpectedly read status or stamp metadata';
+    END IF;
 END;
 $$;
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000011', TRUE);
@@ -272,6 +337,119 @@ BEGIN
             RAISE EXCEPTION 'service_role must be able to read %', table_name;
         END IF;
     END LOOP;
+END;
+$$;
+
+SET ROLE supabase_auth_admin;
+DO $$
+DECLARE
+    result JSONB;
+BEGIN
+    result := public.custom_access_token_hook(
+        pg_catalog.jsonb_build_object(
+            'user_id', '00000000-0000-4000-8000-000000000011',
+            'claims', '{"role":"authenticated","app_metadata":{}}'::JSONB,
+            'authentication_method', 'password'
+        )
+    );
+    IF result #>> '{claims,role}' IS DISTINCT FROM 'authenticated' THEN
+        RAISE EXCEPTION 'Eligible account did not retain the authenticated role';
+    END IF;
+
+    result := public.custom_access_token_hook(
+        pg_catalog.jsonb_build_object(
+            'user_id', '00000000-0000-4000-8000-000000000011',
+            'claims', '{"role":"service_role","app_metadata":{}}'::JSONB,
+            'authentication_method', 'password'
+        )
+    );
+    IF result #>> '{claims,role}' IS DISTINCT FROM 'authenticated' THEN
+        RAISE EXCEPTION 'Eligible account inherited an elevated incoming role';
+    END IF;
+
+    result := public.custom_access_token_hook(
+        pg_catalog.jsonb_build_object(
+            'user_id', '00000000-0000-4000-8000-000000000017',
+            'claims', '{"role":"authenticated","app_metadata":{}}'::JSONB,
+            'authentication_method', 'password'
+        )
+    );
+    IF result #>> '{claims,role}' IS DISTINCT FROM 'anon' THEN
+        RAISE EXCEPTION 'Inactive account did not receive the anon role';
+    END IF;
+
+    result := public.custom_access_token_hook(
+        pg_catalog.jsonb_build_object(
+            'user_id', '00000000-0000-4000-8000-000000000019',
+            'claims', '{"role":"authenticated","app_metadata":{}}'::JSONB,
+            'authentication_method', 'password'
+        )
+    );
+    IF result #>> '{claims,role}' IS DISTINCT FROM 'anon' THEN
+        RAISE EXCEPTION 'Pending account did not receive the anon role';
+    END IF;
+
+    result := public.custom_access_token_hook(
+        pg_catalog.jsonb_build_object(
+            'user_id', '00000000-0000-4000-8000-000000000020',
+            'claims', '{"role":"authenticated","app_metadata":{}}'::JSONB,
+            'authentication_method', 'password'
+        )
+    );
+    IF result #>> '{claims,role}' IS DISTINCT FROM 'anon' THEN
+        RAISE EXCEPTION 'Rejected account did not receive the anon role';
+    END IF;
+
+    result := public.custom_access_token_hook(
+        pg_catalog.jsonb_build_object(
+            'user_id', '00000000-0000-4000-8000-000000000018',
+            'claims', '{"role":"authenticated","app_metadata":{}}'::JSONB,
+            'authentication_method', 'password'
+        )
+    );
+    IF result #>> '{claims,role}' IS DISTINCT FROM 'anon' THEN
+        RAISE EXCEPTION 'Blocked account did not receive the anon role';
+    END IF;
+
+    result := public.custom_access_token_hook(
+        pg_catalog.jsonb_build_object(
+            'user_id', '00000000-0000-4000-8000-000000000014',
+            'claims',
+            '{"role":"authenticated","app_metadata":{"must_change_password":true}}'::JSONB,
+            'authentication_method', 'password'
+        )
+    );
+    IF result #>> '{claims,role}' IS DISTINCT FROM 'anon' THEN
+        RAISE EXCEPTION 'First-setup account did not receive the anon role';
+    END IF;
+
+    result := public.custom_access_token_hook(
+        pg_catalog.jsonb_build_object(
+            'user_id', '00000000-0000-4000-8000-000000000099',
+            'claims', '{"role":"authenticated","app_metadata":{}}'::JSONB,
+            'authentication_method', 'password'
+        )
+    );
+    IF result #>> '{claims,role}' IS DISTINCT FROM 'anon' THEN
+        RAISE EXCEPTION 'Account without a profile did not receive the anon role';
+    END IF;
+END;
+$$;
+RESET ROLE;
+
+DO $$
+BEGIN
+    IF has_function_privilege(
+        'anon',
+        'public.custom_access_token_hook(jsonb)',
+        'EXECUTE'
+    ) OR has_function_privilege(
+        'authenticated',
+        'public.custom_access_token_hook(jsonb)',
+        'EXECUTE'
+    ) THEN
+        RAISE EXCEPTION 'API roles must not execute the access-token hook';
+    END IF;
 END;
 $$;
 

@@ -186,31 +186,30 @@ do not promise unlimited sends. Application-level abuse protection must remain
 enabled.
 
 The application recovery endpoint checks account eligibility and rejects
-accounts still requiring first-time setup. This does **not** enforce the same
-rule at Supabase Auth: its URL and public client key are available to browsers,
-and password-recovery requests are sent directly to Supabase. An invitation,
-recovery, or Google session may allow its holder to call Supabase Auth's user
-update endpoint directly, bypassing the application endpoint. The repository
-does not establish whether the deployed provider rejects those updates for
-Pending or first-setup accounts. Application login and dashboard checks still
-deny ineligible accounts, but they do not prove the Auth password is unchanged.
+accounts still requiring first-time setup. Migration
+`056_active_views_and_auth_token_guard.sql` adds the Supabase Custom Access
+Token Hook `public.custom_access_token_hook(jsonb)`. It assigns the
+`authenticated` database role only to an active, approved, unblocked account
+with an active role and no outstanding first-password-setup marker. Missing,
+pending, rejected, inactive, blocked, or first-setup accounts receive the
+`anon` role, which has no access to the active Customer/Product views. This
+prevents direct Auth sessions or password changes from granting protected
+database access before eligibility checks pass.
 
-Before asserting this requirement is enforced, an authorized operator should:
+**Required provider configuration:** after applying migrations, enable
+**Supabase Dashboard → Authentication → Hooks → Custom Access Token** and select
+`public.custom_access_token_hook`. The database migration alone does not enable
+the hook in the Auth service. Verify this setting in DEV and test password,
+recovery, invitation, and Google sign-in using disposable accounts in each
+eligibility state before rollout. The SQL verification script exercises the
+hook function and database role/permissions; it cannot prove the hosted Auth
+configuration is enabled.
 
-1. Review the DEV Auth email and OAuth configuration and determine which
-   invitation, recovery, and Google flows can issue user sessions before approval.
-2. With explicitly approved disposable DEV accounts, test direct Auth password
-   updates using those sessions for Pending and approved-but-not-setup users,
-   as well as approved users using normal recovery. Never use real accounts.
-3. Determine whether the provider supports a fail-closed password-update
-   control that checks current approval and first-setup state for direct Auth
-   requests while preserving the trusted approval-token setup and approved-user
-   recovery paths. Do not assume a dashboard toggle or database RLS provides
-   this control; validate the supported mechanism with the provider.
-4. If no such control exists, review an onboarding redesign that withholds
-   password-update-capable Auth identities or sessions until approval, including
-   email verification, OAuth, recovery, and existing-account migration. The
-   current application checks or changes to its UI alone cannot close this gap.
+Supabase Auth still allows a user to change their own password through a valid
+Auth session; the hook restricts the resulting database role rather than
+blocking that credential update. If policy requires preventing the password
+change itself before approval, a separate onboarding redesign and provider
+validation are still required. Never test this with real accounts.
 
 Migrations `017_approval_notification_outbox.sql` and
 `018_approval_setup_redemption_recovery.sql` are forward-only and require
