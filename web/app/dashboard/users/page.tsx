@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
 import { SuperadminApprovalPanel } from "@/components/superadmin-approval-panel";
+import { SuperadminNotificationRetryPanel } from "@/components/superadmin-notification-retry-panel";
 import { UserManagement } from "@/components/user-management";
 import { getDashboardSidebarAccess } from "@/lib/dashboard-policy.mjs";
 import { getDashboardAccess } from "@/lib/require-right";
@@ -31,6 +32,7 @@ export default async function UserManagementPage() {
         <div className="um-content">
           <UserManagement actorRole={access.role}>
             <SuperadminApprovalPanel />
+            {access.role === "Superadmin" && <SuperadminNotificationRetryPanel />}
           </UserManagement>
         </div>
       </div>

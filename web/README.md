@@ -150,8 +150,11 @@ accepted the message, not that it reached the inbox.
 
 Delivery attempts use exponential cooldowns, starting at two minutes and
 capped at six hours. The scheduled worker retries due notifications; a
-Superadmin can also retry a due event in User Management. If SMTP delivery is
-unavailable, the decision remains committed and its event stays retryable.
+Superadmin can also retry an eligible approved-account setup email from the
+Password setup email retries panel in User Management. The panel requires
+confirmation and only lists approved-account emails currently eligible for a
+retry. If SMTP delivery is unavailable, the decision remains committed and
+its event stays retryable.
 Approval retries reuse the same single-use token unless it is expired or near
 expiry, when the token is rotated before sending.
 
