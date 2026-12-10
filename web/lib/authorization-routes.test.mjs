@@ -2087,6 +2087,7 @@ test("server pages render user management and approvals for administrators", asy
   const management = () => null;
   const sidebar = () => null;
   const approvalPanel = () => null;
+  const notificationRetryPanel = () => null;
   const imports = {
     "next/server": { connection: async () => {} },
     "next/navigation": { redirect: (path) => { throw new Error(`redirect:${path}`); } },
@@ -2094,6 +2095,9 @@ test("server pages render user management and approvals for administrators", asy
     "@/components/dashboard-sidebar": { DashboardSidebar: sidebar },
     "@/components/user-management": { UserManagement: management },
     "@/components/superadmin-approval-panel": { SuperadminApprovalPanel: approvalPanel },
+    "@/components/superadmin-notification-retry-panel": {
+      SuperadminNotificationRetryPanel: notificationRetryPanel,
+    },
     "@/lib/dashboard-policy.mjs": {
       MODULES: [],
       getDashboardSidebarAccess: (access) => access,
@@ -2121,6 +2125,7 @@ test("server pages render user management and approvals for administrators", asy
       const page = await userPage();
       assert.equal(contains(page, management), true);
       assert.equal(contains(page, approvalPanel), true);
+      assert.equal(contains(page, notificationRetryPanel), role === "Superadmin");
       function find(node, type) {
         if (!node || typeof node !== "object") return null;
         if (node.type === type) return node;
@@ -2132,10 +2137,125 @@ test("server pages render user management and approvals for administrators", asy
         return null;
       }
       assert.deepEqual(find(page, approvalPanel).props, {});
+      if (role === "Superadmin") {
+        assert.deepEqual(find(page, notificationRetryPanel).props, {});
+      }
     } else {
       await assert.rejects(userPage(), /redirect:\/no-access/);
     }
     assert.equal(contains(await dashboard(), management), false);
+  }
+});
+
+test("Superadmin resend panel only lists retryable approved setup emails and confirms before sending", async () => {
+  const states = [];
+  const effects = [];
+  const requests = [];
+  let index = 0;
+  const imports = {
+    react: {
+      useState(initial) {
+        const current = index++;
+        if (!(current in states)) states[current] = initial;
+        return [states[current], (value) => {
+          states[current] = typeof value === "function" ? value(states[current]) : value;
+        }];
+      },
+      useEffect(effect) { effects.push(effect); },
+    },
+  };
+  const notifications = [
+    {
+      eventId: "11111111-1111-4111-8111-111111111111",
+      eventType: "registration_approved",
+      firstName: "Expired",
+      email: "expired@example.invalid",
+      status: "sent",
+      attempts: 1,
+      canRetry: true,
+    },
+    {
+      eventId: "22222222-2222-4222-8222-222222222222",
+      eventType: "registration_approved",
+      firstName: "Current",
+      email: "current@example.invalid",
+      status: "sent",
+      attempts: 1,
+      canRetry: false,
+    },
+    {
+      eventId: "33333333-3333-4333-8333-333333333333",
+      eventType: "registration_rejected",
+      firstName: "Rejected",
+      email: "rejected@example.invalid",
+      status: "retryable",
+      attempts: 1,
+      canRetry: true,
+    },
+  ];
+  const fetchImpl = async (url, options = {}) => {
+    requests.push({ url, method: options.method ?? "GET", body: options.body });
+    return options.method === "POST"
+      ? { ok: true, status: 200, json: async () => ({ status: "sent" }) }
+      : { ok: true, status: 200, json: async () => ({ notifications }) };
+  };
+  const { SuperadminNotificationRetryPanel } = loadRoute(
+    "components/superadmin-notification-retry-panel.tsx",
+    imports,
+    fetchImpl
+  );
+  const render = () => {
+    index = 0;
+    effects.length = 0;
+    return SuperadminNotificationRetryPanel();
+  };
+  const previousWindow = globalThis.window;
+  let confirmation = "";
+  let confirmResend = true;
+  globalThis.window = {
+    confirm: (message) => {
+      confirmation = message;
+      return confirmResend;
+    },
+  };
+
+  try {
+    render();
+    effects[0]();
+    await new Promise(setImmediate);
+    const panel = render();
+    const html = renderToStaticMarkup(panel);
+    assert.match(html, /expired@example\.invalid/);
+    assert.match(html, /Setup link expired/);
+    assert.doesNotMatch(html, /current@example\.invalid|rejected@example\.invalid/);
+    assert.equal((html.match(/aria-label="Resend setup link to/g) ?? []).length, 1);
+
+    const resend = findElement(panel, (node) =>
+      node.type === "button" && node.props.children === "Resend setup link"
+    );
+    await resend.props.onClick();
+    await new Promise(setImmediate);
+
+    assert.match(confirmation, /expired@example\.invalid/);
+    assert.deepEqual(requests, [
+      {
+        url: "/api/admin/approvals/notifications",
+        method: "GET",
+        body: undefined,
+      },
+      {
+        url: "/api/admin/approvals/notifications",
+        method: "POST",
+        body: JSON.stringify({ eventId: notifications[0].eventId }),
+      },
+    ]);
+    assert.match(renderToStaticMarkup(render()), /accepted for delivery/);
+
+    confirmResend = false;
+    await resend.props.onClick();
+    assert.equal(requests.length, 2, "cancelling confirmation must not resend");
+  } finally {
+    globalThis.window = previousWindow;
   }
 });
 
