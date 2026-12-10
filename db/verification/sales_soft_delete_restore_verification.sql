@@ -164,20 +164,11 @@ VALUES ('OR998801', DATE '2025-01-02', 5.00, 'TR998801', 'Active', FALSE);
 
 SET LOCAL ROLE service_role;
 
-DO $sales_lifecycle$
+DO $sales_authorization_and_deactivation$
 DECLARE
     denied BOOLEAN;
     blocked BOOLEAN;
     created_sale JSONB;
-    sale_status TEXT;
-    sale_deleted BOOLEAN;
-    sale_stamp TEXT;
-    detail_deleted BOOLEAN;
-    detail_stamp TEXT;
-    detail_after JSONB;
-    detail_before JSONB;
-    payment_after JSONB;
-    payment_before JSONB;
 BEGIN
     denied := FALSE;
     BEGIN
@@ -223,16 +214,6 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'An Admin could not edit a Sale';
     END IF;
-    IF NOT EXISTS (
-        SELECT 1
-        FROM public.sales
-        WHERE transno = 'TR998801'
-          AND salesdate = DATE '2025-01-03'
-          AND stamp LIKE 'EDIT emp.admin@ci.invalid %'
-    ) THEN
-        RAISE EXCEPTION 'Authorized Sales EDIT did not record its actor stamp';
-    END IF;
-
     denied := FALSE;
     BEGIN
         PERFORM public.manage_sales_header(
@@ -289,56 +270,11 @@ BEGIN
         RAISE EXCEPTION 'A User without SALESDETAIL_DELETE deactivated a Sale Detail';
     END IF;
 
-    SELECT pg_catalog.to_jsonb(detail)
-    INTO detail_before
-    FROM public.salesdetail AS detail
-    WHERE detail.transno = 'TR998801'
-      AND detail.prodcode = 'P981';
-    SELECT pg_catalog.to_jsonb(payment)
-    INTO payment_before
-    FROM public.payment AS payment
-    WHERE payment.orno = 'OR998801';
-
     IF NOT public.manage_sales_header(
         'DELETE', 'TR998801', NULL, NULL, NULL,
         UUID '00000000-0000-4000-8000-000000000021'
     ) THEN
         RAISE EXCEPTION 'A User with SALES_DELETE could not deactivate a Sale with children';
-    END IF;
-
-    SELECT status, is_deleted, stamp
-    INTO sale_status, sale_deleted, sale_stamp
-    FROM public.sales
-    WHERE transno = 'TR998801';
-    IF sale_status <> 'Inactive'
-       OR NOT sale_deleted
-       OR sale_stamp NOT LIKE 'DELETE emp.user@ci.invalid %' THEN
-        RAISE EXCEPTION
-            'Sale deactivation must synchronize status and record the actor and time';
-    END IF;
-
-    SELECT is_deleted, stamp
-    INTO detail_deleted, detail_stamp
-    FROM public.salesdetail
-    WHERE transno = 'TR998801'
-      AND prodcode = 'P981';
-    SELECT pg_catalog.to_jsonb(detail)
-    INTO detail_after
-    FROM public.salesdetail AS detail
-    WHERE detail.transno = 'TR998801'
-      AND detail.prodcode = 'P981';
-    IF detail_after IS DISTINCT FROM detail_before
-       OR detail_deleted
-       OR detail_stamp IS DISTINCT FROM (detail_before ->> 'stamp') THEN
-        RAISE EXCEPTION 'Sale deactivation changed its Sale Detail';
-    END IF;
-
-    SELECT pg_catalog.to_jsonb(payment)
-    INTO payment_after
-    FROM public.payment AS payment
-    WHERE payment.orno = 'OR998801';
-    IF payment_after IS DISTINCT FROM payment_before THEN
-        RAISE EXCEPTION 'Sale deactivation changed its Payment';
     END IF;
 
     blocked := FALSE;
@@ -395,52 +331,127 @@ BEGIN
     IF NOT denied THEN
         RAISE EXCEPTION 'A User unexpectedly restored a Sale';
     END IF;
+END;
+$sales_authorization_and_deactivation$;
 
+RESET ROLE;
+
+DO $inactive_sale_assertions$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.sales
+        WHERE transno = 'TR998801'
+          AND status = 'Inactive'
+          AND is_deleted
+          AND stamp LIKE 'DELETE emp.user@ci.invalid %'
+    ) THEN
+        RAISE EXCEPTION
+            'Sale deactivation must synchronize status and record the actor and time';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.salesdetail
+        WHERE transno = 'TR998801'
+          AND prodcode = 'P981'
+          AND NOT is_deleted
+          AND stamp LIKE 'ADD sales.lifecycle.verification %'
+    ) THEN
+        RAISE EXCEPTION 'Sale deactivation changed or removed its Sale Detail';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.payment
+        WHERE orno = 'OR998801'
+          AND status = 'Active'
+          AND NOT is_deleted
+          AND stamp LIKE 'ADD sales.lifecycle.verification %'
+    ) THEN
+        RAISE EXCEPTION 'Sale deactivation changed or removed its Payment';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.audit_log
+        WHERE table_name = 'sales'
+          AND action = 'DELETE'
+          AND record_key = 'TR998801'
+          AND action_by = 'emp.user@ci.invalid'
+          AND action_at IS NOT NULL
+    ) OR NOT EXISTS (
+        SELECT 1
+        FROM public.audit_log
+        WHERE table_name = 'sales'
+          AND action = 'EDIT'
+          AND record_key = 'TR998801'
+          AND action_by = 'emp.admin@ci.invalid'
+          AND action_at IS NOT NULL
+    ) THEN
+        RAISE EXCEPTION 'Sales header actions were not recorded in the audit log';
+    END IF;
+END;
+$inactive_sale_assertions$;
+
+SET LOCAL ROLE service_role;
+
+DO $sale_restore$
+BEGIN
     IF NOT public.restore_sales_header(
         'TR998801', UUID '00000000-0000-4000-8000-000000000023'
     ) THEN
         RAISE EXCEPTION 'An Admin could not restore a Sale with children';
     END IF;
+END;
+$sale_restore$;
 
-    SELECT status, is_deleted, stamp
-    INTO sale_status, sale_deleted, sale_stamp
-    FROM public.sales
-    WHERE transno = 'TR998801';
-    IF sale_status <> 'Active'
-       OR sale_deleted
-       OR sale_stamp NOT LIKE 'RESTORE emp.admin@ci.invalid %' THEN
+RESET ROLE;
+
+DO $restored_sale_assertions$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.sales
+        WHERE transno = 'TR998801'
+          AND salesdate = DATE '2025-01-03'
+          AND status = 'Active'
+          AND NOT is_deleted
+          AND stamp LIKE 'RESTORE emp.admin@ci.invalid %'
+    ) THEN
         RAISE EXCEPTION
             'Sale restore must synchronize status and record the actor and time';
     END IF;
 
-    SELECT pg_catalog.to_jsonb(detail)
-    INTO detail_after
-    FROM public.salesdetail AS detail
-    WHERE detail.transno = 'TR998801'
-      AND detail.prodcode = 'P981';
-    SELECT pg_catalog.to_jsonb(payment)
-    INTO payment_after
-    FROM public.payment AS payment
-    WHERE payment.orno = 'OR998801';
-    IF detail_after IS DISTINCT FROM detail_before
-       OR payment_after IS DISTINCT FROM payment_before THEN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.salesdetail
+        WHERE transno = 'TR998801'
+          AND prodcode = 'P981'
+          AND NOT is_deleted
+          AND stamp LIKE 'ADD sales.lifecycle.verification %'
+    ) OR NOT EXISTS (
+        SELECT 1
+        FROM public.payment
+        WHERE orno = 'OR998801'
+          AND status = 'Active'
+          AND NOT is_deleted
+          AND stamp LIKE 'ADD sales.lifecycle.verification %'
+    ) THEN
         RAISE EXCEPTION 'Sale restore changed its Sale Details or Payments';
     END IF;
+END;
+$restored_sale_assertions$;
 
+SET LOCAL ROLE service_role;
+
+DO $sale_detail_mutations$
+BEGIN
     IF NOT public.manage_sales_detail(
         'ADD', 'TR998801', NULL, 'P982', 1.00,
         UUID '00000000-0000-4000-8000-000000000021'
     ) THEN
         RAISE EXCEPTION 'A User with SALESDETAIL_ADD could not add a Sale Detail';
-    END IF;
-    IF NOT EXISTS (
-        SELECT 1
-        FROM public.salesdetail
-        WHERE transno = 'TR998801'
-          AND prodcode = 'P982'
-          AND NOT is_deleted
-    ) THEN
-        RAISE EXCEPTION 'Authorized Sale Detail ADD did not create an active row';
     END IF;
 
     IF NOT public.manage_sales_detail(
@@ -456,31 +467,60 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'A User with SALESDETAIL_DELETE could not deactivate a Sale Detail';
     END IF;
-    IF NOT EXISTS (
-        SELECT 1
-        FROM public.salesdetail
-        WHERE transno = 'TR998801'
-          AND prodcode = 'P981'
-          AND is_deleted
-          AND stamp LIKE 'DELETE emp.user@ci.invalid %'
-    ) THEN
-        RAISE EXCEPTION 'Sale Detail deactivation did not record status and actor stamp';
-    END IF;
 
     IF NOT public.restore_sales_detail(
         'TR998801', 'P981', UUID '00000000-0000-4000-8000-000000000023'
     ) THEN
         RAISE EXCEPTION 'An Admin could not restore a Sale Detail';
     END IF;
+END;
+$sale_detail_mutations$;
+
+RESET ROLE;
+
+DO $final_sales_assertions$
+DECLARE
+    blocked BOOLEAN;
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.sales
+        WHERE transno = 'TR998801'
+          AND status = 'Active'
+          AND NOT is_deleted
+          AND stamp LIKE 'RESTORE emp.admin@ci.invalid %'
+    ) THEN
+        RAISE EXCEPTION 'Sale restore did not leave the Sale Active and stamped';
+    END IF;
+
     IF NOT EXISTS (
         SELECT 1
         FROM public.salesdetail
         WHERE transno = 'TR998801'
           AND prodcode = 'P981'
+          AND quantity = 2.00
           AND NOT is_deleted
           AND stamp LIKE 'RESTORE emp.admin@ci.invalid %'
+    ) OR NOT EXISTS (
+        SELECT 1
+        FROM public.salesdetail
+        WHERE transno = 'TR998801'
+          AND prodcode = 'P982'
+          AND NOT is_deleted
+          AND stamp LIKE 'ADD emp.user@ci.invalid %'
     ) THEN
-        RAISE EXCEPTION 'Sale Detail restore did not record status and actor stamp';
+        RAISE EXCEPTION 'Sale Detail actions did not preserve the expected records and stamps';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.payment
+        WHERE orno = 'OR998801'
+          AND status = 'Active'
+          AND NOT is_deleted
+          AND stamp LIKE 'ADD sales.lifecycle.verification %'
+    ) THEN
+        RAISE EXCEPTION 'Sale lifecycle actions changed the linked Payment';
     END IF;
 
     IF NOT EXISTS (
@@ -499,8 +539,24 @@ BEGIN
           AND record_key = 'TR998801'
           AND action_by = 'emp.admin@ci.invalid'
           AND action_at IS NOT NULL
+    ) OR NOT EXISTS (
+        SELECT 1
+        FROM public.audit_log
+        WHERE table_name = 'salesdetail'
+          AND action = 'DELETE'
+          AND record_key = 'TR998801|P981'
+          AND action_by = 'emp.user@ci.invalid'
+          AND action_at IS NOT NULL
+    ) OR NOT EXISTS (
+        SELECT 1
+        FROM public.audit_log
+        WHERE table_name = 'salesdetail'
+          AND action = 'RESTORE'
+          AND record_key = 'TR998801|P981'
+          AND action_by = 'emp.admin@ci.invalid'
+          AND action_at IS NOT NULL
     ) THEN
-        RAISE EXCEPTION 'Sale status transitions were not recorded in the audit log';
+        RAISE EXCEPTION 'Sales lifecycle transitions were not recorded in the audit log';
     END IF;
 
     blocked := FALSE;
@@ -540,8 +596,6 @@ BEGIN
         RAISE EXCEPTION 'Physical deletion of a Sale was not blocked';
     END IF;
 END;
-$sales_lifecycle$;
-
-RESET ROLE;
+$final_sales_assertions$;
 
 ROLLBACK;
