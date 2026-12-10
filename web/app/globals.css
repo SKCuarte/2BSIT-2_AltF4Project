@@ -3039,6 +3039,23 @@ a.dashboard-tile:hover {
   color: var(--danger);
 }
 
+.audit-log-viewer {
+  display: grid;
+  gap: 16px;
+}
+
+.audit-log-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.audit-log-pagination button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .module-overview {
   display: grid;
   gap: 18px;
@@ -3101,7 +3118,8 @@ a.dashboard-tile:hover {
   .um-sidebar,
   .um-topbar,
   .report-actions,
-  .report-filter {
+  .report-filter,
+  .audit-log-pagination {
     display: none !important;
   }
 
