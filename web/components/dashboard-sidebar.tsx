@@ -71,6 +71,9 @@ export function DashboardSidebar({
     ...(access.role === "Superadmin" || access.role === "Admin"
       ? [{ name: "System Settings", href: "/dashboard/system-settings" }]
       : []),
+    ...(access.role === "Superadmin"
+      ? [{ name: "Audit Log", href: "/dashboard/audit-log" }]
+      : []),
   ];
 
   return (

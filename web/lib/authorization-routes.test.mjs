@@ -2603,7 +2603,7 @@ test("account list renders the permitted actions for each role", () => {
   }
 });
 
-test("sidebar exposes User Management only to Admin and Superadmin", () => {
+test("sidebar exposes administrative links only to their authorized roles", () => {
   const React = require("react");
   const imports = {
     "next/link": { default: ({ href, children }) => React.createElement("a", { href }, children) },
@@ -2628,6 +2628,7 @@ test("sidebar exposes User Management only to Admin and Superadmin", () => {
       active: "/dashboard",
     }));
     assert.equal(html.includes("User Management"), role !== "User");
+    assert.equal(html.includes(">Audit Log</a>"), role === "Superadmin");
     assert.match(html, new RegExp(`<strong>${role} Account</strong>`));
     assert.match(html, new RegExp(`<small>${role}</small>`));
   }
