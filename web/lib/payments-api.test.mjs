@@ -42,7 +42,14 @@ const routes = loadTypeScript(
 
 function createAdmin({
   rows = {},
-  saleTotal = "100.00",
+  balance = {
+    transno: "TR000001",
+    sale_total: "100.00",
+    total_active_payments: "0.00",
+    outstanding_balance: "100.00",
+    unresolved_price_line_count: 0,
+    unresolved_active_payment_count: 0,
+  },
   recordPaymentError = null,
   paymentResult = {
     orno: "OR000166",
@@ -54,12 +61,13 @@ function createAdmin({
 } = {}) {
   const calls = [];
   const rpcCalls = [];
+  const rowsWithBalance = {
+    ...rows,
+    sales_transaction_balances: [balance],
+  };
   const admin = {
     async rpc(name, args) {
       rpcCalls.push({ name, args });
-      if (name === "get_sale_total") {
-        return { data: saleTotal, error: null };
-      }
       if (recordPaymentError) {
         return { data: null, error: recordPaymentError };
       }
@@ -82,11 +90,11 @@ function createAdmin({
           return query;
         },
         maybeSingle() {
-          const result = selectRows(call, rows);
+          const result = selectRows(call, rowsWithBalance);
           return Promise.resolve({ data: result[0] ?? null, error: null });
         },
         then(resolve, reject) {
-          let result = selectRows(call, rows);
+          let result = selectRows(call, rowsWithBalance);
           for (const [column, options] of call.orders) {
             result = result.sort((left, right) => {
               const comparison = String(left[column]).localeCompare(String(right[column]));
@@ -262,7 +270,14 @@ test("payment history includes inactive rows but excludes deleted and unlinked r
         },
       ],
     },
-    saleTotal: "100.00",
+    balance: {
+      transno: "TR000001",
+      sale_total: "100.00",
+      total_active_payments: "125.00",
+      outstanding_balance: "-25.00",
+      unresolved_price_line_count: 0,
+      unresolved_active_payment_count: 0,
+    },
   });
 
   const response = await routes.GET(new Request("http://localhost"), context());
@@ -275,6 +290,7 @@ test("payment history includes inactive rows but excludes deleted and unlinked r
   assert.equal(body.balance.total_active_payments, "125.00");
   assert.equal(body.balance.remaining_balance, "-25.00");
   assert.equal(body.sale.customer_name, "Example Customer");
+  assert.equal(state.rpcCalls.length, 0);
   assert.equal(
     state.calls.find((call) => call.table === "payment").filters.length,
     2
@@ -316,7 +332,14 @@ test("Admin payment history includes soft-deleted payments without changing bala
         },
       ],
     },
-    saleTotal: "100.00",
+    balance: {
+      transno: "TR000001",
+      sale_total: "100.00",
+      total_active_payments: "20.00",
+      outstanding_balance: "80.00",
+      unresolved_price_line_count: 0,
+      unresolved_active_payment_count: 0,
+    },
   });
 
   const response = await routes.GET(new Request("http://localhost"), context());

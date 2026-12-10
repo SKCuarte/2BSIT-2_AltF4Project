@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireRight } from "@/lib/require-right";
-import { parsePaymentInput, summarizePayments } from "@/lib/payment-validation";
+import { parsePaymentInput } from "@/lib/payment-validation";
 
 type PaymentContext = {
   params: Promise<{ transno: string }>;
@@ -19,6 +19,27 @@ function isRecord(value: unknown): value is DatabaseRow {
 function isPaymentRpcUnavailable(error: unknown) {
   return isRecord(error) &&
     (error.code === "PGRST202" || error.code === "42883");
+}
+
+function isBalanceViewUnavailable(error: unknown) {
+  return isRecord(error) &&
+    (error.code === "PGRST205" || error.code === "42P01");
+}
+
+function isMoney(value: unknown) {
+  return value === null ||
+    (typeof value === "number" && Number.isFinite(value)) ||
+    (typeof value === "string" && /^-?\d+(?:\.\d{1,2})?$/.test(value));
+}
+
+function balanceViewUnavailable() {
+  return NextResponse.json(
+    {
+      error:
+        "Sales balances are unavailable. Ask an administrator to verify that migration 057_application_sales_balance_views.sql is installed and the database API schema cache is current.",
+    },
+    { status: 503 }
+  );
 }
 
 function paymentRpcUnavailable() {
@@ -120,7 +141,7 @@ export async function GET(_request: Request, context: PaymentContext) {
   }
 
   let paymentsResult;
-  let totalResult;
+  let balanceResult;
   let customerResult: QueryResult = { data: null, error: null };
   try {
     const paymentsQuery = authorization.admin
@@ -129,9 +150,15 @@ export async function GET(_request: Request, context: PaymentContext) {
       .eq("transno", transno);
     if (!canViewInactive) paymentsQuery.eq("is_deleted", false);
 
-    [paymentsResult, totalResult] = await Promise.all([
+    [paymentsResult, balanceResult] = await Promise.all([
       paymentsQuery.order("paydate", { ascending: false }),
-      authorization.admin.rpc("get_sale_total", { p_transno: transno }),
+      authorization.admin
+        .from("sales_transaction_balances")
+        .select(
+          "transno,sale_total,total_active_payments,outstanding_balance,unresolved_price_line_count,unresolved_active_payment_count"
+        )
+        .eq("transno", transno)
+        .maybeSingle(),
     ]);
     if (sale.custno) {
       customerResult = await authorization.admin
@@ -145,10 +172,24 @@ export async function GET(_request: Request, context: PaymentContext) {
     return invalidHistory();
   }
 
+  if (balanceResult.error && isBalanceViewUnavailable(balanceResult.error)) {
+    return balanceViewUnavailable();
+  }
   if (
     paymentsResult.error ||
     !Array.isArray(paymentsResult.data) ||
-    totalResult.error ||
+    balanceResult.error ||
+    !isRecord(balanceResult.data) ||
+    balanceResult.data.transno !== transno ||
+    !isMoney(balanceResult.data.sale_total) ||
+    !isMoney(balanceResult.data.total_active_payments) ||
+    !isMoney(balanceResult.data.outstanding_balance) ||
+    typeof balanceResult.data.unresolved_price_line_count !== "number" ||
+    !Number.isInteger(balanceResult.data.unresolved_price_line_count) ||
+    balanceResult.data.unresolved_price_line_count < 0 ||
+    typeof balanceResult.data.unresolved_active_payment_count !== "number" ||
+    !Number.isInteger(balanceResult.data.unresolved_active_payment_count) ||
+    balanceResult.data.unresolved_active_payment_count < 0 ||
     customerResult.error
   ) {
     return invalidHistory();
@@ -178,21 +219,23 @@ export async function GET(_request: Request, context: PaymentContext) {
     });
   }
 
-  const total =
-    typeof totalResult.data === "number" || typeof totalResult.data === "string"
-      ? totalResult.data
-      : totalResult.data === null
+  const balanceRow = balanceResult.data;
+  const balance = {
+    sale_total:
+      balanceRow.sale_total === null ? null : String(balanceRow.sale_total),
+    total_active_payments:
+      balanceRow.total_active_payments === null
         ? null
-        : undefined;
-  if (
-    total === undefined ||
-    (typeof total === "number" && !Number.isFinite(total)) ||
-    (typeof total === "string" && !/^\d+(?:\.\d{1,2})?$/.test(total))
-  ) {
-    return invalidHistory();
-  }
-
-  const balance = summarizePayments(total, payments);
+        : String(balanceRow.total_active_payments),
+    remaining_balance:
+      balanceRow.outstanding_balance === null
+        ? null
+        : String(balanceRow.outstanding_balance),
+    unresolved_active_amount:
+      balanceRow.unresolved_active_payment_count > 0,
+    unresolved_price_line_count:
+      balanceRow.unresolved_price_line_count,
+  };
   const customer = customerResult.data;
   if (
     customer !== null &&

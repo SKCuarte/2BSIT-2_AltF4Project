@@ -41,6 +41,18 @@ Dashboard access reads the account and role without separate schema probes,
 and fails closed if active catalogue or assignment results are incomplete.
 These changes have not been benchmarked against a real Supabase project.
 
+### Sales transaction and customer balances
+
+The read-only Sales Balances page and transaction payment summary use the
+lowercase application-schema views created by
+`057_application_sales_balance_views.sql`. Apply that migration before
+deploying the page. Both views are granted only to the server `service_role`;
+the API also checks `SALES / VIEW_SALE_DETAIL`. Regular Users see active,
+non-deleted transactions and customers, while Admins and Superadmins may view
+inactive records. Customer balances include linked Active sales only; missing
+historical prices or active payment amounts remain unresolved instead of being
+shown as zero. Overpayments remain negative balances.
+
 Rights Management allows eligible Admins to manage eligible Users and eligible
 Superadmins to manage eligible Users and Admins. Superadmins can view eligible
 Superadmin targets' implicit rights read-only; writes remain forbidden.

@@ -364,6 +364,13 @@ export function routeRequirement(pathname, method) {
       unsupported: !["GET", "HEAD", "POST"].includes(method),
     };
   }
+  if (pathname === "/api/sales/balances") {
+    return {
+      module: "SALES",
+      action: "VIEW_SALE_DETAIL",
+      unsupported: !["GET", "HEAD"].includes(method),
+    };
+  }
   if (/^\/api\/sales\/[^/]+$/.test(pathname)) {
     if (method === "PATCH") {
       return {
