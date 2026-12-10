@@ -6,7 +6,10 @@ INSERT INTO public.customer (custno, custname, payterm, status)
 VALUES
     ('BV001', 'Balance Customer 1', 'COD', 'Active'),
     ('BV002', 'Balance Customer 2', 'COD', 'Active'),
-    ('BV003', 'Balance Customer 3', 'COD', 'Inactive');
+    ('BV003', 'Balance Customer 3', 'COD', 'Active');
+UPDATE public.customer
+SET status = 'Inactive'
+WHERE custno = 'BV003';
 
 INSERT INTO public.product (prodcode, description, unit)
 VALUES
@@ -17,7 +20,25 @@ VALUES
 INSERT INTO public.pricehist (effdate, prodcode, unitprice, status)
 VALUES
     ('2020-01-01', 'BV0001', 10.00, 'Active'),
-    ('2025-01-01', 'BV0001', 12.00, 'Inactive');
+    ('2025-01-01', 'BV0001', 12.00, 'Active');
+UPDATE public.pricehist
+SET is_deleted = TRUE
+WHERE effdate = '2025-01-01'
+  AND prodcode = 'BV0001';
+DO $price_fixture$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.pricehist
+        WHERE effdate = '2025-01-01'
+          AND prodcode = 'BV0001'
+          AND status = 'Inactive'
+          AND is_deleted
+    ) THEN
+        RAISE EXCEPTION 'Historical price fixture must be inactive';
+    END IF;
+END;
+$price_fixture$;
 
 INSERT INTO public.sales (transno, salesdate, custno, status)
 VALUES
@@ -25,9 +46,12 @@ VALUES
     ('TR999902', '2025-06-15', 'BV001', 'Active'),
     ('TR999903', '2025-06-15', 'BV001', 'Active'),
     ('TR999904', '2025-06-15', 'BV001', 'Active'),
-    ('TR999905', '2025-06-15', 'BV001', 'Inactive'),
+    ('TR999905', '2025-06-15', 'BV001', 'Active'),
     ('TR999906', '2025-06-15', NULL, 'Active'),
     ('TR999907', '2025-06-15', 'BV002', 'Active');
+UPDATE public.sales
+SET status = 'Inactive'
+WHERE transno = 'TR999905';
 
 INSERT INTO public.salesdetail (transno, prodcode, quantity)
 VALUES
@@ -53,6 +77,9 @@ VALUES
     ('OR999904', '2025-06-16', 20.00, 'TR999904', 'Active'),
     ('OR999905', '2025-06-16', 12.00, 'TR999905', 'Active'),
     ('OR999906', '2025-06-16', 3.00, NULL, 'Active');
+UPDATE public.payment
+SET status = 'Inactive'
+WHERE orno = 'OR999902';
 
 DO $verification$
 DECLARE
@@ -119,7 +146,8 @@ BEGIN
     FROM public.sales_transaction_balances
     WHERE transno = 'TR999905';
     IF inactive_sale.sale_status <> 'Inactive'
-       OR inactive_sale.outstanding_balance <> 0.00 THEN
+       OR inactive_sale.total_active_payments <> 0.00
+       OR inactive_sale.outstanding_balance <> 12.00 THEN
         RAISE EXCEPTION 'Inactive transaction should remain visible with its derived balance: %',
             row_to_json(inactive_sale);
     END IF;
