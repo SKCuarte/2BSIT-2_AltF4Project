@@ -154,9 +154,9 @@ VALUES (
     'TR998801', DATE '2025-01-02', 'C981', 'E981', 'Active', FALSE
 );
 INSERT INTO public.salesdetail (
-    transno, prodcode, quantity, status, is_deleted
+    transno, prodcode, quantity, is_deleted
 )
-VALUES ('TR998801', 'P981', 1.00, 'Active', FALSE);
+VALUES ('TR998801', 'P981', 1.00, FALSE);
 INSERT INTO public.payment (
     orno, paydate, amount, transno, status, is_deleted
 )
@@ -171,7 +171,6 @@ DECLARE
     sale_status TEXT;
     sale_deleted BOOLEAN;
     sale_stamp TEXT;
-    detail_status TEXT;
     detail_deleted BOOLEAN;
     detail_stamp TEXT;
     detail_after JSONB;
@@ -263,8 +262,8 @@ BEGIN
             'Sale deactivation must synchronize status and record the actor and time';
     END IF;
 
-    SELECT status, is_deleted, stamp
-    INTO detail_status, detail_deleted, detail_stamp
+    SELECT is_deleted, stamp
+    INTO detail_deleted, detail_stamp
     FROM public.salesdetail
     WHERE transno = 'TR998801'
       AND prodcode = 'P981';
@@ -274,7 +273,6 @@ BEGIN
     WHERE detail.transno = 'TR998801'
       AND detail.prodcode = 'P981';
     IF detail_after IS DISTINCT FROM detail_before
-       OR detail_status <> 'Active'
        OR detail_deleted
        OR detail_stamp IS DISTINCT FROM (detail_before ->> 'stamp') THEN
         RAISE EXCEPTION 'Sale deactivation changed its Sale Detail';
@@ -392,7 +390,6 @@ BEGIN
         FROM public.salesdetail
         WHERE transno = 'TR998801'
           AND prodcode = 'P981'
-          AND status = 'Inactive'
           AND is_deleted
           AND stamp LIKE 'DELETE emp.user@ci.invalid %'
     ) THEN
@@ -409,7 +406,6 @@ BEGIN
         FROM public.salesdetail
         WHERE transno = 'TR998801'
           AND prodcode = 'P981'
-          AND status = 'Active'
           AND NOT is_deleted
           AND stamp LIKE 'RESTORE emp.admin@ci.invalid %'
     ) THEN
