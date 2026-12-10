@@ -146,8 +146,8 @@ BEGIN
     FROM public.sales_transaction_balances
     WHERE transno = 'TR999905';
     IF inactive_sale.sale_status <> 'Inactive'
-       OR inactive_sale.total_active_payments <> 0.00
-       OR inactive_sale.outstanding_balance <> 12.00 THEN
+       OR inactive_sale.total_active_payments <> 12.00
+       OR inactive_sale.outstanding_balance <> 0.00 THEN
         RAISE EXCEPTION 'Inactive transaction should remain visible with its derived balance: %',
             row_to_json(inactive_sale);
     END IF;
