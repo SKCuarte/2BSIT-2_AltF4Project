@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
-import { getAccessibleReports } from "@/lib/dashboard-policy.mjs";
+import {
+  getAccessibleReports,
+  getDashboardSidebarAccess,
+} from "@/lib/dashboard-policy.mjs";
 import { getDashboardAccess } from "@/lib/require-right";
 
 export const instant = false;
@@ -27,7 +30,10 @@ export default async function ReportsPage() {
 
   return (
     <main className="um-page">
-      <DashboardSidebar access={access} active="/dashboard/reports" />
+      <DashboardSidebar
+        access={getDashboardSidebarAccess(access)}
+        active="/dashboard/reports"
+      />
       <div className="um-main">
         <header className="um-topbar">
           <h1>Reports</h1>

@@ -2088,6 +2088,7 @@ test("server pages render user management and approvals for administrators", asy
     "@/components/superadmin-approval-panel": { SuperadminApprovalPanel: approvalPanel },
     "@/lib/dashboard-policy.mjs": {
       MODULES: [],
+      getDashboardSidebarAccess: dashboardPolicy.getDashboardSidebarAccess,
       getAccessibleReports: () => [],
       getAccessibleHRSubmodules: () => [],
       hasModuleAccess: () => false,
@@ -2488,7 +2489,7 @@ test("sidebar exposes User Management only to Admin and Superadmin", () => {
   };
   const { DashboardSidebar } = loadRoute("components/dashboard-sidebar.tsx", imports);
   for (const role of ["User", "Admin", "Superadmin"]) {
-    const html = renderToStaticMarkup(DashboardSidebar({
+    const html = renderToStaticMarkup(React.createElement(DashboardSidebar, {
       access: {
         role,
         firstName: role,
@@ -2517,7 +2518,7 @@ test("sidebar falls back only when both saved name fields are unavailable", () =
     },
   };
   const { DashboardSidebar } = loadRoute("components/dashboard-sidebar.tsx", imports);
-  const render = (firstName, lastName) => renderToStaticMarkup(DashboardSidebar({
+  const render = (firstName, lastName) => renderToStaticMarkup(React.createElement(DashboardSidebar, {
     access: { role: "User", firstName, lastName, catalogue: [], grants: [] },
     active: "/dashboard",
   }));
@@ -2550,7 +2551,7 @@ test("Admin sidebar shows all module entries without explicit grants", () => {
     })),
     [{ id: "job-history-view", module: "HR", action: "VIEW_JOB_HISTORY" }]
   );
-  const html = renderToStaticMarkup(DashboardSidebar({
+  const html = renderToStaticMarkup(React.createElement(DashboardSidebar, {
     access: { role: "Admin", catalogue, grants: [], moduleGrants: [] }, active: "/dashboard",
   }));
   const nav = html.match(/<nav[^>]*>([\s\S]*?)<\/nav>/)?.[1];
@@ -2567,10 +2568,12 @@ test("Admin sidebar shows all module entries without explicit grants", () => {
   assert.deepEqual(topLevelModuleLinks, [
     ["/dashboard/customers", "Customers"],
     ["/dashboard/products", "Products"],
-    ["/dashboard/human-resources", "Human Resources"],
     ["/dashboard/sales", "Sales"],
-    ["/dashboard/reports", "Report"],
   ]);
+  assert.match(nav, /<button[^>]*>Human Resources<\/button>/);
+  assert.match(nav, /<button[^>]*>Reports<\/button>/);
+  assert.match(nav, /id="hr-subnav"[^>]*hidden=""/);
+  assert.match(nav, /id="reports-subnav"[^>]*hidden=""/);
 
   const submoduleLinks = Array.from(nav.matchAll(
     /<a\b([^>]*)href="(\/dashboard\/(?:employees|jobs|departments))"([^>]*)>([^<]*)<\/a>/g
@@ -2595,6 +2598,111 @@ test("Admin sidebar shows all module entries without explicit grants", () => {
   );
 });
 
+test("Human Resources and Reports sidebars collapse, switch sections, and close outside navigation", () => {
+  const React = require("react");
+  let navigationState;
+  const reactHooks = {
+    useState: (initial) => {
+      if (navigationState === undefined) navigationState = initial;
+      return [
+        navigationState,
+      (next) => {
+          navigationState = typeof next === "function"
+            ? next(navigationState)
+            : next;
+      },
+      ];
+    },
+  };
+  const imports = {
+    react: reactHooks,
+    "next/link": {
+      default: ({ href, children, ...props }) =>
+        React.createElement("a", { href, ...props }, children),
+    },
+    "@/components/logout-button": { LogoutButton: () => null },
+    "@/lib/dashboard-policy.mjs": dashboardPolicy,
+  };
+  const { DashboardSidebar } = loadRoute("components/dashboard-sidebar.tsx", imports);
+  const catalogue = dashboardPolicy.MODULES.map((module, index) => ({
+    id: String(index),
+    module: module.code,
+    action: "VIEW",
+  })).concat(
+    dashboardPolicy.REPORTS.map((report) => ({
+      id: report.slug,
+      module: "REPORTS",
+      action: report.action,
+    })),
+    [{ id: "job-history-view", module: "HR", action: "VIEW_JOB_HISTORY" }]
+  );
+  const access = {
+    role: "Admin",
+    firstName: "Admin",
+    lastName: "Account",
+    catalogue,
+    grants: [],
+    moduleGrants: [],
+  };
+  const renderTree = (active) => DashboardSidebar({ access, active });
+  const render = (active) => renderToStaticMarkup(renderTree(active));
+  function findElement(node, predicate) {
+    if (Array.isArray(node)) {
+      for (const child of node) {
+        const found = findElement(child, predicate);
+        if (found) return found;
+      }
+      return null;
+    }
+    if (!React.isValidElement(node)) return null;
+    if (predicate(node)) return node;
+    return findElement(node.props.children, predicate);
+  }
+  const toggleFor = (tree, section) => findElement(
+    tree,
+    (node) => node.type === "button" &&
+      node.props["aria-controls"] === `${section.toLowerCase()}-subnav`
+  );
+
+  let html = render("/dashboard");
+  assert.match(html, /aria-expanded="false"/g);
+  assert.match(html, /id="hr-subnav"[^>]*hidden=""/);
+  assert.match(html, /id="reports-subnav"[^>]*hidden=""/);
+
+  toggleFor(renderTree("/dashboard"), "HR").props.onClick();
+  let tree = renderTree("/dashboard");
+  html = renderToStaticMarkup(tree);
+  assert.match(html, /aria-expanded="true"[^>]*aria-controls="hr-subnav"/);
+  for (const href of ["/dashboard/employees", "/dashboard/jobs", "/dashboard/departments"]) {
+    assert.ok(html.includes(`href="${href}"`));
+  }
+
+  toggleFor(tree, "REPORTS").props.onClick();
+  tree = renderTree("/dashboard");
+  html = renderToStaticMarkup(tree);
+  assert.match(html, /aria-expanded="false"[^>]*aria-controls="hr-subnav"/);
+  assert.match(html, /aria-expanded="true"[^>]*aria-controls="reports-subnav"/);
+  assert.match(html, /id="hr-subnav"[^>]*hidden=""/);
+  assert.doesNotMatch(html, /id="reports-subnav"[^>]*hidden=""/);
+  assert.deepEqual(
+    [...html.matchAll(/href="(\/dashboard\/reports\/[^"]+)"/g)]
+      .map((match) => match[1]),
+    dashboardPolicy.REPORTS.map((report) => `/dashboard/reports/${report.slug}`)
+  );
+
+  html = render("/dashboard/reports/top-sales");
+  assert.doesNotMatch(html, /id="reports-subnav"[^>]*hidden=""/);
+  assert.match(
+    html,
+    /href="\/dashboard\/reports\/top-sales"[^>]*aria-current="page"/
+  );
+
+  renderTree("/dashboard/customers");
+  html = render("/dashboard/customers");
+  assert.match(html, /id="hr-subnav"[^>]*hidden=""/);
+  assert.match(html, /id="reports-subnav"[^>]*hidden=""/);
+});
+
 test("sidebar nests only the HR submodules accessible to the User", () => {
   const React = require("react");
   const imports = {
@@ -2610,7 +2718,7 @@ test("sidebar nests only the HR submodules accessible to the User", () => {
     { id: "hr", module: "HR", action: "ADD_JOB" },
     { id: "department", module: "DEPARTMENT", action: "ADD_DEPARTMENT" },
   ];
-  const render = (moduleGrants) => renderToStaticMarkup(DashboardSidebar({
+  const render = (moduleGrants) => renderToStaticMarkup(React.createElement(DashboardSidebar, {
     access: {
       role: "User",
       catalogue,

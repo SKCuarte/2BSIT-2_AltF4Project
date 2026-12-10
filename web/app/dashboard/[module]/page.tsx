@@ -14,6 +14,7 @@ import { SalesList } from "@/components/sales-list";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
 import {
   canAccessModuleData,
+  getDashboardSidebarAccess,
   getAccessibleHRSubmodules,
   getHRSubmodule,
   getEffectiveModuleRights,
@@ -155,7 +156,10 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
     ? "Customer"
     : entry?.name ?? "System Settings");
   return <main className="um-page">
-    <DashboardSidebar access={access} active={`/dashboard/${slug}`} />
+    <DashboardSidebar
+      access={getDashboardSidebarAccess(access)}
+      active={`/dashboard/${slug}`}
+    />
     <div className="um-main">
       <header className="um-topbar"><h1>{title}</h1><span className="um-role-badge" data-role={access.role}>{access.role}</span></header>
       <div className="um-content">

@@ -2,7 +2,10 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
 import { SalesHeaderForm } from "@/components/sales-header-form";
-import { canAccessModuleData } from "@/lib/dashboard-policy.mjs";
+import {
+  canAccessModuleData,
+  getDashboardSidebarAccess,
+} from "@/lib/dashboard-policy.mjs";
 import { getDashboardAccess } from "@/lib/require-right";
 
 export async function SalesHeaderPage({
@@ -28,7 +31,10 @@ export async function SalesHeaderPage({
 
   return (
     <main className="um-page">
-      <DashboardSidebar access={access} active="/dashboard/sales" />
+      <DashboardSidebar
+        access={getDashboardSidebarAccess(access)}
+        active="/dashboard/sales"
+      />
       <div className="um-main">
         <header className="um-topbar">
           <h1>{mode === "edit" ? "Edit Sale" : "New Sale"}</h1>
