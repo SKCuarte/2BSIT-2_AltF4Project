@@ -710,6 +710,18 @@ test("Customer collection actions are mapped while nested and other writes remai
     { module: "SALES", action: "ADD_SALE", unsupported: false }
   );
   assert.deepEqual(
+    routeRequirement("/dashboard/sales/balances", "GET"),
+    { module: "SALES", action: "VIEW_SALE_DETAIL", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/balances", "GET"),
+    { module: "SALES", action: "VIEW_SALE_DETAIL", unsupported: false }
+  );
+  assert.deepEqual(
+    routeRequirement("/api/sales/balances", "POST"),
+    { module: "SALES", action: "VIEW_SALE_DETAIL", unsupported: true }
+  );
+  assert.deepEqual(
     routeRequirement("/api/sales/options", "GET"),
     { module: "SALES", action: "ADD_SALE", unsupported: false }
   );

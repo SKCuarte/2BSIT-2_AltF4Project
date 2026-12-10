@@ -46,6 +46,7 @@ type PaymentHistoryResponse = {
     total_active_payments: string | null;
     remaining_balance: string | null;
     unresolved_active_amount: boolean;
+    unresolved_price_line_count: number;
   };
 };
 
@@ -101,7 +102,10 @@ function isPaymentHistoryResponse(value: unknown): value is PaymentHistoryRespon
       value.balance.total_active_payments === null) &&
     (typeof value.balance.remaining_balance === "string" ||
       value.balance.remaining_balance === null) &&
-    typeof value.balance.unresolved_active_amount === "boolean";
+    typeof value.balance.unresolved_active_amount === "boolean" &&
+    typeof value.balance.unresolved_price_line_count === "number" &&
+    Number.isInteger(value.balance.unresolved_price_line_count) &&
+    value.balance.unresolved_price_line_count >= 0;
 }
 
 function errorText(value: unknown, fallback: string) {
@@ -540,6 +544,11 @@ export function TransactionDetails({
             {history.balance.unresolved_active_amount && (
               <p className="transaction-balance-note" role="status">
                 Balance is unavailable because an active payment amount could not be calculated.
+              </p>
+            )}
+            {history.balance.unresolved_price_line_count > 0 && (
+              <p className="transaction-balance-note" role="status">
+                Balance is unavailable because one or more sale details have no applicable historical price.
               </p>
             )}
           </section>

@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   filterSalesByStatus,
@@ -269,6 +270,15 @@ export function SalesList({
               value={search}
             />
           </label>
+
+          {canViewSaleDetail && (
+            <Link
+              className="um-customer-add"
+              href="/dashboard/sales/balances"
+            >
+              Balances
+            </Link>
+          )}
 
           {canAddSale && (
             <button

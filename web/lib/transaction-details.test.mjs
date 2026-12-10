@@ -56,6 +56,7 @@ const paymentHistory = {
     total_active_payments: "30.00",
     remaining_balance: "-5.00",
     unresolved_active_amount: false,
+    unresolved_price_line_count: 0,
   },
 };
 
@@ -120,10 +121,11 @@ function openPaymentForm(render) {
 function createHarness({
   role = "Admin",
   payments = paymentHistory.payments,
+  balance = paymentHistory.balance,
 } = {}) {
   const state = [
     saleDetails,
-    { ...paymentHistory, payments },
+    { ...paymentHistory, payments, balance },
     false,
     "",
     "",
@@ -219,6 +221,20 @@ test("Payment History shows a clear empty state", () => {
   const html = ReactDOMServer.renderToStaticMarkup(render());
 
   assert.match(html, /No payments have been recorded for this transaction\./);
+});
+
+test("Transaction balance explains when a historical sale price is missing", () => {
+  const { render } = createHarness({
+    balance: {
+      ...paymentHistory.balance,
+      sale_total: null,
+      remaining_balance: null,
+      unresolved_price_line_count: 1,
+    },
+  });
+  const html = ReactDOMServer.renderToStaticMarkup(render());
+
+  assert.match(html, /one or more sale details have no applicable historical price/);
 });
 
 test("Payment History shows status counts and administrator-only actions", () => {

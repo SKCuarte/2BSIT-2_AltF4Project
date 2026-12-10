@@ -168,6 +168,7 @@ jobs:
           echo "$status" | grep -Fx 'PENDING 054_sales_restore.sql'
           echo "$status" | grep -Fx 'PENDING 055_payment_management.sql'
           echo "$status" | grep -Fx 'PENDING 056_active_views_and_auth_token_guard.sql'
+          echo "$status" | grep -Fx 'PENDING 057_application_sales_balance_views.sql'
       - name: Apply migrations
         run: npm run db:migrate
 
@@ -231,6 +232,7 @@ jobs:
           echo "$status" | grep -Fx 'APPLIED 054_sales_restore.sql'
           echo "$status" | grep -Fx 'APPLIED 055_payment_management.sql'
           echo "$status" | grep -Fx 'APPLIED 056_active_views_and_auth_token_guard.sql'
+          echo "$status" | grep -Fx 'APPLIED 057_application_sales_balance_views.sql'
       - name: Verify HOPE fixtures and constraints
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/hope_verification.sql
       - name: Verify Employee field constraints and separation-date status independence
@@ -243,6 +245,8 @@ jobs:
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/sales_line_amounts_verification.sql
       - name: Verify sale payment balances
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/sale_payment_balances_verification.sql
+      - name: Verify application transaction and customer balances
+        run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/application_sales_balance_views_verification.sql
       - name: Verify lowercase Sales and payment status synchronization
         run: psql -h localhost -U postgres -d hope_test_development -v ON_ERROR_STOP=1 -f db/verification/payment_status_verification.sql
       - name: Verify sales delete rules with details and payments
