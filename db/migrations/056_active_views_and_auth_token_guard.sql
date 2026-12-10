@@ -32,7 +32,7 @@ SELECT
           )
         THEN customer.status
         ELSE NULL
-    END AS status,
+    END::VARCHAR(8) AS status,
     CASE
         WHEN auth.role() = 'service_role'
           OR EXISTS (
@@ -49,7 +49,7 @@ SELECT
           )
         THEN customer.stamp
         ELSE NULL
-    END AS stamp
+    END::VARCHAR(80) AS stamp
 FROM public."CUSTOMER" AS customer
 WHERE customer.status = 'Active'
   AND (
@@ -105,7 +105,7 @@ SELECT
           )
         THEN product.status
         ELSE NULL
-    END AS status,
+    END::VARCHAR(8) AS status,
     CASE
         WHEN auth.role() = 'service_role'
           OR EXISTS (
@@ -122,7 +122,7 @@ SELECT
           )
         THEN product.stamp
         ELSE NULL
-    END AS stamp
+    END::VARCHAR(80) AS stamp
 FROM public."PRODUCT" AS product
 WHERE product.status = 'Active'
   AND (
