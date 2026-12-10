@@ -14,7 +14,7 @@ type PriceHistoryRecord = {
   effdate: string;
   unitprice: string;
   is_deleted: boolean;
-  stamp: string | null;
+  stamp?: string | null;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -57,6 +57,8 @@ export async function GET(
       { status: 400 }
     );
   }
+  const showStamp =
+    authorization.role === "Admin" || authorization.role === "Superadmin";
 
   let productResult;
   let historyResult;
@@ -102,7 +104,11 @@ export async function GET(
 
     let query = authorization.admin
       .from("pricehist")
-      .select("effdate,prodcode,unitprice,is_deleted,stamp")
+      .select(
+        showStamp
+          ? "effdate,prodcode,unitprice,is_deleted,stamp"
+          : "effdate,prodcode,unitprice,is_deleted"
+      )
       .eq("prodcode", code);
     if (status === "active") query = query.eq("is_deleted", false);
     if (status === "inactive") query = query.eq("is_deleted", true);
@@ -128,7 +134,9 @@ export async function GET(
       (typeof row.unitprice !== "number" && typeof row.unitprice !== "string") ||
       !Number.isFinite(Number(row.unitprice)) ||
       typeof row.is_deleted !== "boolean" ||
-      (typeof row.stamp !== "string" && row.stamp !== null)
+      (showStamp
+        ? typeof row.stamp !== "string" && row.stamp !== null
+        : "stamp" in row)
     ) {
       console.error("Price History list query returned an invalid row.");
       return invalidHistoryList();
@@ -137,7 +145,9 @@ export async function GET(
       effdate: row.effdate,
       unitprice: String(row.unitprice),
       is_deleted: row.is_deleted,
-      stamp: row.stamp,
+      ...(showStamp
+        ? { stamp: typeof row.stamp === "string" ? row.stamp : null }
+        : {}),
     });
   }
 

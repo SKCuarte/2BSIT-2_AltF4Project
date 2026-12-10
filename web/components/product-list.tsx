@@ -630,6 +630,7 @@ export function ProductList({
         <PriceHistory
           key={priceHistoryProduct.product_id}
           product={priceHistoryProduct}
+          role={role}
           canAddPrice={canAddPrice}
           canEditPrice={canEditPrice}
           canDeletePrice={canDeletePrice}

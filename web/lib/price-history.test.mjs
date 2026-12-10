@@ -105,7 +105,12 @@ function createRouteEnvironment({
                 ? left[call.order[0]].localeCompare(right[call.order[0]])
                 : right[call.order[0]].localeCompare(left[call.order[0]]);
             });
-          return Promise.resolve({ data: result, error: null }).then(resolve, reject);
+          const data = result.map((row) =>
+            Object.fromEntries(
+              call.columns.split(",").map((column) => [column, row[column]])
+            )
+          );
+          return Promise.resolve({ data, error: null }).then(resolve, reject);
         },
       };
       return query;
@@ -253,6 +258,30 @@ test("Price History list filters by is_deleted and returns Stamp in descending d
     "2026-10-01",
     "2026-08-15",
   ]);
+});
+
+test("Price History list omits Stamp from ordinary User queries and responses", async () => {
+  const { collection, databaseCalls } = createRouteEnvironment({
+    role: "User",
+    rights: ["VIEW_PRODUCT"],
+  });
+  const response = await collection.GET(
+    new Request("http://localhost/api/products/P-100/price-history?status=active"),
+    productContext()
+  );
+  const result = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(result.records, [{
+    effdate: "2026-10-01",
+    unitprice: "13.75",
+    is_deleted: false,
+  }]);
+  assert.equal(JSON.stringify(result).includes("stamp"), false);
+  assert.equal(
+    databaseCalls[1].columns,
+    "effdate,prodcode,unitprice,is_deleted"
+  );
 });
 
 test("Add validates input and invokes the audited RPC with the session actor", async () => {
@@ -538,7 +567,11 @@ test("Price History RPC migration preserves trigger actor, soft-delete, restore,
   assert.match(migration, /REVOKE ALL PRIVILEGES ON FUNCTION public\.manage_price_history[\s\S]*?FROM PUBLIC, anon, authenticated, service_role/);
 });
 
-function renderPriceHistoryWithRights(rights, canRestorePrice = false) {
+function renderPriceHistoryWithRights(
+  rights,
+  canRestorePrice = false,
+  role = "User"
+) {
   const states = [
     "all",
     records,
@@ -575,6 +608,7 @@ function renderPriceHistoryWithRights(rights, canRestorePrice = false) {
         unit: "pcs",
         unit_price: "13.75",
       },
+      role,
       canAddPrice: rights.includes("PRICE_ADD"),
       canEditPrice: rights.includes("PRICE_EDIT"),
       canDeletePrice: rights.includes("PRICE_DELETE"),
@@ -629,7 +663,8 @@ test("Price History Add, Edit, and Delete controls are independently permission-
   for (const role of ["Admin", "Superadmin"]) {
     const html = renderPriceHistoryWithRights(
       controls.map((control) => control.right),
-      true
+      true,
+      role
     );
     const buttonNames = getButtonAccessibleNames(html);
     for (const control of controls) {
@@ -639,15 +674,16 @@ test("Price History Add, Edit, and Delete controls are independently permission-
   }
 });
 
-test("Price History interface exposes the required columns and status controls", () => {
+test("Price History Stamp column is shown only to Admin and Superadmin", () => {
+  const adminRecords = records.map((record) => ({
+    effdate: record.effdate,
+    unitprice: record.unitprice,
+    is_deleted: record.is_deleted,
+    stamp: record.stamp,
+  }));
   const states = [
     "all",
-    records.map((record) => ({
-      effdate: record.effdate,
-      unitprice: record.unitprice,
-      is_deleted: record.is_deleted,
-      stamp: record.stamp,
-    })),
+    adminRecords,
     false,
     "",
     null,
@@ -673,35 +709,52 @@ test("Price History interface exposes the required columns and status controls",
       },
     }
   );
-  const html = ReactDOMServer.renderToStaticMarkup(
-    component.PriceHistory({
+  const render = (role, data = states[1]) => {
+    stateIndex = 0;
+    states[1] = data;
+    return ReactDOMServer.renderToStaticMarkup(component.PriceHistory({
       product: {
         product_id: "P-100",
         product_name: "Industrial Widget A",
         unit: "pcs",
         unit_price: "13.75",
       },
+      role,
       canAddPrice: true,
       canEditPrice: true,
       canDeletePrice: true,
       canRestorePrice: true,
       onClose() {},
       onChanged() {},
-    })
-  );
+    }));
+  };
+  const html = render("Admin");
   for (const column of [
     "Effective Date",
     "Unit Price",
     "Status",
-    "Stamp",
     "Actions",
   ]) {
     assert.match(html, new RegExp(`<th[^>]*>${column}</th>`));
   }
+  assert.match(html, /<th[^>]*>Stamp<\/th>/);
   assert.doesNotMatch(html, /Last updated/);
   assert.match(html, /Active/);
   assert.match(html, /Inactive/);
   assert.match(html, /Restore/);
   assert.match(html, /Industrial Widget A/);
   assert.match(html, /Current Price: \$13\.75/);
+
+  const userHtml = render("User", records.map(({ effdate, unitprice, is_deleted }) => ({
+    effdate,
+    unitprice,
+    is_deleted,
+  })));
+  assert.doesNotMatch(userHtml, /Stamp|EDIT test@example\.invalid|DELETE test@example\.invalid/);
+  assert.doesNotMatch(userHtml, /<th[^>]*>Stamp<\/th>/);
+  for (const role of ["Admin", "Superadmin"]) {
+    const adminHtml = render(role, adminRecords);
+    assert.match(adminHtml, /<th[^>]*>Stamp<\/th>/);
+    assert.match(adminHtml, /EDIT test@example\.invalid/);
+  }
 });

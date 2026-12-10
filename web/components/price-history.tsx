@@ -9,7 +9,7 @@ type PriceHistoryRecord = {
   effdate: string;
   unitprice: string;
   is_deleted: boolean;
-  stamp: string | null;
+  stamp?: string | null;
 };
 
 type PriceHistoryForm = {
@@ -28,7 +28,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isPriceHistoryResponse(
-  value: unknown
+  value: unknown,
+  showStamp: boolean
 ): value is { records: PriceHistoryRecord[] } {
   return isRecord(value) &&
     Array.isArray(value.records) &&
@@ -37,7 +38,9 @@ function isPriceHistoryResponse(
       typeof record.effdate === "string" &&
       typeof record.unitprice === "string" &&
       typeof record.is_deleted === "boolean" &&
-      (typeof record.stamp === "string" || record.stamp === null)
+      (showStamp
+        ? typeof record.stamp === "string" || record.stamp === null
+        : !("stamp" in record))
     );
 }
 
@@ -58,6 +61,7 @@ function isFieldErrorResponse(value: unknown): value is {
 
 export function PriceHistory({
   product,
+  role,
   canAddPrice,
   canEditPrice,
   canDeletePrice,
@@ -66,6 +70,7 @@ export function PriceHistory({
   onChanged,
 }: {
   product: ProductListItem;
+  role: "User" | "Admin" | "Superadmin";
   canAddPrice: boolean;
   canEditPrice: boolean;
   canDeletePrice: boolean;
@@ -73,6 +78,7 @@ export function PriceHistory({
   onClose: () => void;
   onChanged: () => void;
 }) {
+  const showStamp = role === "Admin" || role === "Superadmin";
   const [status, setStatus] = useState<PriceHistoryFilter>("active");
   const [records, setRecords] = useState<PriceHistoryRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -108,7 +114,7 @@ export function PriceHistory({
           );
           return;
         }
-        if (!isPriceHistoryResponse(result)) {
+        if (!isPriceHistoryResponse(result, showStamp)) {
           setRecords([]);
           setErrorMessage("The Price History response was invalid. Please try again.");
           return;
@@ -133,7 +139,7 @@ export function PriceHistory({
       cancelled = true;
       controller.abort();
     };
-  }, [product.product_id, status, refreshVersion]);
+  }, [product.product_id, status, refreshVersion, showStamp]);
 
   function openAddForm() {
     setForm({ mode: "add", oldEffdate: null, effdate: "", unitprice: "" });
@@ -380,7 +386,7 @@ export function PriceHistory({
                   <th scope="col">Effective Date</th>
                   <th scope="col">Unit Price</th>
                   <th scope="col">Status</th>
-                  <th scope="col">Stamp</th>
+                  {showStamp && <th scope="col">Stamp</th>}
                   <th scope="col">Actions</th>
                 </tr>
               </thead>
@@ -395,7 +401,7 @@ export function PriceHistory({
                         {record.is_deleted ? "Inactive" : "Active"}
                       </span>
                     </td>
-                    <td>{record.stamp || "—"}</td>
+                    {showStamp && <td>{record.stamp || "—"}</td>}
                     <td>
                       <div aria-label={`Actions for price effective ${record.effdate}`} className="um-actions">
                         {!record.is_deleted && canEditPrice && (
